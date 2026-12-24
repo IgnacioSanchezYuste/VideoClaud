@@ -15,7 +15,7 @@ from urllib.parse import quote
 
 import numpy as np
 
-from nucleo import canal, entrega, habla, medios, montar, texto, toques, vistas
+from nucleo import canal, charla, entrega, habla, medios, montar, texto, toques, vistas
 from nucleo.comun import AUDIO, FORMATOS, Fallo, a_medias, acaba, calla, carpeta, carpetas, clips, codigo_de, de_url, di, dos, escribe, ffmpeg, huella, huella_archivo, lee, sitio, url
 
 pesado = threading.RLock()  # ffmpeg, la transcripción y las caras, de uno en uno
@@ -82,13 +82,13 @@ def lista_clips(c: str) -> list[dict]:
     return salen
 
 
-def mini(p: Path, t: float | None = None) -> Path:
-    s = sitio().trabajo / "minis" / f"{huella(huella_archivo(p), str(p), t)}.jpg"
+def mini(p: Path, t: float | None = None, ancho: int = 280) -> Path:
+    s = sitio().trabajo / "minis" / f"{huella(huella_archivo(p), str(p), t, *([ancho] if ancho != 280 else []))}.jpg"
     if not s.exists():
         s.parent.mkdir(parents=True, exist_ok=True)
         antes = [] if medios.es_foto(p) else ["-ss", t if t is not None else min(1.0, medios.datos(p)["dura"] / 3)]
         tmp = a_medias(s)
-        ffmpeg(*antes, "-i", p, "-frames:v", 1, "-vf", "scale=280:-2", tmp)
+        ffmpeg(*antes, "-i", p, "-frames:v", 1, "-vf", f"scale={ancho}:-2", tmp)
         acaba(tmp, s)
     return s
 
@@ -112,43 +112,59 @@ class Ayudante:
     """Un hilo que va por delante: en cuanto llega un clip lo mira y lo escucha, para que luego no haya que esperar."""
 
     def __init__(self, avisa):
-        self.avisa, self.cola, self.vistos, self.estado = avisa, queue.PriorityQueue(), set(), {}
-        self.n = 0
+        self.avisa, self.cola, self.vistos, self.estado = avisa, queue.Queue(), set(), {}
         threading.Thread(target=self._trabaja, daemon=True).start()
 
     def pon(self, c: str, f: Path) -> None:
         k = huella_archivo(f)
         if k not in self.vistos:
             self.vistos.add(k)
-            self.n += 1
-            self.cola.put((self.n, c, f))
+            self.cola.put((c, f))
+            self.junta(c)
+
+    def junta(self, c: str) -> None:
+        """Con todos los clips ya mirados: qué se grabó a la vez y quién habla."""
+        k = (c, *sorted(huella_archivo(f) for f in clips(c)))
+        if k not in self.vistos and k[1:]:
+            self.vistos.add(k)
+            self.cola.put((c, None))
 
     def todo(self, c: str) -> None:
         for f in clips(c):
             self.pon(c, f)
+        self.junta(c)
 
-    def _dice(self, c: str, f: Path, paso: str | None) -> None:
-        self.estado = {"video": c, "clip": f.name, "paso": paso, "quedan": self.cola.qsize()} if paso else {}
-        self.avisa("clip", {"video": c, "clip": f.name, "paso": paso, "quedan": self.cola.qsize()})
+    def _dice(self, c: str, f: Path | None, paso: str | None) -> None:
+        self.estado = {"video": c, "clip": f and f.name, "paso": paso, "quedan": self.cola.qsize()} if paso else {}
+        self.avisa("clip", {"video": c, "clip": f and f.name, "paso": paso, "quedan": self.cola.qsize()})
 
     def _trabaja(self) -> None:
         while True:
-            _, c, f = self.cola.get()
+            c, f = self.cola.get()
             try:
+                if f is None:
+                    k = (c, *sorted(huella_archivo(x) for x in clips(c)))
+                    if k in self.vistos and texto_listo() and not charla.resumen(c, False):  # si mientras tanto ha llegado otro clip, ya se mirará al final
+                        self._dice(c, f, "junta")
+                        charla.resumen(c)
+                    continue
                 if not f.exists():
                     continue
-                self._dice(c, f, "mira")
-                mini(f)
-                if not medios.es_foto(f) and medios.datos(f).get("audio") and (texto_listo() or not self.cola.qsize()):
+                d = medios.datos(f) if not medios.es_foto(f) else {"video": True}
+                if d.get("video"):
+                    self._dice(c, f, "mira")
+                    mini(f)
+                if d.get("audio") and (texto_listo() or not self.cola.qsize()):
                     self._dice(c, f, "escucha")
                     texto.transcribe(f)
-                if not medios.es_foto(f) and medios.datos(f).get("video"):
+                if d.get("video") and not medios.es_foto(f):
                     self._dice(c, f, "analiza")
                     vistas.analiza(f)
                     ligero(f)
             except Exception as e:  # noqa: BLE001 - un clip raro no para a los demás
-                di(f"{f.name}: {e}")
-            self._dice(c, f, None)
+                di(f"{f.name if f else c}: {e}")
+            finally:
+                self._dice(c, f, None)
 
 
 def texto_listo() -> bool:
@@ -359,7 +375,7 @@ def video(c: str, versiones: Versiones) -> dict:
     if r:
         r["hojas"] = [web(Path(h)) for h in r.get("hojas", []) if Path(h).exists() and Path(h).is_relative_to(s.trabajo)]
         r["vale"] = r.get("de") == (huella(m) if m else None)
-    return {**canal.ficha(c), "carpeta": d.name, "estado": canal.estado(c), "guion": canal.guion(c), "propuestas": lee(d / "propuestas.json", []), "clips": lista_clips(c), "montaje": m, "version": huella(m) if m else None,
+    return {**canal.ficha(c), "carpeta": d.name, "estado": canal.estado(c), "guion": canal.guion(c), "propuestas": lee(d / "propuestas.json", []), "clips": lista_clips(c), "juntos": charla.resumen(c, False), "montaje": m, "version": huella(m) if m else None,
             "versiones": [{k: v[k] for k in ("n", "id", "cuando", "quien", "cambios")} for v in l[-30:]], "textos": entrega.textos(c), "notas": lee(d / "notas.json", []), "redes": lee(s.raiz / "datos/publicados.json", {}).get(c, {}).get("redes", {}),
             "final": web(final), "otros": [{"nombre": n, "url": web(final.with_name(n))} for n in otros], "portada": web(final.with_name("portada.jpg")), "revision": r, "al_dia": entrega.al_dia(c), "hermanos": [f["id"] for x in carpetas() for f in [canal.ficha(x.name)] if f.get("version_de") == c]}
 

@@ -287,7 +287,7 @@ def contexto(video: str | None = None) -> str:
         if prop:
             partes.append(_md("La dirección que ha elegido", [(k, prop.get(k)) for k in ("titulo", "gancho", "estructura", "estilo", "por_que")]))
         hay = clips(c)
-        partes.append(_md("Lo que hay", [("Clips", [x.name for x in hay[:40]] or "ninguno"), ("Guion", (d / "guion.json").exists() and f"`{nombra(d / 'guion.json')}`"), ("Montaje", (d / "montaje.json").exists() and f"`{nombra(d / 'montaje.json')}`"), ("Carpeta", f"`{nombra(d)}`")]))
+        partes.append(_md("Lo que hay", [("Clips", [x.name for x in hay[:40]] or "ninguno"), ("Quién habla", [f"la voz {k} es {v}" for k, v in (f.get("voces") or {}).items()]), ("Guion", (d / "guion.json").exists() and f"`{nombra(d / 'guion.json')}`"), ("Montaje", (d / "montaje.json").exists() and f"`{nombra(d / 'montaje.json')}`"), ("Carpeta", f"`{nombra(d)}`")]))
         if ns := [n for n in lee(d / "notas.json", []) if not n.get("hecha")]:
             partes.append("## Notas pendientes sobre el montaje\n" + "\n".join(f"- [{n['t']:.1f} s] {n['texto']}" for n in ns))
     return "\n\n".join(x for x in partes if x) + "\n"

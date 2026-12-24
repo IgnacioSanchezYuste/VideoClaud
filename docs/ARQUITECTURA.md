@@ -31,6 +31,7 @@ La vista previa de la app es **la misma página** que el paso 3 con el vídeo li
 - **El texto pasa por detrás de la persona de verdad**: se saca su silueta en cada fotograma. El título busca solo la altura a la que se lee y, si la cabeza toca el borde, se inventa techo por encima (`encuadre.aire`).
 - **La cámara es un cálculo por fotograma** (`camara.py`), no un filtro de zoom: no va a saltos y sabe seguir una cara. Lo mismo se usa para pegar piezas a ella (`"sigue": "cara"`).
 - **Las piezas son módulos sueltos**: `{ tipo(e, ctx) { return { n, d, pinta(t) } } }`. Se dibujan según el segundo, sin animaciones de CSS, para que cada fotograma salga siempre igual. Una hecha a medida es un archivo en la carpeta del vídeo.
+- **Las conversaciones se montan con lo que se oye y lo que se ve**: `juntos.py` cuadra cámaras y micros comparando su sonido (al milisegundo, y sin confundir dos tomas), `quien.py` separa las voces y las casa con las caras mirando qué boca se mueve, y `charla.py` reparte los planos.
 - **La música se compone** a partir de instrumentos grabados y sintetizadores propios: se sabe dónde cae cada golpe y por eso los cortes van con ella.
 - **Lo que se puede poner está escrito en un solo sitio**, `capa/piezas/catalogo.json`: de ahí salen los formularios de la app, la ayuda de `vc piezas` y los avisos cuando un campo está mal.
 

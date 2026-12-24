@@ -76,8 +76,47 @@ def caras(ruta: Path) -> list[list]:
     return lee(s)
 
 
-def pista(ruta: Path) -> list[list]:
-    """[[t, x, y, alto], …] de la cara principal: la más grande que no va dando saltos."""
+def personas(ruta: Path) -> list[dict]:
+    """Las personas que salen en un clip de cámara quieta, de izquierda a derecha: [{n, x, y, alto, rato, pista}]. Se distinguen por el sitio."""
+    d = medios.datos(ruta)
+    asp = d["ancho"] / d["alto"]
+    hilos_: list[list] = []  # cada uno, una cara seguida de una foto a la siguiente
+    for t, cs in caras(ruta):
+        libres = [h for h in hilos_ if t - h[-1][0] < 1.6]
+        for c in sorted(cs, key=lambda c: -c[2]):
+            if c[4] < 0.45:
+                continue
+            cerca = lambda h: float(np.hypot((h[-1][1] - c[0]) * asp, h[-1][2] - c[1]))  # noqa: E731
+            h = min(libres, key=cerca, default=None)
+            if h and cerca(h) < 0.75 * c[2] + 0.03:
+                libres.remove(h)
+                h.append([t, c[0], c[1], c[2]])
+            else:
+                hilos_.append([[t, c[0], c[1], c[2]]])
+    gente: list[dict] = []
+    for h in sorted((h for h in hilos_ if len(h) >= 3), key=len, reverse=True):
+        x, y, alto = np.median(np.array(h)[:, 1:], axis=0)
+        ts = {q[0] for q in h}
+        suya = next((g for g in gente if np.hypot((g["x"] - x) * asp, g["y"] - y) < 1.1 * max(alto, g["alto"]) and len(ts & g["ts"]) < 0.2 * len(ts)), None)
+        if suya:
+            suya["pista"] += h
+            suya["ts"] |= ts
+        else:
+            gente.append({"x": float(x), "y": float(y), "alto": float(alto), "ts": ts, "pista": list(h)})
+    fotos = max(1, len(caras(ruta)))
+    gente = [g for g in gente if len(g["ts"]) >= min(20, 0.12 * fotos)]
+    grande = max((g["alto"] for g in gente), default=0)
+    gente = sorted((g for g in gente if g["alto"] > grande * 0.35), key=lambda g: g["x"])  # fuera los que pasan por detrás
+    return [{"n": i, "x": round(g["x"], 3), "y": round(g["y"], 3), "alto": round(g["alto"], 3), "rato": round(len(g["ts"]) / fotos, 2), "pista": sorted(g["pista"])} for i, g in enumerate(gente, 1)]
+
+
+def pista(ruta: Path, cual: int | None = None) -> list[list]:
+    """[[t, x, y, alto], …] de la cara principal: la más grande que no va dando saltos. Con `cual`, la de esa persona contando desde la izquierda."""
+    if cual:
+        gente = personas(ruta)
+        if not 1 <= cual <= len(gente):
+            raise Fallo(f"En {ruta.name} no hay una persona {cual}: se ven {len(gente)}")
+        return gente[cual - 1]["pista"]
     salen, antes = [], None
     todas = [c for _, cs in caras(ruta) for c in cs]
     if not todas:

@@ -331,7 +331,7 @@ def _archivo(p):
 
 @ruta("GET", "/api/mini")
 def _mini(p):
-    return p.archivo(tablero.mini(tablero.ruta_clip(p.q["ruta"]), float(p.q["t"]) if p.q.get("t") else None), True)
+    return p.archivo(tablero.mini(tablero.ruta_clip(p.q["ruta"]), float(p.q["t"]) if p.q.get("t") else None, 840 if p.q.get("grande") else 280), True)
 
 
 @ruta("GET", "/api/ligero")
@@ -488,6 +488,8 @@ def _nuevo(p):
 def _ficha(p, v):
     c = codigo_de(v)
     k = {x: p.d[x] for x in ("titulo", "tipo", "estado") if x in p.d}
+    if "voces" in p.d:
+        k["voces"] = {str(int(a)): " ".join(str(b).split())[:80] for a, b in p.d["voces"].items() if str(b).strip()} or None
     if "encargo" in p.d:
         k["encargo"] = {**canal.ficha(c)["encargo"], **p.d["encargo"]}
         k["encargo"] = {a: b for a, b in k["encargo"].items() if b not in (None, "")}

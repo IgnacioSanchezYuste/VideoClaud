@@ -6,8 +6,8 @@ from pathlib import Path
 
 import numpy as np
 
-from . import canal, habla, medios
-from .comun import Fallo, carpeta, clips, codigo_de, escribe, nombra, sitio
+from . import canal, charla, habla, juntos, medios
+from .comun import Fallo, calla, carpeta, clips, codigo_de, escribe, nombra, sitio
 from .texto import transcribe
 
 # Lo que suele abrir un buen corto: una pregunta, una cifra, una contradicción, un secreto, un error, una historia
@@ -88,21 +88,62 @@ def indice(video: str, ruta: Path) -> Path:
     return s
 
 
+def _copia(ruta: Path, de: float, a: float, sale: Path) -> float | None:
+    """Un rato de un clip largo en su propio archivo, sin volver a comprimir. Devuelve en qué segundo del original empieza (en un
+    fotograma completo, un poco antes de `de`), o None si ese clip no se deja."""
+    d = medios.datos(ruta)
+    pide = max(0.0, de - 1.5)
+    if d["video"] and pide:
+        q = calla(["ffprobe", "-v", "error", "-select_streams", "v:0", "-skip_frame", "nokey", "-show_entries", "frame=pts_time:format=start_time", "-of", "csv=p=0", "-read_intervals", f"{max(0, pide - 15):.2f}%{pide + 0.1:.2f}", ruta]).stdout
+        ks = [float(x.strip(",")) for x in q.decode("utf-8", "replace").split() if re.fullmatch(r"[\d.]+,*", x)]
+        if len(ks) < 2:
+            return None
+        pide = max((k for k in (x - ks[-1] for x in ks[:-1]) if k <= pide + 0.02), default=None)
+        if pide is None:
+            return None
+    r = calla(["ffmpeg", "-v", "error", "-y", "-ss", f"{pide + (0.002 if pide else 0):.4f}", "-i", ruta, "-t", f"{min(d['dura'], a + 1.2) - pide:.3f}", "-map", "0:v:0?", "-map", "0:a:0?", "-c", "copy", "-avoid_negative_ts", "make_zero", sale])
+    try:
+        bien = r.returncode == 0 and medios.datos(sale)["dura"] > (a - de) * 0.95
+    except (Fallo, OSError):
+        bien = False
+    if not bien:
+        sale.unlink(missing_ok=True)
+        return None
+    if not pide:
+        return 0.0
+    # El sonido se copia desde un poco antes que la imagen, y todo se corre ese poco
+    q = calla(["ffprobe", "-v", "error", "-select_streams", "v:0" if d["video"] else "a:0", "-show_entries", "stream=start_time", "-of", "csv=p=0", sale]).stdout.decode("utf-8", "replace").strip().strip(",")
+    return round(pide - (float(q) if re.fullmatch(r"[\d.]+", q) else 0), 4)
+
+
 def saca(video: str, trozos: list[dict], estilo: str | None = None) -> list[str]:
     """Crea un vídeo corto por cada trozo {de, a, titulo?, gancho?, clip?}: limpio, con estilo y listo para que la IA lo remate."""
     codigo = codigo_de(video)
-    hay = [c for c in clips(codigo) if not medios.es_foto(c) and medios.datos(c)["audio"] and medios.datos(c)["video"]]
+    hay_ = [c for c in clips(codigo) if not medios.es_foto(c)]
+    hay = [c for c in hay_ if medios.datos(c)["audio"] and medios.datos(c)["video"]]
     if not hay:
         raise Fallo(f"{codigo} no tiene ningún vídeo largo")
     f, salen = canal.ficha(codigo), []
     for k, t in enumerate(trozos, 1):
         ruta = next((c for c in hay if c.name == t.get("clip")), max(hay, key=lambda c: medios.datos(c)["dura"]))
-        ws = [w for w in transcribe(ruta) if t["de"] - 0.05 <= (w["en"] + w["fin"]) / 2 <= t["a"] + 0.05]
+        ws = [w for w in charla.oye(codigo, ruta) if t["de"] - 0.05 <= (w["en"] + w["fin"]) / 2 <= t["a"] + 0.05]
         if not ws:
             raise Fallo(f"Entre {t['de']} y {t['a']} s no se dice nada")
         titulo = t.get("titulo") or " ".join(ws[i]["t"] for i in range(min(7, len(ws)))).rstrip(",.")
-        n = canal.nuevo(titulo, "clips", {**{a: b for a, b in f["encargo"].items() if a not in ("cuantos", "duracion", "propuesta")}, "duracion": round(t["a"] - t["de"]), **({"gancho": t["gancho"]} if t.get("gancho") else {})}, clips_de=f.get("clips_de") or codigo, sale_de={"video": codigo, "clip": ruta.name, "de": t["de"], "a": t["a"]})
-        m = habla.montaje_de(n, ruta, ws, estilo)
+        encargo = {**{a: b for a, b in f["encargo"].items() if a not in ("cuantos", "duracion", "propuesta")}, "duracion": round(t["a"] - t["de"]), **({"gancho": t["gancho"]} if t.get("gancho") else {})}
+        n = canal.nuevo(titulo, "clips", encargo, sale_de={"video": codigo, "clip": ruta.name, "de": t["de"], "a": t["a"]})
+        # Cada corto se lleva solo su rato, de la cámara y de todo lo que grababa a la vez: así se analiza en segundos y no en minutos
+        suya, desde = carpeta(n) / "clips" / ruta.name, _copia(ruta, t["de"], t["a"], carpeta(n) / "clips" / ruta.name)
+        if desde is None:
+            canal.pon(n, clips_de=f.get("clips_de") or codigo)
+            suya, desde = ruta, 0.0
+        else:
+            for x in (charla._grupo(codigo, ruta) or {"clips": []})["clips"]:
+                o = next(c for c in hay_ if c.name == x["nombre"])
+                de, a_ = juntos.pasa(ruta, o, t["de"]), juntos.pasa(ruta, o, t["a"])
+                if o != ruta and de is not None and de >= 0 and a_ <= x["dura"]:
+                    _copia(o, de, a_, carpeta(n) / "clips" / o.name)
+        m = habla.montaje_de(n, suya, [dict(w, en=round(w["en"] - desde, 3), fin=round(w["fin"] - desde, 3)) for w in ws], estilo)
         escribe(carpeta(n) / "montaje.json", m)
         salen.append(n)
     return salen

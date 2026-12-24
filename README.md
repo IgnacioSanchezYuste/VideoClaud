@@ -21,6 +21,7 @@ Hace falta una cuenta de Claude (suscripción o clave de API): la IA que edita e
 - **Pregunta antes de tocar nada.** Para qué es, para quién, qué tono, cuánto dura. Si no sabes qué contestar, decide él.
 - **12 estilos hechos por entero**, con su letra, sus colores, su música, su forma de cortar y sus trucos. También copia el aire de un vídeo que te guste o hace uno con tu marca.
 - **Entiende lo que se dice** y corta silencios, muletillas y tomas repetidas. Puedes editar borrando palabras del texto.
+- **Junta varias cámaras y el micro aparte** por el sonido, sabe quién habla y pasa de una cara a otra él solo.
 - **Pone lo que hace falta:** títulos detrás de la persona, mapas que vuelan, gráficas, documentos, productos en 3D, 68 piezas en total. Y dibuja las que no existen.
 - **Música hecha para tu vídeo**, que sube, se calla y remata donde toca. Sin derechos que pagar.
 - **Vídeos sin grabar nada:** guion, voz, mapas y archivo libre.
@@ -68,6 +69,7 @@ You need a Claude account (subscription or API key): the AI that edits is the Cl
 - **Asks before touching anything:** what it's for, who it's for, tone, length. Not sure? It decides.
 - **12 complete styles**, each with its own type, colours, music, cutting and tricks. It can also borrow the feel of a video you like, or build a style from your brand.
 - **Understands speech**, and removes silences, filler words and repeated takes. Edit by deleting words from the transcript.
+- **Lines up several cameras and a separate mic** by their sound, knows who is talking and cuts between faces on its own.
 - **Adds what the story needs:** titles behind the person, flying maps, charts, documents, 3D products, 68 building blocks in all. And it draws the ones that don't exist.
 - **Music made for your video**, rising, stopping and landing where it should. No royalties.
 - **Videos without filming:** script, voice, maps and free archive footage.

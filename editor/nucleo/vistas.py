@@ -156,6 +156,12 @@ def material(video: str) -> Path | None:
     lineas, filas = [f"# Material de {codigo}", ""], []
     with ThreadPoolExecutor(2) as ex:
         analisis = list(ex.map(analiza, hay))
+    from . import charla, juntos
+    for g in juntos.grupos(codigo):
+        otras = [x["nombre"] for x in g["clips"] if x["video"] and x["nombre"] != g["base"]]
+        lineas += [f"**Grabados a la vez**: {', '.join(x['nombre'] for x in g['clips'])}. Corta por `{g['base']}`."
+                   + (f" Donde mejor se oye es en `{g['micro']}`: pon `\"micro\": \"{g['micro']}\"` en el montaje y se oirá ese en todos los planos." if g["micro"] != g["base"] else "")
+                   + (f" Para ver el mismo instante desde otra cámara: `\"tapa\": {{\"clip\": \"{otras[0]}\"}}`, sin `de`." if otras else ""), ""]
     for f, a in zip(hay, analisis):
         lineas.append(f"## {f.name}")
         if medios.es_foto(f):
@@ -172,6 +178,9 @@ def material(video: str) -> Path | None:
                           + (f" (cara en x {c['x']:g}, y {c['y']:g}; sale el {c['rato'] * 100:.0f} % del rato{', hasta ' + str(c['cuantas']) + ' personas' if c['cuantas'] > 1 else ''})" if c and c["rato"] >= 0.15 else ""))
             if q := pegas(f, a):
                 lineas.append(f"- Ojo: {', '.join(q)}")
+            gente = vision.personas(f) if c and c["cuantas"] > 1 else []
+            if len(gente) > 1:
+                lineas.append(f"- Se ven {len(gente)} personas, de izquierda a derecha: " + ", ".join(f"{g['n']} (x {g['x']:.2f})" for g in gente) + '. Para ir a una: `"encuadre": {"sigue": 2, "zoom": 1.4}`')
             n = 6 if a["dura"] < 120 else 24
             filas += [(f, [a["dura"] * k for k in np.linspace(0.02, 0.98, n)][i : i + 6]) for i in range(0, n, 6)]
         fr = habla.frases(ws)
@@ -182,6 +191,12 @@ def material(video: str) -> Path | None:
         if len(fr) > 160:
             from . import largo
             lineas += [f"- Habla mucho rato ({len(fr)} frases). Está todo en `{nombra(largo.indice(codigo, f))}`."]
+        elif fr and a["video"] and a["dura"] < 900 and (q := charla.mira(codigo, f)):
+            from . import canal, quien
+            llama = {int(k): f" ({v})" for k, v in (canal.ficha(codigo).get("voces") or {}).items()}
+            suya = {v: (c["ruta"].name, p) for c in reversed(q["camaras"]) for v, p in c["voz"].items()}
+            lineas.append("- Es una conversación: " + "; ".join(f"la voz {v}{llama.get(v, '')} es la persona {suya[v][1]} de `{suya[v][0]}`" if v in suya else f"a la voz {v}{llama.get(v, '')} no se la ve" for v in sorted(q["voces"])) + ". Pon `quien` en cada plano para que sus subtítulos lleven su color.")
+            lineas += [f"- [{x[0]['en']:.2f}–{x[-1]['fin']:.2f}] **{x[0]['q']}:** {' '.join(w['t'] for w in x)}" for x in quien.frases(charla.palabras(q))]
         elif fr:
             lineas += [f"- [{x['en']:.2f}–{x['fin']:.2f}] {x['t']}{'  ← ' + fuera[x['i']] if x['i'] in fuera else ''}" for x in fr]
         else:

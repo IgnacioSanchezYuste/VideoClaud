@@ -6,7 +6,7 @@ import re
 import unicodedata
 
 from . import medios
-from .comun import Fallo, clips, codigo_de
+from .comun import Fallo, busca, clips, codigo_de
 from .texto import transcribe
 
 MULETILLAS = {"eh", "ehh", "ehm", "em", "emm", "mm", "mmm", "hm", "hmm", "uh", "uhh", "uhm", "um", "umm", "er", "erm", "euh", "ahm", "aeh"}
@@ -201,16 +201,19 @@ def _base(codigo: str, estilo: str | None, hablado: bool) -> tuple[dict, float]:
     return m, max(1.6, d.get("ritmo", {}).get("plano_max", 3.5) * 1.15 * ritmo)
 
 
-def _hablados(m: dict, segs: list) -> None:
+def _hablados(m: dict, segs: list, angulos: dict | None = None) -> None:
     from . import vistas
+
+    def encuadre(c, k: int) -> dict:
+        a, enc = vistas.analiza(c), {"zoom": ZOOMS[k % 4] if ZOOMS[k % 4] > 1.01 else [1.0, 1.05]}
+        return enc | ({"sigue": "cara"} if a.get("cara") and a["cara"]["rato"] > 0.3 else {})
     for k, (c, x) in enumerate(segs):
-        a = vistas.analiza(c)
-        enc: dict = {"zoom": ZOOMS[k % 4]}
-        if enc["zoom"] < 1.01:
-            enc["zoom"] = [1.0, 1.05]
-        if a.get("cara") and a["cara"]["rato"] > 0.3:
-            enc["sigue"] = "cara"
-        m["planos"].append({"clip": c.name, "de": x["de"], "a": x["a"], "encuadre": enc})
+        q = {"clip": c.name, "de": x["de"], "a": x["a"], "encuadre": encuadre(c, k)}
+        otras = (angulos or {}).get(c.name) or []
+        if otras and k % 5 in (2, 4):  # hay otra cámara grabando lo mismo: de vez en cuando se ve desde ella
+            o = otras[k // 5 % len(otras)]
+            q["tapa"] = {"clip": o.name, "encuadre": encuadre(o, k)}
+        m["planos"].append(q)
 
 
 def _remata(codigo: str, m: dict, dichas: list[dict], detras: bool) -> dict:
@@ -230,14 +233,30 @@ def _remata(codigo: str, m: dict, dichas: list[dict], detras: bool) -> dict:
     return m
 
 
+def _a_la_vez(codigo: str, m: dict) -> dict:
+    """Lo que se grabó a la vez: se corta por una cámara, se oye el mejor micro y las demás son otros ángulos: {base: [las otras]}."""
+    from . import juntos
+    hay, angulos = clips(codigo), {}
+    for g in juntos.grupos(codigo) if len(hay) > 1 else []:
+        angulos[g["base"]] = [c for c in hay if c.name in {x["nombre"] for x in g["clips"] if x["video"]} - {g["base"]}]
+        if g["micro"] != g["base"]:
+            m["micro"] = g["micro"]
+    return angulos
+
+
 def montaje_de(video: str, ruta, ws: list[dict], estilo: str | None = None) -> dict:
     """El primer corte de un trozo de un vídeo largo: `ws` son las palabras que se quedan."""
-    from . import vistas
+    from . import charla, vistas
     codigo = codigo_de(video)
     m, tope = _base(codigo, estilo, True)
     ts = [y for x in trozos(ws, medios.datos(ruta)["dura"]) for y in parte(x, ws, tope) if y["a"] - y["de"] > 0.22]
-    _hablados(m, [(ruta, x) for x in ts])
-    return _remata(codigo, m, [w for w in ws if any(x["de"] <= w["en"] <= x["a"] for x in ts)], vistas.tamano(vistas.analiza(ruta)) in ("plano medio", "primer plano"))
+    angulos = _a_la_vez(codigo, m)
+    dialogo = charla.mira(codigo, ruta) if medios.datos(ruta)["dura"] < 900 else None
+    if dialogo and (ps := charla.planos(dialogo, ts, tope, m["formato"])):
+        m["planos"] += ps
+    else:
+        _hablados(m, [(ruta, x) for x in ts], angulos)
+    return _presenta(codigo, _remata(codigo, m, [w for w in ws if any(x["de"] <= w["en"] <= x["a"] for x in ts)], vistas.tamano(vistas.analiza(ruta)) in ("plano medio", "primer plano")))
 
 
 def primer_corte(video: str, estilo: str | None = None) -> dict:
@@ -255,9 +274,17 @@ def primer_corte(video: str, estilo: str | None = None) -> dict:
             ws = transcribe(c) if medios.datos(c)["audio"] else []
             (hablan if len(ws) >= 4 and len(ws) / max(1.0, medios.datos(c)["dura"]) > 0.25 else mudos).append(c)
     m, tope = _base(codigo, estilo, bool(hablan))
+    from . import charla
+    angulos = _a_la_vez(codigo, m)
+    for base, otras in angulos.items():
+        hablan, mudos = [c for c in hablan if c not in otras], [c for c in mudos if c not in otras]
+        if m.get("micro") and (b := busca(codigo, base)) in mudos and charla.oye(codigo, b):  # a la cámara no se le entendía, pero al micro sí
+            mudos.remove(b)
+            hablan.append(b)
     lineas, segs, dichas = [x["dice"] for x in canal.guion(codigo).get("planos", []) if x.get("dice")], [], []
+    dialogo = charla.mira(codigo, hablan[0]) if len(hablan) == 1 and medios.datos(hablan[0])["dura"] < 900 else None
     for c in hablan:
-        ws, ts = transcribe(c), None
+        ws, ts = charla.oye(codigo, c), None
         if len(lineas) >= 2 and len(hablan) == 1:  # con guion se sabe qué hay que decir: la última toma buena de cada frase
             from . import voz
             try:
@@ -268,14 +295,17 @@ def primer_corte(video: str, estilo: str | None = None) -> dict:
         segs += [(c, x) for x in ts]
         dichas += [w for w in ws if any(x["de"] <= w["en"] <= x["a"] for x in ts)]
     if segs:
-        _hablados(m, segs)
+        if dialogo and (ps := charla.planos(dialogo, [x for _, x in segs], tope, m["formato"])):
+            m["planos"] += ps
+        else:
+            _hablados(m, segs, angulos)
         # Imágenes de recurso encima de lo que se dice: nunca en los primeros segundos ni al final
         recurso = [(c, b) for c in mudos for b in (vistas.analiza(c).get("buenos") or [[0, 2]])[:2]]
         recurso = recurso[::2] + recurso[1::2] + [(c, None) for c in fotos]
         en, ultimo = 0.0, 0.0
         for k, q in enumerate(m["planos"]):
             d = q["a"] - q["de"]
-            if recurso and en > 2.4 and en - ultimo > 3.2 and 0.9 < d < 4.5 and k < len(m["planos"]) - 1:
+            if recurso and en > 2.4 and en - ultimo > 3.2 and 0.9 < d < 4.5 and k < len(m["planos"]) - 1 and "tapa" not in q and "abajo" not in q:
                 c, b = recurso.pop(0)
                 q["tapa"] = {"imagen": c.name, "encuadre": {"zoom": [1.0, 1.1]}} if b is None else {"clip": c.name, "de": b[0], "encuadre": {"zoom": [1.0, 1.06]}}
                 ultimo = en
@@ -290,7 +320,22 @@ def primer_corte(video: str, estilo: str | None = None) -> dict:
             m["planos"].append({"imagen": c.name, "pulsos": n, "encuadre": enc} if b is None else {"clip": c.name, "de": b[0], "pulsos": n, "encuadre": enc, "audio": False})
     if not m["planos"]:
         raise Fallo("En los clips no hay nada que se pueda montar solo")
-    return _remata(codigo, m, dichas, bool(segs) and vistas.tamano(vistas.analiza(segs[0][0])) in ("plano medio", "primer plano"))
+    return _presenta(codigo, _remata(codigo, m, dichas, bool(segs) and vistas.tamano(vistas.analiza(segs[0][0])) in ("plano medio", "primer plano")))
+
+
+def _presenta(codigo: str, m: dict) -> dict:
+    """Si se sabe cómo se llama cada voz, su nombre sale la primera vez que se la ve hablar."""
+    from . import canal
+    for n, x in (canal.ficha(codigo).get("voces") or {}).items():
+        for p in m["planos"]:
+            d = (p.get("a") or 0) - (p.get("de") or 0)
+            ya = max((q.get("en", 0) + q.get("dura", d) for q in p.get("piezas", [])), default=0.0)
+            if str(p.get("quien")) == str(n) and "abajo" not in p and d - ya > 1.3:
+                nombre, _, cargo = x.partition(",")
+                en = round(ya + 0.2 if ya else 0.35, 2)
+                p.setdefault("piezas", []).append({"tipo": "nombre", "nombre": nombre.strip(), **({"cargo": cargo.strip()} if cargo.strip() else {}), "en": en, "dura": round(min(2.8, d - en), 2)})
+                break
+    return m
 
 
 def _dos_lineas(t: str) -> str:

@@ -475,7 +475,7 @@ window.preparar = async (datos, video) => {
       const y = ySub(p), enVideo = p.clase !== 'escena' && (p.m.tipo === 'lleno' ? true : y + 40 > p.m.y && y + 40 < p.m.y + p.m.h), l = p.clase === 'escena' ? p.vivo.luz : p.fondo?.luz
       sub.n.classList.remove('sobre-video', 'sobre-claro', 'sobre-oscuro'); sub.n.classList.add(enVideo ? 'sobre-video' : l > 0.42 ? 'sobre-claro' : 'sobre-oscuro'); sub.n.classList.toggle('sobre-todo', enVideo && p.persona?.fondo === 'fuera')
       const f = sub.pinta(t, y)
-      if (f) { firmas.push('s' + (datos.subtitulos.grupos[parseInt(f)]?.palabras.map((w) => w.t + (w.clave ? '*' : '')).join(' ') || '') + f.slice(f.indexOf('.'))); mide('subtítulo', sub.n); cajaSub.push(caja(sub.n.firstChild)) }
+      if (f) { firmas.push('s' + (datos.subtitulos.grupos[parseInt(f)]?.palabras.map((w) => w.t + (w.clave ? '*' : '')).join(' ') || '') + (datos.subtitulos.grupos[parseInt(f)]?.quien ?? '') + f.slice(f.indexOf('.'))); mide('subtítulo', sub.n); cajaSub.push(caja(sub.n.firstChild)) }
     }
     const puestas = []
     for (const v of vivos) {

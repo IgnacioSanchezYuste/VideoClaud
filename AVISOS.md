@@ -76,6 +76,8 @@ Tal como las reparten Google Fonts y Fontsource. *As distributed by Google Fonts
 | [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) y · *and* [ONNX Runtime](https://onnxruntime.ai) | oír, hablar y limpiar el sonido · *hearing, speaking and cleaning audio* | Apache-2.0, MIT |
 | Parakeet TDT 0.6B v3 © NVIDIA | pasar la voz a texto · *speech to text* | CC BY 4.0 |
 | [Supertonic](https://github.com/supertone-inc/supertonic) © Supertone | la voz de IA · *the AI voice* | MIT (código · *code*), OpenRAIL-M (modelo · *model*) |
+| [pyannote segmentation 3.0](https://github.com/pyannote/pyannote-audio) © 2022 CNRS | saber cuándo cambia quien habla · *telling when the speaker changes* | MIT |
+| CAM++ de · *from* [3D-Speaker](https://github.com/modelscope/3D-Speaker) © Alibaba | distinguir una voz de otra · *telling voices apart* | Apache-2.0 |
 | DPDFNet © Ceva | quitar ruido · *noise removal* | Apache-2.0 |
 | [NumPy](https://numpy.org), [Pillow](https://python-pillow.org) | cálculo e imágenes · *maths and images* | BSD-3-Clause, MIT-CMU |
 

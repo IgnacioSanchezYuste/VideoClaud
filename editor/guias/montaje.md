@@ -60,7 +60,7 @@ Lo demás:
 | `audio` | `false` lo calla; un número sube o baja su sonido en dB (`-6`) |
 | `antes`, `cola` | el sonido empieza antes o acaba después que la imagen, en segundos: `"antes": 0.2` engancha dos planos |
 | `look`, `igualar`, `estabilizar` | color de ese plano; `igualar: true` corrige una toma oscura o verdosa; `estabilizar: true` quita el temblor |
-| `quien` | quién habla (1, 2 o un nombre): en entrevistas cambia el color del subtítulo |
+| `quien` | quién habla (1, 2 o un nombre): en entrevistas cambia el color del subtítulo. `"voces"` lo mira palabra a palabra en el sonido, para planos en los que hablan varios |
 | `subtitulos` | `false` en ese plano |
 | `piezas` | las que van con ese plano; `en` cuenta desde que empieza |
 | `motivo` | para qué está ese plano, en tres palabras. Si no sabes ponerlo, sobra |
@@ -69,7 +69,7 @@ Lo demás:
 | | |
 |---|---|
 | `zoom` | `1.2`, o `[1, 1.12]` para que se acerque durante el plano |
-| `sigue` | `"cara"`: la cara siempre en su sitio aunque se mueva. `altura_cara` (0.36) la sube o la baja |
+| `sigue` | `"cara"`: la cara siempre en su sitio aunque se mueva. Si salen varias personas, `1`, `2`… contando desde la izquierda. `altura_cara` (0.36) la sube o la baja |
 | `x`, `y` | qué parte se ve, de 0 a 1 (0.5 es el centro) |
 | `movimiento` | `empuje` (arranca deprisa y se posa), `golpe` (de golpe y se queda), `suave`, `temblor` (un impacto), `latido` |
 | `golpes` | `[1.2, 1.8]`: un empujón en cada uno de esos segundos del plano |
@@ -78,6 +78,12 @@ Lo demás:
 | `aire` | de 0 a 0.35: inventa techo encima de una cabeza pegada al borde, para que quepa un título. Con un título `detras` va solo |
 | `giro` | grados, o `[-1, 1.5]` |
 | `modo` | `"encajar"`: se ve entero, con el fondo borroso. Último recurso: mejor recorta |
+
+### Varias cámaras, micro aparte y gente que habla
+`vc material` dice qué clips se grabaron a la vez, dónde se oye mejor y qué cara es la de cada voz. No hace falta cuadrar nada a mano:
+- `"micro": "solapa.wav"` en el montaje: se ve la cámara y se oye el micro, en todos los planos en los que grababa.
+- `"tapa": {"clip": "camara2.mp4", "encuadre": {"sigue": "cara"}}` sin `de`: el mismo instante, desde la otra cámara. Igual en `abajo`.
+- `vc borrador` ya reparte los planos de una conversación: quien habla, a ratos quien escucha y los dos cuando se cruzan. Parte de ahí.
 
 ## Una pieza
 `vc piezas` las enseña todas y `vc piezas dato` los campos de una, con un ejemplo. Todas admiten:

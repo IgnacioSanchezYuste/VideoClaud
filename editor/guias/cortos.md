@@ -24,7 +24,7 @@ Y además que sean distintos entre sí. Si te piden cinco y solo hay tres buenos
 ## 4. Montar cada uno
 Son vídeos como los demás: sigue `vc guia editar` con cada código. Lo propio de aquí:
 - **Dónde estamos**: nombre y qué es quien habla, en pequeño, en los primeros tres segundos. Y nada más.
-- En una charla de dos, pasa de una cara a otra. La reacción de quien escucha vale tanto como la frase. `encuadre` sigue solo a quien habla.
+- En una charla de dos, el primer montaje ya pasa de una cara a otra: quien habla, a ratos quien escucha, y los dos cuando se cruzan. Mira que la reacción caiga donde de verdad reacciona: vale tanto como la frase. `vc material` dice qué voz es de quién.
 - Si solo hay una cámara, haz tú los planos: abierto, medio y cerca, y cambia en las frases, no en mitad.
 - Enseña lo que nombran: si hablan de un sitio, un número o un aparato, que salga.
 - Los subtítulos aquí no son opcionales. Corrige los nombres propios con `corrige`.

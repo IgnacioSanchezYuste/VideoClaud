@@ -340,6 +340,14 @@ export class Editor {
   lista(nombre, v, ops, pon, def = '') { const k = v ?? def; if (typeof k !== 'object' && !ops.some(([a]) => String(a) === String(k))) ops = [...ops, [k, String(k)]]; return campo(nombre, h('select', { onchange: (e) => { const o = ops.find(([a]) => String(a) === e.target.value); pon(String(o[0]) === String(def) ? null : o[0]) } }, ops.map(([a, b]) => h('option', { value: String(a), selected: String(a) === String(k) }, b)))) }
   si(nombre, v, pon, ayuda) { return h('label.si-no', h('input', { type: 'checkbox', checked: !!v, onchange: (e) => pon(e.target.checked) }), h('span', nombre, ayuda && h('small', { style: { display: 'block' } }, ayuda))) }
 
+  /** Seguir la cara; y si en ese clip sale más de uno, la de quién */
+  aQuien(x, e, pon) {
+    const j = this.d.juntos || {}, g = j.gente?.[x.clip]
+    if (!g) return this.si(T('Seguir la cara', 'Follow the face'), !!e.sigue, (v) => pon(v ? 'cara' : null))
+    const llama = (n) => { const v = (j.voces || []).find((y) => y.clip === x.clip && y.persona === n); return this.d.voces?.[v?.n]?.split(',')[0] || (n === 1 ? T('La de la izquierda', 'The one on the left') : n === g.length ? T('La de la derecha', 'The one on the right') : T(`La ${n}.ª desde la izquierda`, `Number ${n} from the left`)) }
+    return this.lista(T('Seguir la cara', 'Follow the face'), e.sigue, [['', 'No'], ['cara', T('La que más se ve', 'The biggest one')], ...g.map((_, k) => [k + 1, llama(k + 1)])], pon)
+  }
+
   dePlano(x, i, pon) {
     const c = [], e = x.encuadre || {}, z = Array.isArray(e.zoom) ? e.zoom[1] : e.zoom, enc = (k) => (v) => pon({ [k]: v }, ['encuadre'])
     if (x.motivo) c.push(h('p.suave-t', x.motivo))
@@ -351,8 +359,8 @@ export class Editor {
     if (x.clip) c.push(boton(T('Buscar otra toma de lo mismo', 'Swap this clip'), () => eligeClip(this, (cl, _, de = 0) => pon(cl.foto ? { imagen: cl.nombre, clip: null, de: null, a: null, dura: this.tiempo().fin - this.tiempo().en } : { clip: cl.nombre, de, a: Math.min(cl.dura || 99, de + this.tiempo().fin - this.tiempo().en) })), { ic: 'repite' }))
     c.push(this.num('Zoom', z, { min: 1, max: 2.5, step: 0.02, def: 1, un: '×' }, (v) => pon({ zoom: Array.isArray(e.zoom) && v ? [e.zoom[0], v] : v }, ['encuadre'])),
       this.lista(T('Movimiento de cámara', 'Camera move'), e.movimiento, [['', T('Quieta', 'Still')], ['empuje', T('Se acerca despacio', 'Slow push in')], ['golpe', T('Golpe de zoom', 'Punch in')], ['suave', T('Zoom suave', 'Smooth zoom')], ['latido', T('Al ritmo', 'On the beat')], ['temblor', T('Cámara en mano', 'Handheld')]], enc('movimiento')),
-      this.si(T('Seguir la cara', 'Follow the face'), e.sigue === 'cara', (v) => pon(v ? { sigue: 'cara' } : { sigue: null }, ['encuadre'])))
-    if (e.sigue !== 'cara') c.push(this.num(T('Izquierda o derecha', 'Left or right'), e.x, { min: 0, max: 1, step: 0.02, def: 0.5 }, enc('x')), this.num(T('Arriba o abajo', 'Up or down'), e.y, { min: 0, max: 1, step: 0.02, def: 0.5 }, enc('y')))
+      this.aQuien(x, e, enc('sigue')))
+    if (!e.sigue) c.push(this.num(T('Izquierda o derecha', 'Left or right'), e.x, { min: 0, max: 1, step: 0.02, def: 0.5 }, enc('x')), this.num(T('Arriba o abajo', 'Up or down'), e.y, { min: 0, max: 1, step: 0.02, def: 0.5 }, enc('y')))
     c.push(this.lista(T('Cómo se coloca', 'Layout'), typeof x.marco === 'object' ? x.marco?.tipo : x.marco, [['', T('A pantalla completa', 'Full screen')], ['tarjeta', T('En una tarjeta', 'On a card')], ['abajo', T('Abajo, con hueco arriba', 'Bottom, room above')], ['arriba', T('Arriba, con hueco abajo', 'Top, room below')], ['lado', T('A un lado', 'To one side')], ['burbuja', T('Burbuja pequeña', 'Small bubble')], ['esquina', T('En la esquina', 'Corner')], ['foto', T('Como una foto', 'As a photo')], ['cine', T('Franja de cine', 'Cinema bars')], ['pantalla', T('Dentro de un móvil', 'Inside a phone')]], (v) => pon({ marco: v })),
       this.lista(T('Fondo', 'Background'), typeof x.persona === 'object' ? x.persona?.fondo || 'silueta' : '', [['', T('El de verdad', 'The real one')], ['gris', T('En blanco y negro', 'Black & white')], ['desenfoque', T('Desenfocado', 'Blurred')], ['oscuro', T('Oscurecido', 'Darkened')], ['color', T('Un color liso', 'Solid colour')], ['fuera', T('Quitarlo del todo', 'Remove it')], ...(x.persona?.borde && !x.persona.fondo ? [['silueta', T('Silueta marcada', 'Outlined')]] : [])], (v) => pon({ persona: v ? { ...(x.persona || {}), fondo: v } : null })),
       this.lista(T('Color', 'Look'), typeof x.look === 'object' ? x.look?.id : x.look, [['', T('El del estilo', "The style's")], ['natural', 'Natural'], ['vivo', T('Vivo', 'Vivid')], ['calido', T('Cálido', 'Warm')], ['frio', T('Frío', 'Cold')], ['pelicula', T('Película', 'Film')], ['cine', T('Cine', 'Cinema')], ['noche', T('Noche', 'Night')], ['limpio', T('Limpio', 'Clean')], ['editorial', 'Editorial'], ['diario', T('Diario', 'Vlog')], ['archivo', T('Archivo', 'Archive')], ['bn', T('Blanco y negro', 'Black & white')], ['neon', T('Neón', 'Neon')], ['pop', 'Pop']], (v) => pon({ look: v })))

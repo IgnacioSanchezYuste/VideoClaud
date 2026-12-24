@@ -12,14 +12,14 @@ from pathlib import Path
 
 import numpy as np
 
-from . import camara, color, estilos, habla, medios, mezcla, musica, vision, voz
+from . import camara, color, estilos, habla, juntos, medios, mezcla, musica, vision, voz
 from .comun import APP, FORMATOS, FPS, Fallo, a_medias, acaba, aviso, busca, carpeta, codigo_de, corre, de_url, di, escribe, extension, ffmpeg, huella, huella_archivo, lee, nombra, sitio, url
 from .texto import transcribe
 
 VERSION = 9  # súbela si cambia cómo se hacen los planos: invalida la caché
 CLAVES_PLANO = {"narra", "espera", "respira", "pulsos", "piezas", "clip", "imagen", "escena", "de", "a", "dura", "velocidad", "encuadre", "abajo", "audio", "voz", "quien", "subtitulos", "limpiar", "look", "estabilizar",
                 "antes", "cola", "motivo", "fondo", "entra", "marco", "persona", "congela", "igualar", "tapa", "reves"}
-CLAVES = {"id", "titulo", "estilo", "formato", "planos", "elementos", "voces", "narracion", "sonidos", "musica", "subtitulos", "notas", "objetivo_s", "portada", "efectos", "version", "idioma", "look", "variantes", "persona_fina"}
+CLAVES = {"id", "titulo", "estilo", "formato", "planos", "elementos", "voces", "narracion", "sonidos", "musica", "subtitulos", "notas", "objetivo_s", "portada", "efectos", "version", "idioma", "look", "variantes", "persona_fina", "micro"}
 # Lo que dura cada transición, en segundos
 TRANSICIONES = {"fundido": 0.5, "negro": 0.6, "blanco": 0.4, "desenfoque": 0.45, "latigo": 0.36, "zoom": 0.45, "golpe": 0.4, "empuja": 0.45, "lamina": 0.55, "papel": 0.6, "brocha": 0.6, "tinta": 0.7,
                 "circulo": 0.5, "bloques": 0.4, "persiana": 0.5, "diagonal": 0.45, "glitch": 0.34, "luz": 0.7, "parpadeo": 0.24, "carrusel": 0.5}
@@ -112,11 +112,25 @@ def linea(video: str, m: dict) -> list[dict]:
     return salen
 
 
+def _micro(codigo: str, p: dict, nombre: str) -> None:
+    """Se ve la cámara y se oye el micro que grababa a la vez."""
+    o, r = p.get("oye") or p, busca(codigo, nombre)
+    if o["ruta"] == r or (t := juntos.pasa(o["ruta"], r, o["de"])) is None or t < -0.05 or t + o["a"] - o["de"] > medios.datos(r)["dura"] + 0.1:
+        return  # ese clip no tiene micro: se queda con su sonido
+    p["oye"] = {"ruta": r, "clip": nombre, "de": max(0.0, t), "a": t + o["a"] - o["de"], "velocidad": o.get("velocidad", 1)}
+
+
+def _a_quien(enc: dict) -> int | None:
+    """`sigue: "cara"` es la principal; `sigue: 2`, la segunda persona contando desde la izquierda."""
+    s = enc.get("sigue")
+    return int(s) if isinstance(s, (int, str)) and not isinstance(s, bool) and str(s).isdigit() else None
+
+
 def _tapa(codigo: str, p: dict) -> None:
     """Un plano tapado: se sigue oyendo a quien habla, pero se ve otra cosa. `oye` guarda de dónde sale el sonido."""
     t = p.pop("tapa")
     t = dict(t) if isinstance(t, dict) else {"clip": t}
-    if sobra := set(t) - {"clip", "imagen", "de", "velocidad", "encuadre", "look", "estabilizar", "fondo", "marco", "igualar", "congela", "reves"}:
+    if sobra := set(t) - {"clip", "imagen", "de", "velocidad", "encuadre", "look", "estabilizar", "fondo", "marco", "igualar", "congela", "reves", "abajo"}:
         raise Fallo(f"Plano {p['n']}: en «tapa» no conozco {', '.join(sorted(sobra))}")
     nombre = t.pop("clip", None) or t.get("imagen")
     if not nombre or "clip" not in p:
@@ -130,6 +144,9 @@ def _tapa(codigo: str, p: dict) -> None:
         p |= {"imagen": nombre, "dura": p["nf"] / FPS}
         return
     p.pop("imagen", None)
+    if "de" not in t and (x := juntos.pasa(p["oye"]["ruta"], ruta, p["oye"]["de"])) is not None:  # otra cámara de lo mismo: el mismo instante
+        t = {"de": max(0.0, x), "velocidad": p["oye"]["velocidad"], **t}
+        p["velocidad"] = t["velocidad"]
     d, v = medios.datos(ruta)["dura"], t.get("velocidad", 1)
     p |= {"clip": nombre, "de": t.get("de", 0.0)}
     largo = float(recorre(v, p["nf"] / FPS))
@@ -205,10 +222,11 @@ def _ventana(ruta: Path, p: dict, W: int, H: int, enc: dict, nf: int) -> str:
     if enc.pop("modo", None) == "encajar":
         return ",".join([_encaja(enc, W, H), *camara.filtros({k: x for k, x in enc.items() if k not in ("y", "x", "sigue")}, nf, W, H, W, H)])
     d, cara = medios.datos(ruta), None
+    cual = _a_quien(enc)
     if s := enc.pop("sigue", None):
-        if s != "cara":
-            raise Fallo(f"Plano {p['n']}: «sigue» solo sabe seguir la «cara»")
-        cara = camara.sigue(vision.pista(ruta), fuente(p, np.arange(nf) / FPS))
+        if s != "cara" and not cual:
+            raise Fallo(f"Plano {p['n']}: «sigue» es «cara» o el número de la persona contando desde la izquierda (1, 2…)")
+        cara = camara.sigue(vision.pista(ruta, cual), fuente(p, np.arange(nf) / FPS))
         if cara is None and d["ancho"] / d["alto"] > W / H:
             aviso(f"Plano {p['n']}: no veo ninguna cara que seguir en {ruta.name}")
     return ",".join(camara.filtros(enc, nf, W, H, d["ancho"], d["alto"], cara))
@@ -370,6 +388,15 @@ def dicho(planos: list[dict], voces: list[dict], dichos: list[dict]) -> list[dic
     return sorted(ws, key=lambda w: w["en"])
 
 
+def _de_quien(clase: str, origen: dict, w: dict):
+    """De quién es una palabra, para darle su color. Con `quien: "voces"`, se mira en el sonido."""
+    if origen.get("quien") != "voces":
+        return origen.get("quien")
+    from . import quien
+    o = origen.get("oye") or origen
+    return quien.voz_de(o["ruta"], w["clip"]) if clase == "p" and "clip" in w else None
+
+
 def subtitulos(m: dict, planos: list[dict], ws: list[dict], voces: list[dict], dichos: list[dict], est: dict) -> list[dict]:
     cfg = m.get("subtitulos", {})
     if cfg is False:
@@ -380,7 +407,7 @@ def subtitulos(m: dict, planos: list[dict], ws: list[dict], voces: list[dict], d
     claves, fuera = {_plana(c) for c in cfg.get("resaltar", [])}, {_plana(k): v for k, v in cfg.get("corrige", {}).items()}
     tope, letras, idioma = cfg.get("palabras", 4), cfg.get("letras", 20), m.get("idioma", "*")
     por = {"p": {p["n"]: p for p in planos}, "v": dict(enumerate(voces)), "d": dict(enumerate(dichos))}
-    de_quien = getattr(extension(), "quien", lambda clase, origen, w: origen.get("quien"))
+    de_quien = getattr(extension(), "quien", _de_quien)
     grupos, tandas = [], []
     for w in ws:
         origen = por[w["de"][0]][w["de"][1]]
@@ -530,7 +557,10 @@ def compone(video: str, m: dict | None = None, formato: str | None = None) -> di
         if p.get("tapa"):
             _tapa(codigo, p)
         if ab := p.get("abajo"):
-            p["abajo"] = dict(ab, ruta=busca(codigo, ab["clip"]))
+            o, r = p.get("oye") or p, busca(codigo, ab["clip"])
+            p["abajo"] = {"de": max(0.0, juntos.pasa(o["ruta"], r, o["de"]) or 0.0) if "de" not in ab and "clip" in o else 0.0, **ab, "ruta": r}
+        if m.get("micro") and "clip" in p and p.get("audio") is not False and not p.get("congela"):
+            _micro(codigo, p, m["micro"])
         if "clip" in p:
             p.setdefault("look", m.get("look", est["look"]))
         if t := p.pop("entra", None):
@@ -635,7 +665,7 @@ def _junta(tramos: list) -> list:
 def _con_techo(p: dict, W: int, H: int) -> None:
     """Un título detrás de alguien pegado al borde de arriba no tiene dónde ponerse: se le añade techo hasta que quepa."""
     enc = p.get("encuadre", {})
-    if enc.get("sigue") != "cara" or "aire" in enc or "puntos" in enc or p["cara"][1] - p["cara"][2] * 0.95 < 0.01:
+    if not enc.get("sigue") or "aire" in enc or "puntos" in enc or p["cara"][1] - p["cara"][2] * 0.95 < 0.01:
         return
     for aire in np.arange(0, 0.29, 0.02):
         q = dict(p, encuadre={**enc, "aire": round(float(aire), 2)})
@@ -650,7 +680,7 @@ def _lente(p: dict, W: int, H: int):
     """Por dónde pasa el clip en la pantalla: una función que lleva (fotograma, x, y, alto) del clip al plano ya encuadrado, todo de 0 a 1."""
     enc, d = {k: x for k, x in p.get("encuadre", {}).items() if k not in ("modo", "sigue")}, medios.datos(p["ruta"])
     ts = fuente(p, np.arange(p["nf"]) / FPS)
-    q = camara.sigue(vision.pista(p["ruta"]), ts)
+    q = camara.sigue(vision.pista(p["ruta"], _a_quien(p.get("encuadre", {}))), ts)
     _, alto, q2 = camara.techo(enc, d["ancho"], d["alto"], q)
     esc = max(W / d["ancho"], H / alto)
     Ws, Hs, pon = d["ancho"] * esc, alto * esc, alto - d["alto"]
@@ -667,7 +697,7 @@ def _en_pantalla(p: dict, W: int, H: int, pegado: bool = False) -> np.ndarray | 
     """(x, y, alto) de la cara principal en cada fotograma del plano ya encuadrado, de 0 a 1."""
     if "clip" not in p or p.get("abajo") or p.get("encuadre", {}).get("modo") == "encajar":
         return None
-    pista = vision.pista(p["ruta"])
+    pista = vision.pista(p["ruta"], _a_quien(p.get("encuadre", {})))
     if len([t for t, *_ in pista if p["de"] - 0.3 <= t <= max(p["a"], p["de"]) + 0.3]) < min(2, (p["a"] - p["de"]) * 2):
         return None
     pasa, ts, q = _lente(p, W, H)
