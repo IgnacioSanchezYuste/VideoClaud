@@ -37,13 +37,14 @@ const OBJETIVOS = () => [['seguidores', T('Que me sigan', 'Get followers'), 'use
 const FORMATOS = () => [['9:16', T('Vertical', 'Vertical'), 'smartphone', 'TikTok, Reels, Shorts'], ['16:9', T('Horizontal', 'Horizontal'), 'monitor', T('YouTube, web', 'YouTube, web')], ['4:5', T('Casi cuadrado', 'Portrait feed'), 'rectangle-vertical', T('Muro de Instagram', 'Instagram feed')], ['1:1', T('Cuadrado', 'Square'), 'square', T('LinkedIn, anuncios', 'LinkedIn, ads')]]
 const TIEMPOS = () => [[15, T('Un chispazo', 'A spark'), null, '≈ 15 s'], [30, T('Corto', 'Short'), null, '≈ 30 s'], [45, T('Lo normal', 'Regular'), null, '≈ 45 s'], [75, T('Con calma', 'Unhurried'), null, '≈ 75 s'], [150, T('Largo', 'Long'), null, '2–3 min']]
 const SALE = () => [['cara', T('Mi cara', 'My face'), 'persona', T('Hablo a cámara', 'I talk to camera')], ['voz', T('Solo mi voz', 'Just my voice'), 'micro', T('Encima de imágenes', 'Over footage')], ['manos', T('Mis manos', 'My hands'), 'manos', T('O mi pantalla, sin cara', 'Or my screen, no face')], ['nada', T('Nada', 'Nothing'), 'prohibido', T('Voz de IA y gráficos', 'AI voice and graphics')]]
+export const RITMOS = () => ({ tranquilo: T('Tranquilo', 'Calm'), vivo: T('Vivo', 'Lively'), frenetico: T('Frenético', 'Frantic') })
 const paso = {
-  estilo: (de) => ({ id: 'estilo', titulo: ['¿Con qué estilo?', 'Which style?'], ayuda: ['Cada uno cambia la letra, los colores, el ritmo, las transiciones, la música y los sonidos. Pasa por encima para verlo.', 'Each one changes type, colours, pace, transitions, music and sound. Hover to see it move.'], hace: (d) => galeria(d.estilo || 'auto', (v) => (d.estilo = v), { auto: true, prefiere: estado.perfil?.estilos || [] }), corto: (d) => (d.estilo && d.estilo !== 'auto' ? L(estiloDe(d.estilo)?.nombre) : T('Lo elige la IA', 'AI chooses')), nombre: ['Estilo', 'Style'], ...de }),
+  estilo: (de) => ({ id: 'estilo', titulo: ['¿Con qué estilo?', 'Which style?'], ayuda: ['Cada uno cambia la letra, los colores, el ritmo, las transiciones, la música y los sonidos. Pasa por encima para verlo.', 'Each one changes type, colours, pace, transitions, music and sound. Hover to see it move.'], hace: (d) => comoUnoSuyo(d), corto: (d) => (d.serie ? T(`Como «${suyo(d.serie)?.titulo || d.serie}»`, `Like “${suyo(d.serie)?.titulo || d.serie}”`) : d.estilo && d.estilo !== 'auto' ? L(estiloDe(d.estilo)?.nombre) : T('Lo elige la IA', 'AI chooses')), nombre: ['Estilo', 'Style'], ...de }),
   formato: () => ({ id: 'formato', titulo: ['¿Dónde va a salir y cuánto dura?', 'Where will it go, and how long is it?'], hace: (d) => [elige(FORMATOS(), d.formato, (v) => (d.formato = v), { clase: 'tarjetas' }), elige(TIEMPOS(), d.duracion, (v) => (d.duracion = v), { clase: 'tarjetas' })], corto: (d) => `${d.formato} · ≈ ${d.duracion} s`, nombre: ['Formato', 'Format'] }),
   detalles: () => ({ id: 'detalles', titulo: ['¿Algún detalle?', 'Any details?'], ayuda: ['Nada de esto hace falta. Lo que dejes en blanco lo decido yo.', "None of this is needed. I'll decide whatever you leave blank."], sinFoco: true, nombre: ['Detalles', 'Details'],
-    corto: (d) => [d.ritmo, d.cta, d.incluye, d.evita].filter(Boolean).join(' · ').slice(0, 80) || T('Los que diga la IA', 'Up to the AI'),
+    corto: (d) => [RITMOS()[d.ritmo], d.cta, d.incluye, d.evita].filter(Boolean).join(' · ').slice(0, 80) || T('Los que diga la IA', 'Up to the AI'),
     hace: (d) => h('div.dos',
-      campo(T('Ritmo', 'Pace'), elige([['', T('Elige tú', 'You choose')], ['tranquilo', T('Tranquilo', 'Calm')], ['vivo', T('Vivo', 'Lively')], ['frenetico', T('Frenético', 'Frantic')]], d.ritmo || '', (v) => (d.ritmo = v))),
+      campo(T('Ritmo', 'Pace'), elige([['', T('Elige tú', 'You choose')], ...Object.entries(RITMOS())], d.ritmo || '', (v) => (d.ritmo = v))),
       campo(T('Música', 'Music'), elige([['', T('Elige tú', 'You choose')], ['suave', T('De fondo, suave', 'Soft background')], ['protagonista', T('Que se note', 'Make it stand out')], ['ninguna', T('Sin música', 'No music')]], d.musica || '', (v) => (d.musica = v))),
       campo(T('Subtítulos', 'Subtitles'), elige([['', T('Elige tú', 'You choose')], ['palabra a palabra', T('Palabra a palabra', 'Word by word')], ['limpios', T('Discretos', 'Discreet')], ['sin', T('Sin subtítulos', 'None')]], d.subtitulos || '', (v) => (d.subtitulos = v))),
       campo(T('¿Qué se pide al final?', 'What do we ask at the end?'), linea(d, 'cta', estado.perfil?.cta || ['Sígueme, comenta, entra en la web…', 'Follow me, comment, visit the site…'], false)),
@@ -52,6 +53,16 @@ const paso = {
   forma: () => ({ id: 'forma', titulo: ['¿Cómo lo contamos?', 'How do we tell it?'], ayuda: ['El orden en el que pasan las cosas es lo que hace que alguien se quede. Si no lo tienes claro, lo decido yo.', "The order things happen in is what makes people stay. If you're not sure, I'll decide."], nombre: ['Forma', 'Shape'], corto: (d) => cat?.formas[d.forma] ? L(cat.formas[d.forma].nombre) : T('La elige la IA', 'AI chooses'), hace: (d) => formas(d) }),
   objetivo: () => ({ id: 'objetivo', titulo: ['¿Qué quieres conseguir con él?', 'What should it achieve?'], hace: (d, sigue) => elige(OBJETIVOS(), d.objetivo, (v) => { d.objetivo = v; setTimeout(sigue, 180) }, { clase: 'tarjetas' }), corto: (d) => OBJETIVOS().find((o) => o[0] === d.objetivo)?.[1], nombre: ['Para qué', 'Goal'] }),
   voz: () => ({ id: 'voz', titulo: ['¿Quién lo cuenta?', 'Who tells it?'], ayuda: ['Voces hechas en tu ordenador, sin pagar ni mandar nada fuera. Dale al play para oírlas.', 'Voices made on your computer: nothing to pay, nothing sent out. Press play to hear them.'], nombre: ['Voz', 'Voice'], corto: (d) => (d.voz ? d.voz[0].toUpperCase() + d.voz.slice(1) : T('La elige la IA', 'AI chooses')), hace: (d) => voces(d) }),
+}
+const suyo = (id) => estado.tablero.find((v) => v.id === id)
+/** La galería de estilos y, si ya tiene vídeos montados, hacer otro con el mismo formato que uno de ellos. */
+function comoUnoSuyo(d) {
+  const hay = estado.tablero.filter((v) => v.montaje && v.id !== d.video && !v.version_de), van = [...hay.filter((v) => v.final), ...hay.filter((v) => !v.final)].slice(0, 12)
+  const g = galeria(d.serie ? 'serie' : d.estilo || 'auto', (v) => { d.estilo = v; d.serie = ''; pinta() }, { auto: true, prefiere: estado.perfil?.estilos || [] })
+  if (!van.length) return g
+  const fila = h('div.suyos'), pinta = () => fila.replaceChildren(...van.map((v) => h('button' + (d.serie === v.id ? '.si' : ''), { type: 'button', title: v.titulo, 'aria-pressed': String(d.serie === v.id), onclick: () => { d.serie = d.serie === v.id ? '' : v.id; d.estilo = 'auto'; g.pon(d.serie ? 'serie' : 'auto'); pinta() } }, v.portada || v.mini ? h('img', { src: v.portada || v.mini, alt: '', loading: 'lazy' }) : h('div.nada', icono('montar', 22)), h('small', v.titulo))))
+  pinta()
+  return h('div.seccion', h('div', h('b', T('Como uno tuyo', 'Like one of yours')), h('p.suave-t', T('Mismo estilo, arranque, música y cierre, con otra historia: así se hace una serie.', 'Same style, opening, music and ending with a new story: that is how you build a series.'))), fila, h('b', T('O con un estilo', 'Or pick a style')), g)
 }
 /** Las formas de contar un vídeo. Al elegir una, se ve por dónde va a pasar. */
 function formas(d) {
@@ -153,7 +164,7 @@ const TIPOS = () => ({
   largo: [T('Suelta aquí el vídeo largo', 'Drop the long video here'), T('Vídeo largo', 'Long video')], copia: [T('Suelta un vídeo que te guste', 'Drop a video you like'), T('Copiar un estilo', 'Copy a style')],
 })
 export function entrevista(hoja, tipo) {
-  const semilla = estado.semilla || {}; estado.semilla = null
+  const semilla = Object.fromEntries(Object.entries(estado.semilla || {}).filter(([, v]) => v !== undefined && v !== null && v !== '')); estado.semilla = null
   const p = estado.perfil, d = { tipo, estilo: 'auto', formato: p.formato, duracion: p.duracion, objetivo: p.objetivo, subidos: [], sale: p.sale === 'nada' ? 'voz' : p.sale, cuantos: 5, ...semilla }
   let creando
   const asegura = () => (creando ??= pide('nuevo', { titulo: d.cuenta?.slice(0, 60) || T('Vídeo nuevo', 'New video'), tipo: tipo === 'copia' ? 'clips' : tipo }).then((r) => (d.video = r.id)))
@@ -188,14 +199,14 @@ export function entrevista(hoja, tipo) {
       avisa(T('Me pongo a ello. Lo ves a la derecha.', "On it. You'll see it on the right.")); location.hash = '#/inicio'; return
     }
     await asegura()
-    const e = Object.fromEntries(['cuenta', 'objetivo', 'formato', 'duracion', 'estilo', 'ritmo', 'voz', 'musica', 'subtitulos', 'cta', 'incluye', 'evita', 'cuantos', 'gancho', 'fuente', 'forma'].filter((k) => d[k] !== undefined && d[k] !== '' && (k !== 'cuantos' || tipo === 'largo')).map((k) => [k, d[k]]))
+    const e = Object.fromEntries(['cuenta', 'objetivo', 'formato', 'duracion', 'estilo', 'ritmo', 'voz', 'musica', 'subtitulos', 'cta', 'incluye', 'evita', 'cuantos', 'gancho', 'fuente', 'forma', 'serie'].filter((k) => d[k] !== undefined && d[k] !== '' && (k !== 'cuantos' || tipo === 'largo')).map((k) => [k, d[k]]))
     if (tipo === 'idea') e.incluye = [e.incluye, `Puede grabar: ${{ cara: 'su cara hablando', voz: 'su voz y planos sueltos', manos: 'sus manos o su pantalla, sin cara' }[d.sale]}`].filter(Boolean).join('. ')
     await pide('ficha/' + d.video, { titulo: (d.titulo || d.cuenta?.split(/[.\n:]/)[0] || T('Vídeo nuevo', 'New video')).slice(0, 70), encargo: e })
     const modo = d.modo || (estado.perfil['auto.preguntar'] ? 'antes' : 'ya')
     if (tipo === 'clips') await pide('borrador/' + d.video, { estilo: d.estilo })
     if (ia) await pide('pide', { tipo: tipo === 'idea' ? 'guion' : tipo === 'largo' ? 'largo' : modo === 'antes' ? 'direcciones' : tipo === 'ia' ? 'ia' : 'editar', video: d.video, extra: '' })
     else if (tipo !== 'clips') sinIA()
-    location.hash = '#/video/' + d.video
+    location.hash = '#/video/' + d.video + (tipo === 'clips' ? '/editar' : '')
   } })
 }
 export function sinIA() {

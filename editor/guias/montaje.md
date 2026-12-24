@@ -33,6 +33,7 @@
 | `sonidos` | efectos puestos a mano: `{"sonido": "boom-hit-soft", "al_decir": "nunca", "vol": -6}`. Los de cortes y piezas los pone el estilo |
 | `efectos` | `false` quita los que pone el estilo; un número los sube o baja en dB |
 | `subtitulos` | `false` o `{"resaltar": ["palabra"], "corrige": {"clod": "Claude"}, "modo": "salta"}` |
+| `pitar` | `["palabra"]`: un pitido la tapa cada vez que se dice, y en los subtítulos sale `p••••••`. Para tacos, nombres y datos que no deben oírse |
 | `portada` | `{"en": 3.2, "texto": "DOS O TRES\n*PALABRAS*", "detras": true}` |
 | `look` | color de todos los planos; si no, el del estilo |
 | `persona_fina` | `true`: recorta mejor el pelo. Tarda más; solo si la silueta se nota |

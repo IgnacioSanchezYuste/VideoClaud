@@ -126,6 +126,21 @@ def subtitulos(video: str, ext: str = "srt") -> Path:
     return s
 
 
+def audio(video: str) -> Path:
+    """El sonido del vídeo final, suelto: para un pódcast, un mensaje de voz o quien lo pida."""
+    codigo = codigo_de(video)
+    d = sitio().publicar / carpeta(codigo).name
+    v = d / f"{codigo}.mp4"
+    if not v.exists():
+        v, _ = _hecho(codigo)
+    s = d / f"{codigo}.mp3"
+    s.parent.mkdir(parents=True, exist_ok=True)
+    tmp = a_medias(s)
+    ffmpeg("-i", v, "-vn", "-c:a", "libmp3lame", "-b:a", "256k", "-metadata", f"title={canal.ficha(codigo)['titulo']}", tmp)
+    acaba(tmp, s, igual=False)
+    return s
+
+
 # ---------------------------------------------------------------- para seguir en Premiere, DaVinci o Final Cut
 def paquete(video: str, avance=lambda x, que: None) -> Path:
     """La carpeta para un editor profesional: imagen limpia ya cortada y con color, los gráficos en un vídeo transparente, cada

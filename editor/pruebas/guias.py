@@ -82,6 +82,9 @@ def ejemplos(md: str) -> list[dict]:
 
 def montaje(e: dict, estilo: str) -> dict:
     j = e["json"]
+    if e["clase"] == "laminas":
+        from nucleo import carrusel
+        return {**carrusel.montaje(j, "4:5"), "estilo": estilo}
     m = dict(j) if e["clase"] == "montaje" else {"planos": j} if e["clase"] == "planos" else {"planos": [{"clip": "yo.mp4", "de": 0, "a": 7}], "elementos": [j]}
     m.setdefault("estilo", estilo)
     return m
@@ -105,7 +108,7 @@ def prueba(k: int, guia: str, e: dict, taller: Path, estilo: str) -> tuple[str, 
     donde = f"{guia}:{e['linea']}"
     if e["clase"] == "mal":
         return f"✗ {donde}: el JSON está mal: {e['json']}", []
-    if e["clase"] not in ("montaje", "planos", "pieza"):
+    if e["clase"] not in ("montaje", "planos", "pieza", "laminas"):
         return "", []
     v = f"V{k:03d}"
     try:
@@ -120,7 +123,7 @@ def prueba(k: int, guia: str, e: dict, taller: Path, estilo: str) -> tuple[str, 
                 HABLA.setdefault(v, []).append(a)
         c = montar.compone(v, m)
         t, n = c["total"], 6 if c["total"] > 5 else 4
-        fotos = montar.foto(v, [round(t * (i + 0.7) / (n + 0.2), 2) for i in range(n)], 270, m)
+        fotos = montar.foto(v, [p["fin"] - 0.1 for p in c["planos"]] if e["clase"] == "laminas" else [round(t * (i + 0.7) / (n + 0.2), 2) for i in range(n)], 270, m)
         return f"✓ {donde} · {t:.1f} s", fotos
     except Exception as x:  # noqa: BLE001
         return f"✗ {donde}: {x}", []

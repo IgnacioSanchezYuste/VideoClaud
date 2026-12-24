@@ -32,6 +32,7 @@ ENCARGOS = {
     "pulir": "{v} ya está montado, pero tiene que subir de nivel. Míralo como lo miraría un editor muy exigente (`vc montar {v} --rapido`, `vc revisar {v} --rapido` y las hojas), apunta los cinco puntos más flojos, arréglalos y vuelve a mirarlo. No cambies lo que ha tocado la persona.\n\n{extra}",
     "ganchos": "Prepara otros tres principios para {v}, distintos de verdad (pregunta, dato, conflicto, resultado antes que proceso…), siguiendo `vc guia ganchos`. Cada uno es otra versión del vídeo (`vc version {v} \"gancho B\"`) en la que solo cambian los tres primeros segundos. Entrégalos.\n\n{extra}",
     "textos": "Escribe los textos para publicar {v} con `vc guia textos` y guárdalos en `{d}/publicacion.json`.\n\n{extra}",
+    "carrusel": "Haz el carrusel de {v} siguiendo `vc guia carrusel`: otra pieza que se entiende sin haber visto el vídeo, con su mismo estilo. Escribe `{d}/carrusel.json`, sácalo con `vc carrusel {v}` y mira todas las láminas.\n\n{extra}",
     "traducir": "Traduce {v} siguiendo `vc guia traducir`: {extra}",
     "ideas": "Busca ideas de vídeos para este canal con `vc guia ideas` y guárdalas en `datos/ideas.json`.\n\n{extra}",
     "nicho": "Estudia el tema de este canal con `vc guia nicho`: escribe `conocimiento/nicho.md` y las primeras ideas en `datos/ideas.json`.\n\n{extra}",
@@ -117,13 +118,13 @@ ORDENES = {
     "material": ("Mira y escucha todos los clips", "Watches and listens to every clip", "ojo"), "ver": ("Mira de cerca un trozo de {2}", "Takes a close look at {2}", "ojo"), "buscar": ("Busca una frase en los clips", "Looks for a line in the clips", "lupa"),
     "borrador": ("Prepara un primer montaje", "Prepares a first cut", "tijeras"), "limpiar": ("Quita silencios y tropiezos", "Removes silences and stumbles", "escoba"), "tocar": ("Retoca el montaje", "Tweaks the edit", "tijeras"),
     "comprobar": ("Repasa la línea de tiempo", "Goes over the timeline", "lista"), "foto": ("Mira cómo queda", "Checks how it looks", "ojo"), "montar": ("Monta el vídeo", "Renders the video", "montar"), "revisar": ("Revisa que todo esté bien", "Runs quality control", "lupa"),
-    "portada": ("Hace la portada", "Makes the cover", "portada"), "entregar": ("Lo deja listo para publicar", "Gets it ready to publish", "bien"), "piezas": ("Busca la pieza que va mejor", "Looks for the right graphic", "lupa"), "estilos": ("Repasa los estilos", "Goes over the styles", "paleta"),
+    "portada": ("Hace la portada", "Makes the cover", "portada"), "entregar": ("Lo deja listo para publicar", "Gets it ready to publish", "bien"), "carrusel": ("Dibuja las láminas del carrusel", "Draws the carousel slides", "capas"), "audio": ("Saca el sonido suelto", "Exports the audio", "sonido"), "piezas": ("Busca la pieza que va mejor", "Looks for the right graphic", "lupa"), "estilos": ("Repasa los estilos", "Goes over the styles", "paleta"),
     "sonidos": ("Busca un efecto de sonido", "Looks for a sound effect", "sonido"), "iconos": ("Busca un icono", "Looks for an icon", "lupa"), "archivo": ("Busca imágenes libres: {resto}", "Searches free footage: {resto}", "lupa"), "bajar": ("Baja una imagen libre", "Downloads free footage", "guardar"),
     "guia": ("Repasa cómo se hace", "Goes over the craft", "libro"), "contexto": ("Repasa tu encargo", "Goes over your brief", "ojo"), "version": ("Abre otra versión", "Opens another version", "copiar"), "largo": ("Busca los mejores trozos", "Looks for the best moments", "lupa"), "sacar": ("Saca los cortos", "Cuts the shorts", "tijeras"),
     "referencia": ("Estudia el vídeo de referencia", "Studies the reference video", "ojo"), "pregunta": ("Te pregunta una cosa", "Asks you something", "pregunta"), "recuerda": ("Se apunta lo que te gusta", "Notes down what you like", "lapiz"), "nuevo": ("Abre un vídeo nuevo", "Opens a new video", "mas"),
     "estado": ("Mira cómo va cada vídeo", "Checks how every video is doing", "ojo"), "numeros": ("Trae las estadísticas", "Fetches the stats", "numeros"), "voces": ("Elige la voz", "Picks the voice", "sonido"), "generos": ("Elige la música", "Picks the music", "musica"), "frases": ("Repasa lo que se dice", "Goes over the script", "ojo"),
 }
-ARCHIVOS = [(r"montaje\.json", "el montaje", "the edit"), (r"guion\.json", "el guion", "the script"), (r"publicacion\.json", "los textos para publicar", "the captions"), (r"propuestas\.json", "las propuestas", "the directions"), (r"ideas\.json", "las ideas", "the ideas"), (r"notas\.json", "tus notas", "your notes"),
+ARCHIVOS = [(r"montaje\.json", "el montaje", "the edit"), (r"guion\.json", "el guion", "the script"), (r"publicacion\.json", "los textos para publicar", "the captions"), (r"carrusel", "el carrusel", "the carousel"), (r"propuestas\.json", "las propuestas", "the directions"), (r"ideas\.json", "las ideas", "the ideas"), (r"notas\.json", "tus notas", "your notes"),
             (r"material\.md", "lo que se dice en los clips", "what's said in the clips"), (r"revision_cortes", "los cortes, uno a uno", "every cut, one by one"), (r"revision_planos", "un fotograma de cada plano", "a frame of every shot"), (r"material\w*\.png", "los fotogramas de los clips", "the frames of the clips"),
             (r"ver_.*\.png", "un trozo de cerca", "a close-up"), (r"fotos\.jpg|/fotos/", "cómo queda", "how it looks"), (r"portada", "la portada", "the cover"), (r"escenas/", "una animación a medida", "a custom animation"), (r"gustos\.md", "lo que te gusta", "what you like"), (r"aprendido\.md", "lo que hemos aprendido", "what we've learnt"),
             (r"nicho\.md", "lo que sabe de tu tema", "what it knows about your topic"), (r"metricas\.csv|ahora\.json", "los números", "the numbers"), (r"estilo\.json|estilo\.css|estilos/", "un estilo", "a style"), (r"CLAUDE\.md|AGENTS\.md|SKILL\.md", "sus instrucciones", "its instructions")]
@@ -213,12 +214,12 @@ class Cola:
             pass
 
     # -- trabajos
-    def pon(self, tipo: str, video: str | None = None, extra: str = "", titulo: str = "", al_acabar=None) -> dict:
+    def pon(self, tipo: str, video: str | None = None, extra: str = "", titulo: str = "", al_acabar=None, hace: str | None = None) -> dict:
         video = codigo_de(video) if video else None
         for t in self.lista:
             if t["estado"] in ("espera", "en marcha") and (t["tipo"], t["video"], t["extra"]) == (tipo, video, extra):
                 return t
-        t = {"id": uuid.uuid4().hex[:8], "tipo": tipo, "video": video, "extra": extra, "titulo": titulo, "estado": "espera", "_fin": al_acabar}
+        t = {"id": uuid.uuid4().hex[:8], "tipo": tipo, "hace": hace or tipo, "video": video, "extra": extra, "titulo": titulo, "estado": "espera", "_fin": al_acabar}
         self.lista = [*self.lista, t][-40:]
         self.pendientes.put(t)
         self.avisa("cola", self.foto())
@@ -226,7 +227,7 @@ class Cola:
 
     def orden(self, video: str | None, ordenes: list[list], titulo: str, al_acabar=None) -> dict:
         """Órdenes de `vc` que no necesitan a la IA."""
-        return self.pon("orden", video, json.dumps(ordenes, ensure_ascii=False), titulo, al_acabar)
+        return self.pon("orden", video, json.dumps(ordenes, ensure_ascii=False), titulo, al_acabar, ordenes[-1][0])
 
     def foto(self) -> dict:
         return {"trabajos": [{k: v for k, v in t.items() if k[0] != "_" and k != "extra"} for t in self.lista if t["estado"] in ("espera", "en marcha")], "uso": self.uso}

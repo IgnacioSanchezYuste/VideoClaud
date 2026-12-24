@@ -31,7 +31,7 @@ PERFIL = {
     "auto.preguntar": ("si", None, True), "auto.montar": ("si", None, False), "auto.ideas": ("si", None, False), "auto.dia": ("uno", DIAS, "lunes"), "auto.numeros": ("si", None, True), "auto.hora": ("t", None, "20:00"), "auto.copia": ("si", None, False),
 }
 MARCA = {"nombre", "usuario", "web", "logo", "logo_claro", "color", "color2", "voz", "idioma", "lema", "fuentes", "paleta"}
-ENCARGO = {"cuenta", "objetivo", "publico", "formato", "duracion", "estilo", "paleta", "ritmo", "voz", "musica", "subtitulos", "cta", "incluye", "evita", "referencia", "propuesta", "cuantos", "idioma", "fuente", "gancho", "forma"}
+ENCARGO = {"cuenta", "objetivo", "publico", "formato", "duracion", "estilo", "paleta", "ritmo", "voz", "musica", "subtitulos", "cta", "incluye", "evita", "referencia", "propuesta", "cuantos", "idioma", "fuente", "gancho", "forma", "serie"}
 
 
 # ---------------------------------------------------------------- canales
@@ -284,6 +284,9 @@ def contexto(video: str | None = None) -> str:
         if e.get("forma") not in (None, "", "auto"):
             from .guias import forma
             partes.append("## La forma que ha elegido\n" + forma(e["forma"], e.get("duracion") or p["duracion"]))
+        if e.get("serie"):
+            from . import serie
+            partes.append(serie.explica(e["serie"]))
         if prop:
             partes.append(_md("La dirección que ha elegido", [(k, prop.get(k)) for k in ("titulo", "gancho", "estructura", "estilo", "por_que")]))
         hay = clips(c)

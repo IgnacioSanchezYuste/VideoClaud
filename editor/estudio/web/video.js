@@ -1,6 +1,6 @@
 // La página de un vídeo: guion, clips, editar y publicar
 import { $, T, L, h, icono, boton, pide, sube, avisa, intenta, estado, elige, campo, ventana, pregunta, suelta, soloDeImagen, estiloDe, trabaja, seg, dura, n1, cuando, REDES, ESTADOS, GRUPOS } from '/web/comun.js'
-import { sinIA } from '/web/asistente.js'
+import { RITMOS, sinIA } from '/web/asistente.js'
 import { Editor } from '/web/editor.js'
 import { buscaLibre } from '/web/elegir.js'
 import { graba } from '/web/grabadora.js'
@@ -21,21 +21,23 @@ export async function abreVideo(caja, id, p) {
   if (mio !== turno) return
   ed?.cierra(); ed = null; d = nuevo
   const pide3 = d.propuestas.length && !d.encargo.propuesta && !trabaja(id, 'direcciones')
-  pest = PEST().some(([k]) => k === p) ? p : pide3 ? 'guion' : ['listo', 'programado', 'publicado'].includes(d.estado) ? 'publicar' : d.montaje ? 'editar' : d.clips.length && !d.guion.planos?.length ? 'clips' : 'guion'
+  pest = PEST().some(([k]) => k === p) ? p : pide3 ? 'guion' : ['listo', 'programado', 'publicado'].includes(d.estado) ? 'publicar' : d.montaje || (d.clips.length && trabaja(id)) ? 'editar' : d.clips.length && !d.guion.planos?.length ? 'clips' : 'guion'
   const titulo = h('input', { value: d.titulo, 'aria-label': T('Título', 'Title'), onchange: () => intenta(() => pide('ficha/' + id, { titulo: titulo.value })) })
   const cuerpo = h('div.cuerpo' + (pest === 'editar' && d.montaje ? '.lleno' : '')); caja.replaceChildren(nodo = h('div.vid', h('header', h('a.redondo', { href: '#/videos', title: T('Todos los vídeos', 'All videos'), style: { display: 'grid', placeItems: 'center' } }, icono('atras')), titulo, h('nav.pestanas', PEST().map(([k, t]) => h('button' + (pest === k ? '.si' : ''), { type: 'button', onclick: () => (location.hash = `#/video/${id}/${k}`) }, t))), h('div.acciones.botones'), boton('', mas, { ic: 'ellipsis', titulo: T('Más', 'More'), clase: 'suave redondo' })), cuerpo))
   acciones()
   await { guion, clips, editar, publicar }[pest](cuerpo)
 }
+const haciendolo = (...que) => estado.cola.trabajos.some((t) => t.video === d?.id && que.includes(t.hace))
 function acciones() {
   const c = nodo && $('.acciones', nodo); if (!c || !d) return
-  const anda = estado.cola.trabajos.some((t) => t.video === d.id && t.tipo === 'orden')
+  const anda = haciendolo('entregar', 'montar')
   c.replaceChildren(...(pest === 'editar' && d.montaje ? [d.al_dia ? boton(T('Publicar', 'Publish'), () => (location.hash = `#/video/${d.id}/publicar`), { clase: 'principal', ic: 'cohete' }) : boton(anda ? T('Haciéndolo…', 'Rendering…') : T('Hacer el vídeo', 'Render it'), () => intenta(async () => { await pide('final/' + d.id, { formatos: [] }); avisa(T('En marcha. Puedes seguir con otra cosa.', 'Rendering. Feel free to do something else.')) }), { clase: 'principal', ic: 'montar', disabled: anda })] : []))
 }
 function mas() {
   const op = (t, sub, ic, f) => h('div.tarea', { style: { cursor: 'pointer' }, onclick: () => { v.cierra(); f() } }, icono(ic, 20), h('div', h('b', t), h('p', sub)))
   const hermano = (que, extra = {}) => intenta(async () => { const r = await pide('hermano/' + d.id, { que, titulo: `${d.titulo} · ${que}`, ...extra }); location.hash = '#/video/' + r.id })
   const v = ventana(d.titulo, op(T('Duplicarlo', 'Duplicate it'), T('Para probar otra cosa sin tocar este', 'Try something else without touching this one'), 'copiar', () => hermano(T('copia', 'copy'))),
+    d.montaje && op(T('Hacer otro como este', 'Make another like this'), T('El mismo estilo, arranque, música y cierre, con otra historia', 'Same style, opening, music and ending, with a new story'), 'otra', otroIgual),
     d.montaje && op(T('Probar otros principios', 'Try other openings'), T('Tres versiones que solo cambian los primeros segundos', 'Three versions that only change the first seconds'), 'capas', () => ia('ganchos')),
     d.montaje && op(T('Llevarlo a otro idioma', 'Take it to another language'), T('Subtítulos y textos traducidos, o doblado con voz de IA', 'Translated captions and text, or dubbed with an AI voice'), 'idiomas', traducir),
     d.montaje && op(T('Abrirlo en Premiere, DaVinci o Final Cut', 'Open it in Premiere, DaVinci or Final Cut'), T('Una carpeta con los planos, los gráficos con transparencia, el sonido por pistas y la línea de tiempo', 'A folder with the shots, graphics with transparency, separate audio tracks and the timeline'), 'caja', () => intenta(async () => { await pide('paquete/' + d.id, {}); avisa(T('Lo estoy preparando', 'Preparing it')) })),
@@ -44,6 +46,8 @@ function mas() {
     op(T('Descartarlo', 'Drop it'), T('Sale de la lista, pero no se borra', 'Leaves the list, but is not deleted'), 'bandera', () => intenta(async () => { await pide('ficha/' + d.id, { estado: 'descartado' }); location.hash = '#/videos' })),
     op(T('Tirarlo a la papelera', 'Move to the bin'), T('Con sus clips. Se puede recuperar hasta que la vacíes.', 'With its clips. You can get it back until you empty it.'), 'basura', async () => { if (await pregunta(T('¿A la papelera?', 'Move to the bin?'), d.titulo, T('Tirarlo', 'Bin it'))) intenta(async () => { await pide('borra/' + d.id, {}); location.hash = '#/videos' }) }))
 }
+/** El mismo formato con otra historia: la entrevista empieza ya con este de modelo */
+function otroIgual() { estado.semilla = { serie: d.id, formato: d.montaje?.formato || d.encargo.formato, duracion: d.revision?.dura ? Math.round(d.revision.dura) : d.encargo.duracion, objetivo: d.encargo.objetivo }; location.hash = `#/nuevo/${d.tipo === 'ia' ? 'ia' : 'clips'}` }
 function traducir() {
   let a = estado.perfil.idioma === 'en' ? 'español' : 'inglés', como = 'subtitulos'
   const v = ventana(T('¿A qué idioma?', 'Which language?'), elige([['inglés', T('Inglés', 'English')], ['español', T('Español', 'Spanish')], ['portugués', T('Portugués', 'Portuguese')], ['francés', T('Francés', 'French')], ['italiano', T('Italiano', 'Italian')], ['alemán', T('Alemán', 'German')]], a, (x) => (a = x)), elige([['subtitulos', T('Con mi voz y subtítulos', 'My voice with captions'), 'subs', T('Se me oye a mí', 'You hear me')], ['doblado', T('Doblado con voz de IA', 'Dubbed with an AI voice'), 'micro', T('Español, inglés, portugués y francés', 'Spanish, English, Portuguese and French')]], como, (x) => (como = x), { clase: 'tarjetas' }), h('p.suave-t', T('Sale como un vídeo nuevo. Este no se toca.', "It comes out as a new video. This one isn't touched.")), h('div.botones', boton(T('Traducir', 'Translate'), () => { v.cierra(); ia('traducir', `al ${a}, ${como === 'doblado' ? 'doblado con voz de IA' : 'con su voz de siempre y los subtítulos y los textos traducidos'}.`) }, { clase: 'principal', ic: 'idiomas' })))
@@ -54,8 +58,8 @@ export function llega(tipo, x) {
   if (!d) return
   if (tipo === 'preguntas') return
   if (tipo === 'clip') return x.video === d.id && mirando(x)
-  if (tipo === 'montaje' && x.video === d.id) return ed ? ed.llega(x) : pest === 'editar' && repite()
-  if (tipo === 'hecho' && x.video === d.id) { pide('video/' + d.id).then((n) => { if (!d || d.id !== n.id) return; if (ed) { d = n; ed.d = n; ed.notas = n.notas; if (ed.solapa === 'notas') ed.pintaLado(); ed.pinta(); acciones(); if (n.al_dia && x.tipo !== 'notas') avisa(T('El vídeo está hecho', 'Your video is ready'), { accion: T('Verlo', 'Watch it'), hacer: () => (location.hash = `#/video/${n.id}/publicar`) }) } else if (n.propuestas.length && !n.encargo.propuesta) abreVideo(hoja, n.id, 'guion'); else if (!document.activeElement?.closest?.('.cuerpo textarea')) repite() }).catch(() => {}); return }
+  if (tipo === 'montaje' && x.video === d.id) { if (ed) return ed.llega(x); if (pest === 'editar') return repite(); if (!d.montaje) { d.montaje = {}; avisa(T('Ya hay un primer montaje', 'The first cut is ready'), { accion: T('Verlo', 'See it'), hacer: () => (location.hash = `#/video/${x.video}/editar`) }) } return }
+  if (tipo === 'hecho' && x.video === d.id) { pide('video/' + d.id).then((n) => { if (!d || d.id !== n.id) return; if (ed) { d = n; ed.d = n; ed.notas = n.notas; if (ed.solapa === 'notas') ed.pintaLado(); ed.pinta(); acciones(); if (n.propuestas.length && !n.encargo.propuesta && x.tipo === 'direcciones') avisa(T('Tienes tres maneras de contarlo', 'You have three ways to tell it'), { accion: T('Elegir', 'Choose'), hacer: () => (location.hash = `#/video/${n.id}/guion`) }); else if (n.al_dia && x.tipo !== 'notas') avisa(T('El vídeo está hecho', 'Your video is ready'), { accion: T('Verlo', 'Watch it'), hacer: () => (location.hash = `#/video/${n.id}/publicar`) }) } else if (n.propuestas.length && !n.encargo.propuesta) abreVideo(hoja, n.id, 'guion'); else if (!document.activeElement?.closest?.('.cuerpo textarea')) repite() }).catch(() => {}); return }
   if (tipo === 'tablero' && x.videos?.includes(d.id)) { if (ed) pide('video/' + d.id).then((n) => { if (ed && d?.id === n.id) { d = n; ed.d = n; acciones() } }).catch(() => {}); else if (!document.activeElement?.closest?.('.cuerpo textarea, .cuerpo input') && !$('.subida', nodo) && !$('dialog[open], .graba')) repite() }
 }
 addEventListener('vc:cola', () => acciones())
@@ -74,7 +78,7 @@ function guion(c) {
   const g = d.guion, col = h('div.columna'); c.append(col)
   const pensando = trabaja(d.id, 'direcciones') || trabaja(d.id, 'guion')
   if (d.propuestas.length && !d.encargo.propuesta) { hoja.scrollTop = 0; return direcciones(col) }
-  const brief = h('div.fichitas', { style: { cursor: 'pointer' }, onclick: encargo, title: T('Cambiar lo que pediste', 'Change your brief') }, [d.encargo.formato, d.encargo.duracion && `≈ ${d.encargo.duracion} s`, d.encargo.estilo && (d.encargo.estilo === 'auto' ? T('Estilo: elige la IA', 'Style: AI chooses') : L(estiloDe(d.encargo.estilo)?.nombre)), d.encargo.objetivo, d.encargo.ritmo, d.encargo.cta].filter(Boolean).map((x) => h('span', x)), h('span', icono('lapiz', 11)))
+  const brief = h('div.fichitas', { style: { cursor: 'pointer' }, onclick: encargo, title: T('Cambiar lo que pediste', 'Change your brief') }, [d.encargo.formato, d.encargo.duracion && `≈ ${d.encargo.duracion} s`, d.encargo.estilo && (d.encargo.estilo === 'auto' ? T('Estilo: elige la IA', 'Style: AI chooses') : L(estiloDe(d.encargo.estilo)?.nombre)), d.encargo.objetivo, RITMOS()[d.encargo.ritmo] || d.encargo.ritmo, d.encargo.cta].filter(Boolean).map((x) => h('span', x)), h('span', icono('lapiz', 11)))
   if (d.encargo.cuenta) col.append(h('div.seccion', { style: { gap: '8px' } }, h('p', { style: { fontSize: '18px' } }, d.encargo.cuenta), brief)); else col.append(h('div.tarea', icono('nota', 20), h('div', h('b', T('Cuéntame qué quieres', 'Tell me what you want')), h('p', T('De qué va, para quién, qué no puede faltar. Con eso acierto a la primera.', 'What it is about, who it is for, what must be in it. That is how I get it right first time.'))), boton(T('Contarlo', 'Tell me'), encargo, { clase: 'principal' })))
   if (d.encargo.propuesta) col.append(h('div.tarea', icono('bandera', 20), h('div', h('b', d.encargo.propuesta.titulo), h('p', '«' + (d.encargo.propuesta.gancho || '') + '»')), boton(T('Ver las otras', 'See the others'), () => intenta(async () => { await pide('ficha/' + d.id, { encargo: { propuesta: '' } }); repite() }), { clase: 'suave' })))
   if (pensando) return col.append(espera(T('Pensando cómo contarlo', 'Working out how to tell it'), T('Miro lo que has dado, busco qué funciona y te lo enseño aquí en unos minutos.', "I'm going through your material and what works. You'll see it here in a few minutes.")))
@@ -104,7 +108,7 @@ function direcciones(col) {
 }
 function encargo() {
   const e = { ...d.encargo }, t = (k, n, filas) => campo(n, h('textarea', { rows: filas || 1, value: e[k] || '', oninput: (x) => (e[k] = x.target.value) }))
-  const v = ventana(T('Lo que has pedido', 'Your brief'), t('cuenta', T('De qué va', 'What it is about'), 3), h('div.dos', campo(T('Duración (s)', 'Length (s)'), h('input', { type: 'number', value: e.duracion || '', oninput: (x) => (e.duracion = +x.target.value) })), campo(T('Formato', 'Format'), elige(Object.keys(estado.formatos).map((f) => [f, f]), e.formato, (x) => (e.formato = x))), t('cta', T('Al final se pide', 'Ask at the end')), t('ritmo', T('Ritmo', 'Pace')), t('incluye', T('Tiene que salir', 'Must include'), 2), t('evita', T('Que no salga', 'Must not include'), 2)), h('div.botones', boton(T('Guardar', 'Save'), () => intenta(async () => { v.cierra(); await pide('ficha/' + d.id, { encargo: { cuenta: e.cuenta || '', duracion: e.duracion, formato: e.formato, cta: e.cta || '', ritmo: e.ritmo || '', incluye: e.incluye || '', evita: e.evita || '' } }); repite() }), { clase: 'principal' })))
+  const v = ventana(T('Lo que has pedido', 'Your brief'), t('cuenta', T('De qué va', 'What it is about'), 3), h('div.dos', campo(T('Duración (s)', 'Length (s)'), h('input', { type: 'number', value: e.duracion || '', oninput: (x) => (e.duracion = +x.target.value) })), campo(T('Formato', 'Format'), elige(Object.keys(estado.formatos).map((f) => [f, f]), e.formato, (x) => (e.formato = x))), t('cta', T('Al final se pide', 'Ask at the end')), campo(T('Ritmo', 'Pace'), elige([['', T('Elige tú', 'You choose')], ...Object.entries(RITMOS())], e.ritmo || '', (x) => (e.ritmo = x))), t('incluye', T('Tiene que salir', 'Must include'), 2), t('evita', T('Que no salga', 'Must not include'), 2)), h('div.botones', boton(T('Guardar', 'Save'), () => intenta(async () => { v.cierra(); await pide('ficha/' + d.id, { encargo: { cuenta: e.cuenta || '', duracion: e.duracion, formato: e.formato, cta: e.cta || '', ritmo: e.ritmo || '', incluye: e.incluye || '', evita: e.evita || '' } }); repite() }), { clase: 'principal' })))
 }
 
 // ---------------------------------------------------------------- clips
@@ -172,7 +176,7 @@ function proxima() {
 const visto = new Set()
 async function publicar(c) {
   const col = h('div.columna', { style: { maxWidth: '1100px' } }); c.append(col)
-  const haciendo = estado.cola.trabajos.some((t) => t.video === d.id && t.tipo === 'orden')
+  const haciendo = haciendolo('entregar', 'montar')
   const hazlo = (t) => boton(haciendo ? T('Haciéndolo…', 'Rendering…') : t, () => intenta(async () => { await pide('final/' + d.id, { formatos: [] }); repite() }), { clase: 'principal', ic: 'montar', disabled: haciendo })
   if (!d.final) return col.append(h('div.vacio', icono('cohete', 40), h('h2', T('Falta hacer el vídeo final', 'The final video is not made yet')), d.montaje ? hazlo(T('Hacerlo', 'Make it')) : h('p', T('Primero hay que montarlo.', 'It needs editing first.'))))
   if (!d.al_dia) col.append(h('div.tarea', icono('aviso', 22), h('div', h('b', T('Has cambiado cosas desde este vídeo', "You've changed things since this one"))), hazlo(T('Hacerlo de nuevo', 'Make it again'))))
@@ -186,7 +190,7 @@ async function publicar(c) {
   der.append(portada(), textos())
   const mio = turno, cuentas = estado.conectado ? await pide('cuentas').catch((e) => { avisa(e.message, { mal: true }); return {} }) : {}
   if (mio !== turno) return
-  der.append(enRedes(cuentas), variantes())
+  der.append(enRedes(cuentas), carrusel(), variantes())
   mira()
   function mira() { dispatchEvent(new CustomEvent('vc:visto', { detail: ok.checked && d.al_dia })) }
 }
@@ -233,9 +237,19 @@ function enRedes(cuentas) {
   caja.append(h('div.botones', h('div', { style: { width: '230px' } }, hora), botones), h('label.si-no', promo, h('span', T('Promociono algo mío', "I'm promoting something of mine"), h('small', { style: { display: 'block' } }, T('Las redes obligan a avisarlo', 'Networks require disclosing it')))), falta); mira()
   return caja
 }
+/** Lo mismo en fotos para pasar con el dedo */
+function carrusel() {
+  const c = d.carrusel, hay = c.laminas.length, anda = haciendolo('carrusel')
+  const haz = (x) => intenta(async () => { await pide('carrusel/' + d.id, x); avisa(T('Dibujando las láminas…', 'Drawing the slides…')) })
+  return h('div.caja', h('h2', T('Carrusel de fotos', 'Photo carousel')),
+    hay ? h('div.laminas', c.laminas.map((u, i) => h('a', { href: u, target: '_blank', title: T(`Lámina ${i + 1}`, `Slide ${i + 1}`) }, h('img', { src: u, alt: '', loading: 'lazy' })))) : h('p.suave-t', T('Lo que cuenta el vídeo, en láminas para Instagram, TikTok o LinkedIn, con su mismo estilo. Sale en un minuto y también en PDF.', 'What the video says, as slides for Instagram, TikTok or LinkedIn, in the same style. Takes a minute, PDF included.')),
+    hay > 0 && h('div.botones', boton(T('Abrir la carpeta', 'Open the folder'), () => intenta(() => pide('abrir', { ruta: `publicar/${d.carpeta}/carrusel` })), { ic: 'carpeta' }), elige(['4:5', '1:1', '9:16'].map((f) => [f, f]), c.formato || '4:5', (f) => haz({ formato: f }))),
+    h('div.botones', boton(hay ? T('Que lo mejore la IA', 'Let the AI improve it') : T('Que lo piense la IA', 'Let the AI design it'), () => escribeIA('carrusel', T('¿Algo en especial?', 'Anything special?'), T('Que se entienda sin ver el vídeo, más datos, menos láminas… (o nada)', 'Make it stand alone, more facts, fewer slides… (or nothing)')), { ic: 'ia', clase: hay ? '' : 'principal', disabled: anda }), boton(hay ? T('Sacarlo otra vez del vídeo', 'Make it again from the video') : T('Uno rápido, sin IA', 'A quick one, no AI'), () => haz({ nuevo: true }), { ic: 'capas', clase: 'suave', disabled: anda })))
+}
 function variantes() {
   const tiene = [d.montaje?.formato || d.encargo.formato || '9:16', ...d.otros.map((x) => x.nombre.replace(/^.*_(\d+x\d+)\.mp4$/, '$1').replace('x', ':'))]
   return h('div.caja', h('h2', T('Sácale más partido', 'Get more out of it')), h('div.botones', d.otros.map((x) => h('a', { href: x.url, download: x.nombre }, boton(x.nombre.replace(/^.*_(\d+)x(\d+)\.mp4$/, '$1:$2'), () => {}, { ic: 'guardar' }))), Object.keys(estado.formatos).filter((f) => !tiene.includes(f)).map((f) => boton(T('En ', 'In ') + f, () => intenta(async () => { await pide('final/' + d.id, { formatos: [f] }); avisa(T('Lo estoy haciendo, recolocado para ese formato', "On it, re-laid out for that format")) }), { ic: 'mas' }))),
-    h('div.botones', boton(T('Otros tres principios', 'Three other openings'), () => ia('ganchos'), { ic: 'capas' }), boton(T('En otro idioma', 'In another language'), traducir, { ic: 'idiomas' }), boton(T('Para Premiere o DaVinci', 'For Premiere or DaVinci'), () => intenta(async () => { await pide('paquete/' + d.id, {}); avisa(T('Lo estoy preparando', 'Preparing it')) }), { ic: 'caja' })))
+    h('div.botones', boton(T('Otros tres principios', 'Three other openings'), () => ia('ganchos'), { ic: 'capas' }), boton(T('En otro idioma', 'In another language'), traducir, { ic: 'idiomas' }), boton(T('Para Premiere o DaVinci', 'For Premiere or DaVinci'), () => intenta(async () => { await pide('paquete/' + d.id, {}); avisa(T('Lo estoy preparando', 'Preparing it')) }), { ic: 'caja' }),
+      boton(T('Solo el sonido (MP3)', 'Just the sound (MP3)'), (e) => intenta(async () => { const r = await pide('audio/' + d.id, {}); h('a', { href: r.url, download: `${d.titulo}.mp3` }).click() }, e.currentTarget), { ic: 'sonido' }), boton(T('Hacer otro como este', 'Make another like this'), () => otroIgual(), { ic: 'otra' })))
 }
 export { ESTADOS }

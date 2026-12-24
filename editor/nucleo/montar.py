@@ -5,7 +5,6 @@ import difflib
 import json
 import re
 import shutil
-import unicodedata
 from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 from pathlib import Path
@@ -14,12 +13,13 @@ import numpy as np
 
 from . import camara, color, estilos, habla, juntos, medios, mezcla, musica, vision, voz
 from .comun import APP, FORMATOS, FPS, Fallo, a_medias, acaba, aviso, busca, carpeta, codigo_de, corre, de_url, di, escribe, extension, ffmpeg, huella, huella_archivo, lee, nombra, sitio, url
+from .comun import plana as _plana
 from .texto import transcribe
 
 VERSION = 9  # súbela si cambia cómo se hacen los planos: invalida la caché
 CLAVES_PLANO = {"narra", "espera", "respira", "pulsos", "piezas", "clip", "imagen", "escena", "de", "a", "dura", "velocidad", "encuadre", "abajo", "audio", "voz", "quien", "subtitulos", "limpiar", "look", "estabilizar",
                 "antes", "cola", "motivo", "fondo", "entra", "marco", "persona", "congela", "igualar", "tapa", "reves"}
-CLAVES = {"id", "titulo", "estilo", "formato", "planos", "elementos", "voces", "narracion", "sonidos", "musica", "subtitulos", "notas", "objetivo_s", "portada", "efectos", "version", "idioma", "look", "variantes", "persona_fina", "micro"}
+CLAVES = {"id", "titulo", "estilo", "formato", "planos", "elementos", "voces", "narracion", "sonidos", "musica", "subtitulos", "notas", "objetivo_s", "portada", "efectos", "version", "idioma", "look", "variantes", "persona_fina", "micro", "pitar"}
 # Lo que dura cada transición, en segundos
 TRANSICIONES = {"fundido": 0.5, "negro": 0.6, "blanco": 0.4, "desenfoque": 0.45, "latigo": 0.36, "zoom": 0.45, "golpe": 0.4, "empuja": 0.45, "lamina": 0.55, "papel": 0.6, "brocha": 0.6, "tinta": 0.7,
                 "circulo": 0.5, "bloques": 0.4, "persiana": 0.5, "diagonal": 0.45, "glitch": 0.34, "luz": 0.7, "parpadeo": 0.24, "carrusel": 0.5}
@@ -193,10 +193,6 @@ def situa(e: dict, planos: list[dict], total: float, dicho: list[dict] | None = 
     return e
 
 
-def _plana(s: str) -> str:
-    return re.sub(r"[^a-z0-9ñ]", "", "".join(c for c in unicodedata.normalize("NFD", s.lower()) if unicodedata.category(c) != "Mn" or c == "̃"))
-
-
 def cuando(que: str, dicho: list[dict] | None, desde: float = 0) -> dict:
     """La primera vez que se dice `que` a partir de `desde` («gato#2» es la segunda)."""
     que, _, n = que.partition("#")
@@ -302,8 +298,8 @@ def plano(p: dict, W: int, H: int, cache: Path, sigue: int = 0) -> tuple[Path, P
         cola = [color.correccion(p["ruta"], p["de"], max(p["a"], p["de"] + 0.1))] if p.get("igualar") else []
         cola = ",".join(x for x in (*cola, color.filtros(p.get("look"), W, cache), fin) if x)
         if ab:  # pantalla partida: el clip arriba y otro abajo
-            h2, de2 = H // 2, ab.get("de", 0)
-            graf = (f"[0]{_entrada(p['ruta'], p, W, h2, enc, estab, todo)}[u];[1]{_entrada(ab['ruta'], dict(p, de=de2), W, h2, ab.get('encuadre', {}), None, todo)}[d];[u][d]vstack,drawbox=y={h2 - 5}:h=10:color=0xF2F5F8:t=fill,{cola}")
+            h2, de2 = round(H / 4) * 2, ab.get("de", 0)
+            graf = (f"[0]{_entrada(p['ruta'], p, W, h2, enc, estab, todo)}[u];[1]{_entrada(ab['ruta'], dict(p, de=de2), W, H - h2, ab.get('encuadre', {}), None, todo)}[d];[u][d]vstack,drawbox=y={h2 - 5}:h=10:color=0xF2F5F8:t=fill,{cola}")
             ffmpeg(*lee_(p["ruta"], p["de"], hasta), *lee_(ab["ruta"], de2, de2 + todo / FPS * v), "-filter_complex", graf, *salidas, cwd=cache)
         else:
             ffmpeg(*lee_(p["ruta"], p["de"], hasta), "-filter_complex", f"[0]{_entrada(p['ruta'], p, W, H, enc, estab, todo)},{cola}", *salidas, cwd=cache)
@@ -405,7 +401,7 @@ def subtitulos(m: dict, planos: list[dict], ws: list[dict], voces: list[dict], d
         ws, _ = habla.traducido(ws, cfg["traduce"])
     cfg = {**est["subtitulos"], **(cfg if isinstance(cfg, dict) else {})}
     claves, fuera = {_plana(c) for c in cfg.get("resaltar", [])}, {_plana(k): v for k, v in cfg.get("corrige", {}).items()}
-    tope, letras, idioma = cfg.get("palabras", 4), cfg.get("letras", 20), m.get("idioma", "*")
+    tope, letras, idioma, tacos = cfg.get("palabras", 4), cfg.get("letras", 20), m.get("idioma", "*"), {_plana(x) for x in m.get("pitar") or []}
     por = {"p": {p["n"]: p for p in planos}, "v": dict(enumerate(voces)), "d": dict(enumerate(dichos))}
     de_quien = getattr(extension(), "quien", _de_quien)
     grupos, tandas = [], []
@@ -417,6 +413,8 @@ def subtitulos(m: dict, planos: list[dict], ws: list[dict], voces: list[dict], d
         k = (w["de"], quien)
         if not tandas or tandas[-1][0] != k:
             tandas.append((k, []))
+        if _plana(w["t"]) in tacos:
+            w = dict(w, t=w["t"][0] + "•" * max(2, len(_plana(w["t"])) - 1) + ("".join(c for c in w["t"][-1:] if c in ".,;:?!")))
         t = fuera.get(_plana(w["t"]))
         if t is not None:
             w = dict(w, t=t + ("".join(c for c in w["t"][-1:] if c in ".,;:?!") if t else ""))
@@ -597,7 +595,7 @@ def compone(video: str, m: dict | None = None, formato: str | None = None) -> di
             p["escena_"] = _archivos({k: v for k, v in e.items() if k != "en" or "en" in p["escena"]}, codigo, usados, insertos, (p["en"], nf / FPS))
     if hasattr(ext, "elementos"):
         ext.elementos(codigo, m, planos, elementos, dichos)
-    obra = sitio().obra(codigo) / f"f{fmt.replace(':', 'x')}" if otro else sitio().obra(codigo)
+    obra = sitio().obra(codigo) / f"f{fmt.replace(':', 'x')}" if otro else sitio().obra(codigo) / m["_obra"] if m.get("_obra") else sitio().obra(codigo)
     c = {"codigo": codigo, "dir": dir_, "obra": obra, "m": m, "formato": fmt, "planos": planos, "total": total, "dichos": dichos, "voces": voces, "ws": ws, "elementos": elementos, "estilo": est, "marca": marca, "usados": usados, "insertos": insertos}
     c["grupos"] = subtitulos({**m, "_elementos": elementos}, planos, ws, voces, dichos, est)
     _compuestos(c)
@@ -912,7 +910,7 @@ def monta(video: str, rapido: bool = False, hasta: float | None = None, avance=l
     # Primero lo rápido: si algo del JSON está mal, que falle antes de renderizar
     c = compone(video, formato=formato)
     codigo, planos, total, F = c["codigo"], c["planos"], c["total"], FORMATOS[c["formato"]]
-    W, H = (F["ancho"] // 2, F["alto"] // 2) if rapido else (F["ancho"], F["alto"])
+    W, H = mitad(F) if rapido else (F["ancho"], F["alto"])
     obra = c["obra"]
     obra.mkdir(parents=True, exist_ok=True)
     avance(0.02, "planos")
@@ -1024,14 +1022,19 @@ def _de(u: str) -> Path | None:
     return de_url(u)
 
 
+def mitad(F: dict) -> tuple[int, int]:
+    """La mitad de tamaño, en pares: el vídeo no admite otra cosa (1350 / 2 es impar)."""
+    return F["ancho"] // 2, round(F["alto"] / 4) * 2
+
+
 def foto(video: str, tiempos: list[float], ancho: int = 540, m: dict | None = None) -> list[Path]:
     """Fotogramas sueltos ya montados, sin renderizar el vídeo: para mirar cómo queda algo en unos segundos."""
     from PIL import Image
     c = compone(video, m)
     F = FORMATOS[c["formato"]]
     W, H = ancho, round(ancho * F["alto"] / F["ancho"] / 2) * 2
-    if (W, H) not in ((F["ancho"], F["alto"]), (F["ancho"] // 2, F["alto"] // 2)):
-        W, H = F["ancho"] // 2, F["alto"] // 2
+    if (W, H) not in ((F["ancho"], F["alto"]), mitad(F)):
+        W, H = mitad(F)
     obra = c["obra"]
     trozos = _planos(c, W, H)
     base = _une([s for s, _ in trozos], obra / f"base_{W}.mp4")
@@ -1059,7 +1062,7 @@ def adelanta(video: str, m: dict | None = None) -> None:
     c = compone(video, m)
     F = FORMATOS[c["formato"]]
     with ThreadPoolExecutor(1) as ex:
-        va = ex.submit(lambda: _mascaras(c, _planos(c, F["ancho"] // 2, F["alto"] // 2), False)) if any(p["masc"] for p in c["planos"]) else None
+        va = ex.submit(lambda: _mascaras(c, _planos(c, *mitad(F)), False)) if any(p["masc"] for p in c["planos"]) else None
         if mu := mezcla.musica_de(c):
             mezcla._musica(c, mu, c["total"] - mu.get("en", 0))
         if va:
@@ -1072,7 +1075,7 @@ def vista(video: str, m: dict | None = None, ya: bool = False) -> dict:
     versión no están todavía, se ponen las de antes (`provisional`)."""
     c = compone(video, m)
     F, cs = FORMATOS[c["formato"]], capas(c)
-    W, H = F["ancho"] // 2, F["alto"] // 2
+    W, H = mitad(F)
     obra = c["obra"] / "vista"
     obra.mkdir(parents=True, exist_ok=True)
     cache = c["obra"] / "cache"

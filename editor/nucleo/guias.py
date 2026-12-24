@@ -7,7 +7,7 @@ from .comun import APP, Fallo, lee, sitio
 
 DE = APP / "editor/guias"
 # En el orden en el que sirven
-TEMAS = "editar montaje jugadas estructuras ganchos sonido guion direcciones sin-grabar cortos propia textos traducir ideas nicho referencia numeros".split()
+TEMAS = "editar montaje jugadas estructuras ganchos sonido guion direcciones sin-grabar cortos propia carrusel textos traducir ideas nicho referencia numeros".split()
 
 
 def formas() -> dict:

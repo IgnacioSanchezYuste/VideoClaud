@@ -36,8 +36,8 @@ def preparar(baja: bool = True) -> int:
     p = calla(["node", APP / "editor/capa/navegador.mjs"], cwd=APP) if shutil.which("node") else None
     linea(p is not None and p.returncode == 0, dos("navegador para dibujar", "browser to draw with"), dos("ten instalado Edge o Chrome, o ejecuta: npx playwright install chromium", "install Edge or Chrome, or run: npx playwright install chromium"))
     if baja and ok:
-        from . import texto, vision
-        for que, f in ((dos("modelo que entiende la voz", "speech model"), texto.modelo), (dos("modelo que ve las caras", "face model"), lambda: vision.modelo("blaze_face_full_range.tflite"))):
+        from . import quien, texto, vision
+        for que, f in ((dos("modelo que distingue las voces", "voice model"), quien._modelos), (dos("modelo que entiende la voz", "speech model"), texto.modelo), (dos("modelo que ve las caras", "face model"), lambda: vision.modelo("blaze_face_full_range.tflite"))):
             try:
                 linea(bool(f()), que)
             except Fallo as e:
@@ -217,6 +217,8 @@ def main(argv: list[str] | None = None) -> int:
     orden("entregar", "final, revisión, portada, subtítulos y textos a publicar/", ("--formatos", {"help": "1:1,16:9…"}), ("--igual", {"action": "store_true", "help": "aunque la revisión encuentre fallos: solo si lo pide la persona"}))
     orden("subtitulos", "los subtítulos en un archivo aparte", ("--ext", {"choices": ["srt", "vtt"], "default": "srt"}))
     orden("paquete", "carpeta para seguir en Premiere, DaVinci o Final Cut")
+    orden("carrusel", "láminas para pasar con el dedo, con el estilo del vídeo (y un PDF). Sin nada, las de carrusel.json o unas automáticas", ("--formato", {"choices": list(FORMATOS)}), ("--de-nuevo", {"action": "store_true", "dest": "nuevo", "help": "tira las que hay y saca otras automáticas"}))
+    orden("audio", "el sonido del vídeo hecho, en un MP3")
     orden("nuevo", "crea un vídeo", "titulo", ("--tipo", {"default": "idea"}), ("--encargo", {"help": "JSON"}), video=False)
     orden("version", "otra versión de un vídeo con los mismos clips", "que", ("--titulo", {}), ("--idioma", {}), ("--formato", {"choices": list(FORMATOS)}))
     orden("piezas", "todo lo que se puede poner encima del vídeo", ("que", {"nargs": "?"}), video=False)
@@ -352,6 +354,12 @@ def _haz(a) -> int | None:
     elif o == "paquete":
         from .entrega import paquete
         di(nombra(paquete(v, avance)))
+    elif o == "carrusel":
+        from . import carrusel
+        carrusel.haz(v, carrusel.automatico(v) if a.nuevo else None, a.formato, avance)
+    elif o == "audio":
+        from .entrega import audio
+        di(nombra(audio(v)))
     elif o == "nuevo":
         c = canal.nuevo(a.titulo, a.tipo, _json(a.encargo) if a.encargo else None)
         di(f"{c} en {nombra(carpeta(c))}")

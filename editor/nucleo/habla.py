@@ -3,10 +3,10 @@ from __future__ import annotations
 
 import difflib
 import re
-import unicodedata
 
 from . import medios
 from .comun import Fallo, busca, clips, codigo_de
+from .comun import plana as llana
 from .texto import transcribe
 
 MULETILLAS = {"eh", "ehh", "ehm", "em", "emm", "mm", "mmm", "hm", "hmm", "uh", "uhh", "uhm", "um", "umm", "er", "erm", "euh", "ahm", "aeh"}
@@ -14,10 +14,6 @@ DOBLES = {"muy", "no", "si", "ya", "tan", "mas", "very", "really", "so", "bye", 
 VACIAS = set("""a al algo ante antes asi aun aunque bien cada como con cosa cosas cual cuando de del desde donde dos el ella ellos en entonces era eran es esa ese eso esta estan estar este esto estos fue ha hace hacer hacia han has hasta hay la las le les lo los mas me mi
  mis mucho muy nada ni no nos o os otra otro para pero poco por porque pues que quien se sea ser si sin sobre solo son soy su sus tal tambien tan te tener tiene todo todos tu tus un una uno unos va vamos vas vez voy y ya yo about all also and any are as at be because been but by can could did do does
  for from get go going got had has have he her here him his how i if im in into is it its just know like make me more my not now of on one or our out really right she should so some than that thats the their them then there they thing things this to too up us very want was we were what when where which who why will with would you your youre""".split())
-
-
-def llana(s: str) -> str:
-    return re.sub(r"[^a-z0-9ñ]", "", "".join(c for c in unicodedata.normalize("NFD", s.lower()) if unicodedata.category(c) != "Mn" or c == "̃"))
 
 
 def frases(ws: list[dict], hueco: float = 0.7) -> list[dict]:
@@ -188,16 +184,38 @@ def fuertes(ws: list[dict], cuantas: int = 12) -> list[str]:
 ZOOMS = [1.0, 1.16, 1.05, 1.24]
 
 
+RITMOS = {"frenetico": 0.62, "vivo": 0.85, "tranquilo": 1.35}  # lo que duran los planos con lo que se elige en las preguntas
+
+
+def _a_su_gusto(m: dict, e: dict) -> None:
+    """La música y los subtítulos que ha elegido en las preguntas, con las claves del montaje."""
+    if e.get("subtitulos") in ("sin", "no", False):
+        m["subtitulos"] = False
+    elif (modo := {"palabra a palabra": "salta", "limpios": "linea"}.get(e.get("subtitulos"))) and m.get("subtitulos") is not False:
+        m["subtitulos"] = {**(m["subtitulos"] if isinstance(m.get("subtitulos"), dict) else {}), "modo": modo}
+    if e.get("musica") in ("ninguna", "no", False):
+        m["musica"] = False
+    elif (vol := {"suave": -14, "protagonista": -5}.get(e.get("musica"))) and m.get("musica") is not False:
+        m["musica"] = {**(m["musica"] if isinstance(m.get("musica"), dict) else {}), "vol": vol}
+
+
 def _base(codigo: str, estilo: str | None, hablado: bool) -> tuple[dict, float]:
     """El montaje vacío, con lo que se ha pedido para este vídeo, y lo más que puede durar un plano."""
-    from . import canal, estilos
+    from . import canal, estilos, serie
     f, p = canal.ficha(codigo), canal.perfil()
     e = f["encargo"]
+    como = serie.patron(e["serie"]).get("base", {}) if e.get("serie") else {}
+    if como and not estilo and e.get("estilo") in (None, "", "auto"):
+        suyo = como["estilo"] if isinstance(como.get("estilo"), dict) else {"id": como.get("estilo")}
+        estilo = suyo.get("id")
+    else:
+        como.pop("estilo", None)
     pref = [x for x in p["estilos"] if x in estilos.carpetas()]
     est = estilo or (e.get("estilo") if e.get("estilo") not in (None, "", "auto") else None) or (pref[0] if pref else "impacto" if hablado else "bruto")
     d = estilos.lee_estilo(est)
-    ritmo = {"rapido": 0.8, "tranquilo": 1.35}.get(e.get("ritmo"), 1)
+    ritmo = RITMOS.get(e.get("ritmo"), 1)
     m = {"id": codigo, "titulo": f["titulo"], "estilo": {"id": est, "paleta": e["paleta"]} if e.get("paleta") in d.get("paletas", {}) else est, "formato": e.get("formato") or p["formato"], "idioma": e.get("idioma") or p["idioma"], "planos": []}
+    m |= {k: v for k, v in como.items() if k not in ("formato", "idioma") or not e.get(k)}
     return m, max(1.6, d.get("ritmo", {}).get("plano_max", 3.5) * 1.15 * ritmo)
 
 
@@ -218,18 +236,24 @@ def _hablados(m: dict, segs: list, angulos: dict | None = None) -> None:
 
 def _remata(codigo: str, m: dict, dichas: list[dict], detras: bool) -> dict:
     """El título del principio, lo que se pide al final y las palabras fuertes de los subtítulos."""
-    from . import canal
+    from . import canal, serie
     f, p = canal.ficha(codigo), canal.perfil()
     e = f["encargo"]
-    m["planos"][0].setdefault("piezas", []).append({"tipo": "titular", "texto": _dos_lineas((e.get("gancho") or f["titulo"]).strip()), "dura": 2.2, **({"detras": True} if detras else {})})
-    if pide := e.get("cta") or p["cta"]:
+    como, texto = serie.patron(e["serie"]) if e.get("serie") else {}, _dos_lineas((e.get("gancho") or f["titulo"]).strip())
+    abre = como.get("arranque")
+    if abre and "texto" in abre and abre["tipo"] in ("titular", "gancho", "rotulo", "capitulo"):  # el mismo arranque que el de la serie, con lo de hoy
+        m["planos"][0].setdefault("piezas", []).append({k: v for k, v in abre.items() if k not in ("al_decir", "hasta_decir", "adelanta", "sub", "sobre")} | {"texto": texto})
+    else:
+        m["planos"][0].setdefault("piezas", []).append({"tipo": "titular", "texto": texto, "dura": 2.2, **({"detras": True} if detras else {})})
+    if como.get("fijas"):
+        m["elementos"] = como["fijas"]
+    if como.get("cierre") and not e.get("cta"):
+        m["planos"][-1].setdefault("piezas", []).append({k: v for k, v in como["cierre"].items() if k not in ("al_decir", "hasta_decir", "adelanta", "en")})
+    elif pide := e.get("cta") or p["cta"]:
         m["planos"][-1].setdefault("piezas", []).append({"tipo": "suscribete", "texto": pide, "pos": "centro"} if len(pide) <= 24 else {"tipo": "rotulo", "texto": pide[:60]})
     if dichas:
-        m["subtitulos"] = {"resaltar": fuertes(dichas)}
-    if e.get("subtitulos") in ("no", False):
-        m["subtitulos"] = False
-    if e.get("musica") in ("no", False):
-        m["musica"] = False
+        m["subtitulos"] = {**(m["subtitulos"] if isinstance(m.get("subtitulos"), dict) else {}), "resaltar": fuertes(dichas)} if m.get("subtitulos") is not False else False
+    _a_su_gusto(m, e)
     return m
 
 

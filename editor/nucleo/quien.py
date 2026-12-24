@@ -19,7 +19,7 @@ from pathlib import Path
 import numpy as np
 
 from . import medios
-from .comun import Fallo, corre, di, escribe, huella_archivo, lee, modelos, sitio
+from .comun import Fallo, corre, di, dos, escribe, huella_archivo, lee, modelos, sitio
 
 VERSION = 3
 BASE = "https://github.com/k2-fsa/sherpa-onnx/releases/download/"
@@ -35,7 +35,7 @@ def _modelos() -> tuple[Path, Path]:
     casa.mkdir(parents=True, exist_ok=True)
     try:
         if not a.exists():
-            di("Bajando lo que hace falta para saber quién habla (35 MB, solo la primera vez)…")
+            di(dos("Bajando lo que hace falta para saber quién habla (35 MB, solo la primera vez)…", "Downloading what's needed to tell who is talking (35 MB, only once)…"))
             bulto = casa / "partes.tar.bz2"
             urllib.request.urlretrieve(f"{BASE}speaker-segmentation-models/{PARTES}.tar.bz2", bulto)
             with tarfile.open(bulto) as t:
@@ -46,7 +46,7 @@ def _modelos() -> tuple[Path, Path]:
             urllib.request.urlretrieve(f"{BASE}speaker-recongition-models/{VOCES}", tmp)
             tmp.replace(b)
     except OSError as e:
-        raise Fallo(f"No se ha podido bajar lo que hace falta para saber quién habla: {e}") from e
+        raise Fallo(dos(f"No se ha podido bajar lo que hace falta para saber quién habla: {e}", f"Couldn't download what's needed to tell who is talking: {e}")) from e
     return a, b
 
 

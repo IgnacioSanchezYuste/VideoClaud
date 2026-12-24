@@ -25,6 +25,7 @@ const TIPOS = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/ja
 export async function sirve(mapa = {}, resto = null) {
   const s = http.createServer((q, r) => {
     const u = decodeURIComponent(q.url.split('?')[0])
+    if (/(^|[/\\])\./.test(u)) return r.writeHead(403), r.end() // ni «..» para salirse ni archivos ocultos
     const p = Object.keys(mapa).find((k) => u.startsWith(k))
     const prueba = p ? [[mapa[p], u.slice(p.length)]] : [[APP, u.slice(1)], ...(resto ? [[resto, u.slice(1)]] : [])]
     for (const [base, rel] of prueba) {

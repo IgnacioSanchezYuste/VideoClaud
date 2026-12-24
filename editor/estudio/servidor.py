@@ -21,7 +21,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from nucleo import archivo, canal, comun, efectos, entrega, estilos, generos, guias, largo, marcaweb, montar, musica, redes, referencia, texto, voz
-from nucleo.comun import APP, FORMATOS, Fallo, ajustes_ordenador, calla, carpeta, carpetas, clips, codigo_de, de_url, di, dos, escribe, extension, lee, sitio, url
+from nucleo.comun import APP, FORMATOS, Fallo, ajustes_ordenador, calla, carpeta, carpetas, clips, codigo_de, de_url, di, dos, escribe, extension, lector, lee, sitio, url
 
 from . import agente, piloto as mod_piloto, tablero
 
@@ -42,7 +42,7 @@ class Estudio:
         self.piloto = mod_piloto.Piloto(self.cola)
         self.ayudante = tablero.Ayudante(self.avisa)
         self.movil = None
-        self._vistos: dict = {}
+        self._vistos: dict | None = None  # lo que había en el disco la última vez; None: aún no se ha mirado
         self._ultima = 0.0
 
     def avisa(self, tipo: str, datos) -> None:
@@ -61,7 +61,7 @@ class Estudio:
         if self.cola.ocupada():
             raise Fallo(dos("Espera a que acabe lo que está en marcha, o páralo, antes de cambiar de canal.", "Wait for the current job to finish, or stop it, before switching channels."))
         c = canal.abre_canal(nombre, nuevo)
-        self._vistos = {}
+        self._vistos = None
         self.cola.abre_canal()
         self.piloto.abre_canal()
         self.avisa("canal", {"id": c})
@@ -83,7 +83,7 @@ class Estudio:
                 for p in [*s.videos.glob("[vV]*/*.*"), *s.videos.glob("[vV]*/clips/*"), *s.publicar.glob("[vV]*/*.*"), *(f for g in s.grabaciones for f in g.glob("*/*")), *(s.raiz / "datos").glob("*.*")]:
                     if p.is_file() and p.suffix not in (".subiendo", ".tmp") and ".tmp." not in p.name:
                         ahora[p] = p.stat().st_mtime_ns
-                if self._vistos:
+                if self._vistos is not None:
                     toca = {p for p in ahora.keys() ^ self._vistos.keys()} | {p for p in ahora if self._vistos.get(p, 0) != ahora[p]}
                     videos = set()
                     for p in toca:
@@ -99,7 +99,7 @@ class Estudio:
                         self.avisa("tablero", {"videos": sorted(videos)})
                         if any(p.name == "ideas.json" for p in toca):
                             self.avisa("ideas", {})
-                self._vistos = ahora or {Path("."): 0}
+                self._vistos = ahora
                 f = s.trabajo / "avance.json"
                 if f.exists() and (m := f.stat().st_mtime_ns) != avance:
                     avance = m
@@ -599,6 +599,17 @@ def _paquete(p, v):
     return {"id": E_.cola.orden(c, [["paquete", c]], dos("Prepara la carpeta para Premiere, DaVinci o Final Cut", "Prepares the folder for Premiere, DaVinci or Final Cut"), lambda bien: bien and E_.cola.dice("bien", dos(f"{c}: el paquete está en la carpeta «exportar».", f"{c}: the package is in the “exportar” folder.")))["id"], "ruta": f"exportar/{carpeta(c).name}"}
 
 
+@ruta("POST", "/api/carrusel/{v}")
+def _carrusel(p, v):
+    c, f = codigo_de(v), p.d.get("formato")
+    return {"id": E_.cola.orden(c, [["carrusel", c, *(["--de-nuevo"] if p.d.get("nuevo") else []), *(["--formato", f] if f in FORMATOS else [])]], dos("Saca un carrusel de fotos del vídeo", "Turns the video into a photo carousel"))["id"]}
+
+
+@ruta("POST", "/api/audio/{v}")
+def _audio(p, v):
+    return {"url": tablero.web(entrega.audio(codigo_de(v)))}
+
+
 @ruta("GET", "/api/subtitulos/{v}")
 def _subtitulos(p, v):
     f = entrega.subtitulos(codigo_de(v), "vtt" if p.q.get("ext") == "vtt" else "srt")
@@ -746,7 +757,7 @@ class Peticion(BaseHTTPRequestHandler):
         self.end_headers()
         if self.command == "HEAD":
             return None
-        with p.open("rb") as f:
+        with lector(p) as f:
             f.seek(ini)
             quedan = fin - ini + 1
             while quedan > 0 and (b := f.read(min(1 << 18, quedan))):

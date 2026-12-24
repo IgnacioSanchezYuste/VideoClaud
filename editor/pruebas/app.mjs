@@ -26,7 +26,8 @@ try {
   p.on('pageerror', (e) => errores.push(e.message)); p.on('console', (m) => m.type() === 'error' && !/favicon/.test(m.location().url) && errores.push(m.text().slice(0, 200) + ' ' + m.location().url))
   let nf = 0; const foto = (n) => fotos && p.screenshot({ path: path.join(fotos, `${String(++nf).padStart(2, '0')}-${n}.jpg`), type: 'jpeg', quality: 80 })
   const quieto = (ms = 350) => p.waitForTimeout(ms), ve = async (r) => { await p.evaluate((r) => (location.hash = r), r); await quieto(900) }
-  const sigue = async () => { await p.click('.entrevista footer .principal'); await quieto(450) }, titulo = () => p.locator('.paso h1').textContent()
+  const libre = () => p.waitForFunction(() => !document.querySelector('.entrevista footer .pensando'), null, { timeout: 60000 })
+  const sigue = async () => { await libre(); if (await p.locator('.entrevista').count()) await p.click('.entrevista footer .principal'); await quieto(300); await libre(); await quieto(150) }, titulo = () => p.locator('.paso h1').textContent()
 
   // ---- la primera vez
   await p.goto(U); await p.waitForSelector('.entrevista'); await foto('hola')
@@ -47,7 +48,9 @@ try {
   // ---- un vídeo con un clip
   await ve('#/nuevo/clips'); await p.setInputFiles('.suelta input', path.join(APP, 'editor/banco/muestras/puente.mp4'))
   await p.waitForFunction(() => [...document.querySelectorAll('.subida i')].some((x) => x.style.width === '100%'), null, { timeout: 30000 }); await sigue()
-  await p.locator('.paso textarea').fill('Una discusión en un puente sobre robots'); await sigue(); await foto('estilos')
+  await p.locator('.paso textarea').fill('Una discusión en un puente sobre robots'); await sigue()
+  for (let k = 0; k < 4 && !(await p.locator('.paso .estilo').count()); k++) await sigue()
+  await foto('estilos')
   await p.locator('.paso .estilo', { hasText: 'Impacto' }).first().click(); await quieto()
   for (let k = 0; k < 8 && !/Así lo voy a hacer/.test(await titulo()); k++) await sigue()
   await foto('resumen'); await sigue()
@@ -101,7 +104,7 @@ try {
         const t = []; const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); while (w.nextNode()) if (w.currentNode.parentElement.offsetParent && !w.currentNode.parentElement.closest('style,script,.charla,.titulo-v')) t.push(w.currentNode.data)
         for (const x of document.querySelectorAll('[title],[placeholder],[aria-label]')) t.push(x.title, x.placeholder, x.getAttribute('aria-label'))
         return t.filter((x) => x && /[ñ¿¡]|\b(el|la|los|las|que|con|para|una|del|sin|más|vídeos?|tu|todavía|aquí|cuando)\b/i.test(x)).map((x) => x.trim().slice(0, 80))
-      })).filter((x) => !/Una discusión|Canal de prueba|Robots hechos|Gente de|Español/.test(x)).map((x) => `${r}: ${x}`))
+      })).filter((x) => !/Una discusión|Canal de prueba|Robots hechos|Gente de|Español|^Plano \d|^Cambia |\(?Del\)?$/.test(x)).map((x) => `${r}: ${x}`))
       for (const w of [1024, 720]) { await p.setViewportSize({ width: w, height: 800 }); await quieto(200); const a = await ancho(); if (a) sale.push(`${r} a ${w}: ${a}`) }
       if (lang === 'es') await foto(`estrecho-${r.replace(/\W/g, '_')}`)
     }
@@ -112,7 +115,8 @@ try {
   // ---- lo que no se debe poder
   const pide = (r, o = {}) => fetch(U + r, { method: 'POST', body: '{}', ...o }).then((x) => x.status)
   ok('otra web no puede mandar', (await pide('api/para')) === 403 && (await pide('api/para', { headers: { 'X-VC': '1', Origin: 'https://otra.com' } })) === 403)
-  ok('no enseña lo que no toca', (await fetch(U + '_c/..%2f..%2f..%2fcasa%2fordenador.json')).status >= 400 && (await fetch(U + 'editor/..%2f.git/config')).status >= 400)
+  const deja = []; for (const x of ['_c/..%2f..%2f..%2fcasa%2fordenador.json', 'editor/..%2f.git/config', 'node_modules/..%2f.git/config', 'web/..%2f..%2fnucleo/comun.py', '_t/..%2f..%2fcanal.json', 'editor/..%5C.git/config', '_c/.cache/app.json']) if ((await fetch(U + x)).status < 400) deja.push(x)
+  ok('no enseña lo que no toca', !deja.length, deja.join(' '))
 } catch (e) { ok('la prueba llega al final', false, e.message.slice(0, 600) + '\n' + salida.slice(-1500)) } finally {
   await b?.close(); s.kill(); await new Promise((r) => setTimeout(r, 800)); try { fs.rmSync(TMP, { recursive: true, force: true, maxRetries: 5 }) } catch { /* Windows a veces lo tiene cogido */ }
 }

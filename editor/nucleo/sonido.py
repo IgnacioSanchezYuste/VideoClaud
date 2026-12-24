@@ -69,6 +69,16 @@ class Mezcla:
         x = x[: max(0, self.n - i)]
         donde[i : i + len(x)] += x
 
+    def tapa(self, de: float, a: float) -> None:
+        """Un pitido encima de una palabra: la voz se calla del todo ese rato."""
+        i, j = max(0, int((de - 0.03) * SR)), min(self.n, int((a + 0.03) * SR))
+        if j - i < 200:
+            return
+        k = min(SR // 200, (j - i) // 4)
+        borde = np.interp(np.arange(j - i), [0, k, j - i - k, j - i], [0, 1, 1, 0]).astype(np.float32)[:, None]
+        self.voz[i:j] *= 1 - borde
+        self.voz[i:j] += borde * (0.11 * np.sin(2 * np.pi * 1000 * np.arange(j - i) / SR)).astype(np.float32)[:, None]
+
     def envolvente(self) -> np.ndarray:
         """0..1 según haya voz: sube en 60 ms y baja en 350 ms."""
         paso = SR // 100

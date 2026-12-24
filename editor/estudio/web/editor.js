@@ -6,6 +6,7 @@ import { eligePieza, eligeClip, eligeSonido, eligeIcono, sube1 } from '/web/eleg
 const FPS = 30, YO = Math.random().toString(36).slice(2)
 const copia = (x) => structuredClone(x), igual = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 const limpia = (t) => String(t ?? '').replace(/[*_\n]+/g, ' ').trim()
+const llana = (t) => String(t).toLowerCase().normalize('NFD').replace(/n\u0303/g, 'ñ').replace(/[^\p{L}\p{N}]/gu, '') // como `plana` en Python: para comparar palabras
 let CAT = null
 const nombrePieza = (tipo) => L(CAT?.piezas?.[tipo]?.nombre) || limpia(tipo).replace(/_/g, ' ')
 const PASOS = { fundido: ['Fundido', 'Dissolve'], negro: ['Por negro', 'Through black'], blanco: ['Por blanco', 'Through white'], desenfoque: ['Desenfoque', 'Blur'], latigo: ['Látigo', 'Whip pan'], zoom: ['Zoom', 'Zoom'], golpe: ['Golpe', 'Punch'], empuja: ['Empuja', 'Push'], lamina: ['Lámina', 'Slide'], papel: ['Papel rasgado', 'Torn paper'], brocha: ['Brocha', 'Brush'], tinta: ['Tinta', 'Ink'], circulo: ['Círculo', 'Circle'], bloques: ['Bloques', 'Blocks'], persiana: ['Persiana', 'Blinds'], diagonal: ['Diagonal', 'Diagonal'], glitch: ['Interferencia', 'Glitch'], luz: ['Fuga de luz', 'Light leak'], parpadeo: ['Parpadeo', 'Blink'], carrusel: ['Carrusel', 'Carousel'] }
@@ -429,14 +430,14 @@ export class Editor {
   ve_texto() {
     const ws = this.vista.dicho
     if (!ws.length) return this.dentro.replaceChildren(h('h2', T('Aquí no habla nadie', 'Nobody talks here')), h('p.suave-t', T('Si en el vídeo se dice algo, aquí sale escrito, y borrando palabras se corta el vídeo.', 'If someone talks in the video, it shows up here in writing, and deleting words cuts the video.')))
-    const caja = h('div.dichos'); let p = null, antes = null
+    const caja = h('div.dichos'), pitan = new Set((this.m.pitar || []).map(llana)); let p = null, antes = null
     ws.forEach((w, i) => {
       const hueco = antes ? w.en - antes.fin : 0
       if (!p || (/[.!?…]$/.test(antes?.t) && p.childElementCount > 8)) caja.append((p = h('p')))
       if (hueco > 0.32) p.append(h('button.calla', { type: 'button', title: T('Quitar este silencio', 'Remove this silence'), onclick: () => this.toca([{ que: 'tramos', rangos: [[antes.fin + 0.06, w.en - 0.06]] }], { sel: null }) }, icono('escoba', 11), `${n1(hueco)} s`))
-      p.append(h('span.w', { 'data-w': i, onclick: () => { if (getSelection().isCollapsed) this.ir(w.en + 0.01) } }, w.t), ' '); antes = w
+      p.append(h('span.w' + (pitan.has(llana(w.t)) ? '.pita' : ''), { 'data-w': i, onclick: () => { if (getSelection().isCollapsed) this.ir(w.en + 0.01) } }, w.t), ' '); antes = w
     })
-    this.dentro.replaceChildren(h('h2', T('Edita leyendo', 'Edit by reading')), h('p.suave-t', T('Marca unas palabras con el ratón para quitarlas del vídeo, resaltarlas o corregirlas. Los silencios se quitan de un toque.', 'Select words with the mouse to cut them from the video, highlight or fix them. Tap a silence to remove it.')), caja)
+    this.dentro.replaceChildren(h('h2', T('Edita leyendo', 'Edit by reading')), h('p.suave-t', T('Marca unas palabras con el ratón para quitarlas del vídeo, resaltarlas, corregirlas o taparlas con un pitido. Los silencios se quitan de un toque.', 'Select words with the mouse to cut them from the video, highlight, fix or bleep them. Tap a silence to remove it.')), caja)
     caja.onpointerup = () => setTimeout(() => this.haFlota(caja), 10)
     this.marcaPalabra(true)
   }
@@ -451,6 +452,7 @@ export class Editor {
       boton(T('Quitar', 'Cut'), () => { fin(); this.toca([{ que: 'tramos', rangos: [[Math.max(i ? ws[i - 1].fin : 0, ws[i].en - 0.03), Math.min(ws[j + 1]?.en ?? 1e9, ws[j].fin + 0.04)]] }], { sel: null }) }, { ic: 'tijeras' }),
       boton(T('Resaltar', 'Highlight'), () => { fin(); this.toca([{ que: 'cambia', ruta: ['subtitulos'], cambios: { resaltar: [...new Set([...(sub.resaltar || []), ...ws.slice(i, j + 1).map((w) => limpio(w.t))])] } }]) }, { ic: 'estrella' }),
       boton(T('Corregir', 'Fix'), () => { fin(); this.corrige(limpio(dicho)) }, { ic: 'lapiz' }),
+      boton(T('Pitido', 'Bleep'), () => { fin(); const w = [...new Set(ws.slice(i, j + 1).map((x) => llana(x.t)).filter(Boolean))], ya = this.m.pitar || [], esta = w.every((x) => ya.some((y) => llana(y) === x)); const son = esta ? ya.filter((y) => !w.includes(llana(y))) : [...ya, ...w.filter((x) => !ya.some((y) => llana(y) === x))]; this.toca([{ que: 'cambia', ruta: [], cambios: { pitar: son.length ? son : null } }]).then(() => { this.pintaLado(); avisa(esta ? T('Vuelve a oírse', 'You can hear it again') : T('Tapado con un pitido siempre que salga', 'Bleeped every time it is said')) }) }, { ic: 'prohibido', titulo: T('Tapar con un pitido, en el sonido y en los subtítulos', 'Cover with a bleep, in the sound and the subtitles') }),
       boton(T('Ponerlo en grande', 'Make it big'), () => { fin(); this.toca([{ que: 'pieza', t: ws[i].en, pieza: { tipo: 'titular', texto: limpio(dicho), dura: Math.max(1.2, ws[j].fin - ws[i].en + 0.5), sin_subtitulos: true } }]).then(() => this.a('detalles')) }, { ic: 'texto' }),
       boton('', () => { fin(); this.ir(ws[i].en); this.masNota(`«${dicho}»: `) }, { ic: 'nota', titulo: T('Nota para la IA', 'Note for the AI') }))
     document.body.append(this.flota)

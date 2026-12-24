@@ -5,7 +5,7 @@ El objetivo no es que esté bien montado. Es que alguien que va pasando con el d
 ## 1. Piensa antes de tocar
 1. Completa esta frase: «Quien lo vea va a **[sentir, aprender o hacer]** esto, porque **[lo que se cuenta]**». Si no te sale, el vídeo no tiene idea todavía: búscala en lo que dice la persona, no en los efectos.
 2. Decide **el momento**: el segundo que la gente va a comentar o a mandar a un amigo. Todo vídeo bueno tiene uno, y uno solo. Lo demás lo prepara. Mira `vc guia jugadas` y elige o inventa una jugada para él.
-3. Elige el estilo, si no viene elegido: `vc estilos` y luego `vc estilos <id>`, que trae sus trucos y sus errores. No mezcles dos.
+3. Elige el estilo, si no viene elegido: `vc estilos` y luego `vc estilos <id>`, que trae sus trucos y sus errores. No mezcles dos. Si es otro capítulo de una serie, el formato ya está decidido: tu encargo trae el vídeo del que sale, plano a plano.
 
 ## 2. Mira y escucha
 - `vc material V001`, y lee entero lo que saca: cada frase con su segundo, silencios, tropiezos, caras, tamaño de plano.

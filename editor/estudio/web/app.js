@@ -66,7 +66,7 @@ function mensaje(m) {
   while (c.children.length > 260) { const v = c.firstChild; v.remove() }
   if (pegado) c.scrollTop = 1e9
 }
-const QUE = () => ({ editar: T('Editando', 'Editing'), ia: T('Haciendo', 'Making'), direcciones: T('Pensando cómo contarlo', 'Thinking how to tell it'), guion: T('Escribiendo el guion', 'Writing the script'), largo: T('Sacando los cortos', 'Cutting the shorts'), notas: T('Haciendo tus notas', 'Doing your notes'), pulir: T('Dándole otra vuelta', 'Taking it further'), ganchos: T('Probando principios', 'Trying openings'), textos: T('Escribiendo los textos', 'Writing the captions'), traducir: T('Traduciendo', 'Translating'), ideas: T('Buscando ideas', 'Looking for ideas'), nicho: T('Estudiando tu tema', 'Studying your niche'), semanal: T('Preparando la semana', 'Planning the week'), referencia: T('Aprendiendo el estilo', 'Learning the style'), numeros: T('Leyendo los números', 'Reading the numbers'), orden: T('Preparando', 'Preparing'), libre: T('Trabajando', 'Working') })
+const QUE = () => ({ editar: T('Editando', 'Editing'), ia: T('Haciendo', 'Making'), direcciones: T('Pensando cómo contarlo', 'Thinking how to tell it'), guion: T('Escribiendo el guion', 'Writing the script'), largo: T('Sacando los cortos', 'Cutting the shorts'), notas: T('Haciendo tus notas', 'Doing your notes'), pulir: T('Dándole otra vuelta', 'Taking it further'), ganchos: T('Probando principios', 'Trying openings'), textos: T('Escribiendo los textos', 'Writing the captions'), traducir: T('Traduciendo', 'Translating'), carrusel: T('Diseñando el carrusel', 'Designing the carousel'), ideas: T('Buscando ideas', 'Looking for ideas'), nicho: T('Estudiando tu tema', 'Studying your niche'), semanal: T('Preparando la semana', 'Planning the week'), referencia: T('Aprendiendo el estilo', 'Learning the style'), numeros: T('Leyendo los números', 'Reading the numbers'), orden: T('Preparando', 'Preparing'), libre: T('Trabajando', 'Working') })
 function cola() {
   const c = estado.cola, t = c.trabajos.find((x) => x.estado === 'en marcha') || c.trabajos[0], P = $('#ia'); if (!P.manda) return
   $('.latido', P).classList.toggle('anda', !!t); $('.para', P).hidden = !t
@@ -108,7 +108,7 @@ async function anda() {
   if (que === 'video') await abreVideo(hoja, id, sub); else if (que === 'nuevo') entrevista(hoja, id || 'clips', sub); else await ({ videos, ideas, resultados, marca, ajustes }[que] || inicio)(hoja)
   sugiere()
 }
-export const repinta = () => { const q = location.hash.slice(2).split('/')[0]; if (!['video', 'nuevo', 'ajustes', 'marca', 'bienvenida'].includes(q) && !$('dialog[open]')) anda() }
+export const repinta = () => { const q = location.hash.slice(2).split('/')[0]; if (!['video', 'nuevo', 'ajustes', 'marca', 'bienvenida'].includes(q) && !$('dialog[open], .entrevista')) anda() } // a media entrevista no se toca nada: se perdería por dónde iba
 
 function escucha() {
   const e = new EventSource('/api/eventos')

@@ -86,13 +86,20 @@ def musica_de(c: dict) -> dict | None:
     return mu
 
 
+def _tacos(c: dict) -> list[list[float]]:
+    """Dónde suenan las palabras que hay que tapar con un pitido (`"pitar": ["…"]`)."""
+    from .montar import _plana
+    fuera = {_plana(x) for x in c["m"].get("pitar") or []}
+    return [[round(w["en"], 3), round(w["fin"], 3)] for w in c["ws"] if _plana(w["t"]) in fuera] if fuera else []
+
+
 def huella_sonido(c: dict) -> str:
     rutas = [huella_archivo((p.get("oye") or p)["ruta"]) for p in c["planos"] if "ruta" in p] + [huella_archivo(v["ruta"]) for v in c["voces"]]
     mu = musica_de(c)
     if mu and mu.get("archivo"):
         rutas.append(huella_archivo(busca(c["codigo"], mu["archivo"])))
     quita = ("encuadre", "look", "motivo", "escena", "escena_", "fondo", "marco", "persona", "cara", "caras", "dom", "masc", "ruta", "igualar")
-    return huella(VERSION, rutas, [{k: v for k, v in p.items() if k not in quita} for p in c["planos"]], [{k: v for k, v in x.items() if k not in ("x", "ruta")} for x in (*c["voces"], *c["dichos"])], c["sonidos"], mu, _momentos(c) if mu else 0)
+    return huella(VERSION, rutas, [{k: v for k, v in p.items() if k not in quita} for p in c["planos"]], [{k: v for k, v in x.items() if k not in ("x", "ruta")} for x in (*c["voces"], *c["dichos"])], c["sonidos"], mu, _momentos(c) if mu else 0, *([t] if (t := _tacos(c)) else []))
 
 
 def _momentos(c: dict) -> list[list]:
@@ -176,6 +183,8 @@ def sonoriza(c: dict, sale: Path, pistas: Path | None = None, previa: bool = Fal
         mz.pon(sonido.trozo(v["ruta"], v["de"], v["a"], limpiar=v.get("limpiar", not v.get("ia")), voz=True, vol_db=v.get("vol", 0)), v["en"], True)
     for d in c["dichos"]:
         mz.pon(d["x"], d["en"], True)
+    for de, a in _tacos(c):
+        mz.tapa(de, a)
     for s in c["sonidos"]:
         if "sonido" in s:
             f = efectos.ficha(s["sonido"])

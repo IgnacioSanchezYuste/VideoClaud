@@ -10,6 +10,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -132,13 +133,34 @@ def a_medias(s: Path) -> Path:
     return s.with_name(f"{s.stem}.{os.getpid()}-{threading.get_ident()}.tmp{s.suffix}")
 
 
-def acaba(tmp: Path, s: Path) -> None:
-    try:
-        tmp.replace(s)
-    except OSError:  # en Windows no se puede pisar un archivo que alguien está leyendo, y es el mismo
-        if not s.exists():
-            raise
-        tmp.unlink(missing_ok=True)
+def acaba(tmp: Path, s: Path, igual: bool = True) -> None:
+    """Pone en su sitio lo que se ha ido escribiendo. En Windows no se puede pisar un archivo mientras alguien lo lee: se espera un poco.
+    `igual`: si ya hay otro, es el mismo (una caché) y da lo mismo cuál se quede."""
+    for i in range(60):
+        try:
+            tmp.replace(s)
+            return
+        except PermissionError:
+            if igual and i > 8 and s.exists():
+                break
+            time.sleep(0.02)
+    if not s.exists():
+        tmp.replace(s)  # que se vea el fallo
+        return
+    if not igual:
+        shutil.copyfile(tmp, s)
+    tmp.unlink(missing_ok=True)
+
+
+def lector(p: Path):
+    """Abre un archivo para leerlo; en Windows, si justo lo están cambiando, espera a que acaben."""
+    for i in range(60):
+        try:
+            return p.open("rb")
+        except PermissionError:
+            if i == 59:
+                raise
+            time.sleep(0.02)
 
 
 def huella(*cosas) -> str:
@@ -161,22 +183,32 @@ def nombra(p: Path) -> str:
 
 
 def lee(p: Path, defecto=None):
-    if not p.exists():
-        return defecto
-    try:
-        return json.loads(p.read_text("utf-8-sig"))
-    except json.JSONDecodeError as e:
-        raise Fallo(f"{p.name} no es un JSON válido: {e}") from e
+    for i in range(60):
+        try:
+            return json.loads(p.read_text("utf-8-sig"))
+        except (FileNotFoundError, NotADirectoryError):
+            return defecto
+        except PermissionError:  # en Windows, justo cuando otro lo está cambiando
+            if i == 59:
+                raise
+            time.sleep(0.02)
+        except json.JSONDecodeError as e:
+            raise Fallo(f"{p.name} no es un JSON válido: {e}") from e
 
 
 def escribe(p: Path, datos) -> None:
     p.parent.mkdir(parents=True, exist_ok=True)
     tmp = a_medias(p)
     tmp.write_text(json.dumps(datos, ensure_ascii=False, indent=1) + "\n", "utf-8")
-    acaba(tmp, p)
+    acaba(tmp, p, igual=False)
 
 
 # ---------------------------------------------------------------- vídeos y archivos
+def plana(s: str) -> str:
+    """Para comparar palabras: sin mayúsculas, tildes ni signos, pero con la ñ (año no es ano) y con cualquier alfabeto."""
+    return "".join(c for c in unicodedata.normalize("NFD", s.lower()).replace("n\u0303", "ñ") if c.isalnum())
+
+
 def limpia_nombre(s: str) -> str:
     s = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode()
     return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")
@@ -253,6 +285,8 @@ def de_url(u: str) -> Path | None:
     base, resto = (sitio().trabajo, u[4:]) if u.startswith("/_t/") else (sitio().raiz, u[4:]) if u.startswith("/_c/") else (APP, u.lstrip("/"))
     if base == APP and not resto.startswith(("editor/", "node_modules/")):
         base = sitio().raiz
+    if any(x.startswith(".") for x in re.split(r"[/\\]", resto)):  # ni «..» para salirse ni archivos ocultos (.git, .env)
+        return None
     f = (base / resto).resolve()
     return f if f.is_relative_to(base.resolve()) and f.is_file() else None
 
