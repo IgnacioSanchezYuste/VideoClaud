@@ -261,9 +261,14 @@ def habla(t: str, voz: str = "leo", idioma: str = "es", velocidad: float = 1.0, 
     return dict(d, ruta=ruta)
 
 
+def parte(guion: str) -> list[str]:
+    """Las palabras de un texto como se van a decir: el signo suelto va con la de antes."""
+    return re.findall(r"\S*\w\S*(?:\s[^\w\s]+(?=\s|$))?", guion)
+
+
 def cuadra(guion: str, oido: list[dict], dura: float, idioma: str = "es") -> list[dict]:
     """Las palabras del guion, tal y como están escritas, con el segundo en que se oyen."""
-    pals = re.findall(r"\S*\w\S*(?:\s[^\w\s]+(?=\s|$))?", guion)
+    pals = parte(guion)
     A, dueño = [], []
     for i, w in enumerate(pals):
         for s in _llano(dilo(w, idioma)) or [""]:
@@ -390,7 +395,7 @@ def prepara(codigo: str, m: dict, por_defecto: str | None = None) -> dict:
         cortes, j = [], 0
         for t in g["textos"]:
             cortes.append(v["palabras"][j]["en"] if j else 0.0)
-            j = min(j + len(re.findall(r"\S*\w\S*", t)), len(v["palabras"]) - 1)
+            j = min(j + len(parte(t)), len(v["palabras"]) - 1)
         seguido = k + 1 < len(grupos) and grupos[k + 1]["ix"][0] == g["ix"][-1] + 1
         p1, pz = planos[g["ix"][0]], planos[g["ix"][-1]]
         espera = p1.get("espera", 0.0)

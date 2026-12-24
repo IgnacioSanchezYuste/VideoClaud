@@ -87,7 +87,7 @@ def musica_de(c: dict) -> dict | None:
 
 
 def huella_sonido(c: dict) -> str:
-    rutas = [huella_archivo(p["ruta"]) for p in c["planos"] if "ruta" in p] + [huella_archivo(v["ruta"]) for v in c["voces"]]
+    rutas = [huella_archivo((p.get("oye") or p)["ruta"]) for p in c["planos"] if "ruta" in p] + [huella_archivo(v["ruta"]) for v in c["voces"]]
     mu = musica_de(c)
     if mu and mu.get("archivo"):
         rutas.append(huella_archivo(busca(c["codigo"], mu["archivo"])))
@@ -135,20 +135,21 @@ def sonoriza(c: dict, sale: Path) -> Path:
     codigo, m, planos, total = c["codigo"], c["m"], c["planos"], c["total"]
     mz = sonido.Mezcla(total)
     for p in planos:
-        if "clip" not in p or p.get("audio") is False or p.get("congela"):
+        o = p.get("oye") or p  # con «tapa» se oye un clip y se ve otro
+        if "clip" not in o or p.get("audio") is False or p.get("congela"):
             continue
-        d = medios.datos(p["ruta"])
+        d = medios.datos(o["ruta"])
         if not d["audio"]:
             continue
-        v, antes, cola = p.get("velocidad", 1), p.get("antes", 0), p.get("cola", 0)
+        v, antes, cola = o.get("velocidad", 1), p.get("antes", 0), p.get("cola", 0)
         habla = p.get("voz")
         if habla is None:
-            habla = any(p["de"] <= w["en"] <= p["a"] for w in transcribe(p["ruta"]))
-        x = sonido.trozo(p["ruta"], max(0, p["de"] - antes * v), min(d["dura"], p["a"] + cola * v), v, p.get("limpiar", bool(habla)), habla,
+            habla = any(o["de"] <= w["en"] <= o["a"] for w in transcribe(o["ruta"]))
+        x = sonido.trozo(o["ruta"], max(0, o["de"] - antes * v), min(d["dura"], o["a"] + cola * v), v, p.get("limpiar", bool(habla)), habla,
                          p["audio"] if isinstance(p.get("audio"), (int, float)) and p.get("audio") is not True else 0)
         if not habla and len(x) and p.get("audio") is None:
             x *= sonido.db(min(0.0, -30 - sonido.nivel(x)))  # el ambiente, por debajo; con «audio» en dB manda quien monta
-        mz.pon(x, p["en"] - min(antes, p["de"] / v), bool(habla))
+        mz.pon(x, p["en"] - min(antes, o["de"] / v), bool(habla))
     for v in c["voces"]:
         mz.pon(sonido.trozo(v["ruta"], v["de"], v["a"], limpiar=v.get("limpiar", not v.get("ia")), voz=True, vol_db=v.get("vol", 0)), v["en"], True)
     for d in c["dichos"]:

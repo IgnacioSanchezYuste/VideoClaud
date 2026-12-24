@@ -18,7 +18,7 @@ from .texto import transcribe
 
 VERSION = 8  # súbela si cambia cómo se hacen los planos: invalida la caché
 CLAVES_PLANO = {"narra", "espera", "respira", "pulsos", "piezas", "clip", "imagen", "escena", "de", "a", "dura", "velocidad", "encuadre", "abajo", "audio", "voz", "quien", "subtitulos", "limpiar", "look", "estabilizar",
-                "antes", "cola", "motivo", "fondo", "entra", "marco", "persona", "congela", "igualar"}
+                "antes", "cola", "motivo", "fondo", "entra", "marco", "persona", "congela", "igualar", "tapa"}
 CLAVES = {"id", "titulo", "estilo", "formato", "planos", "elementos", "voces", "narracion", "sonidos", "musica", "subtitulos", "notas", "objetivo_s", "portada", "efectos", "version", "idioma", "look", "variantes", "persona_fina"}
 # Lo que dura cada transición, en segundos
 TRANSICIONES = {"fundido": 0.5, "negro": 0.6, "blanco": 0.4, "desenfoque": 0.45, "latigo": 0.36, "zoom": 0.45, "golpe": 0.4, "empuja": 0.45, "lamina": 0.55, "papel": 0.6, "brocha": 0.6, "tinta": 0.7,
@@ -37,7 +37,7 @@ def linea(video: str, m: dict) -> list[dict]:
         raise Fallo("montaje.json no tiene planos")
     salen, f = [], 0
     for i, p in enumerate(m["planos"], 1):
-        if sobra := set(p) - CLAVES_PLANO - getattr(extension(), "CLAVES_PLANO", set()):
+        if sobra := {k for k in p if k[0] != "_"} - CLAVES_PLANO - getattr(extension(), "CLAVES_PLANO", set()):
             raise Fallo(f"Plano {i}: no conozco {', '.join(sorted(sobra))}")
         p = dict(p, n=i)
         if isinstance(p.get("escena"), str):
@@ -70,6 +70,32 @@ def linea(video: str, m: dict) -> list[dict]:
         p |= {"en": p["f0"] / FPS, "fin": f / FPS}
         salen.append(p)
     return salen
+
+
+def _tapa(codigo: str, p: dict) -> None:
+    """Un plano tapado: se sigue oyendo a quien habla, pero se ve otra cosa. `oye` guarda de dónde sale el sonido."""
+    t = p.pop("tapa")
+    t = dict(t) if isinstance(t, dict) else {"clip": t}
+    if sobra := set(t) - {"clip", "imagen", "de", "velocidad", "encuadre", "look", "estabilizar", "fondo", "marco", "igualar", "congela"}:
+        raise Fallo(f"Plano {p['n']}: en «tapa» no conozco {', '.join(sorted(sobra))}")
+    nombre = t.pop("clip", None) or t.get("imagen")
+    if not nombre or "clip" not in p:
+        raise Fallo(f'Plano {p["n"]}: «tapa» va en un plano con «clip», y se escribe {{"clip": "otro.mp4", "de": 2}} o {{"imagen": "foto.jpg"}}')
+    ruta = busca(codigo, nombre)
+    p["oye"] = {k: p.pop(k) for k in ("ruta", "de", "a", "clip")} | {"velocidad": p.pop("velocidad", 1)}
+    for k in ("encuadre", "look", "estabilizar", "persona", "marco", "abajo", "igualar"):
+        p.pop(k, None)
+    p.update(t, ruta=ruta)
+    if medios.es_foto(ruta):
+        p |= {"imagen": nombre, "dura": p["nf"] / FPS}
+        return
+    p.pop("imagen", None)
+    d, v = medios.datos(ruta)["dura"], t.get("velocidad", 1)
+    p |= {"clip": nombre, "de": t.get("de", 0.0)}
+    largo = p["nf"] / FPS * v
+    if p["de"] + largo > d + 0.05:
+        p["de"] = max(0.0, d - largo)  # si no llega, se coge antes; y si es más corto que el plano, se para en el último
+    p["a"] = min(d, p["de"] + largo)
 
 
 def _al_pulso(codigo: str, m: dict, est: dict) -> dict:
@@ -271,13 +297,14 @@ def dicho(planos: list[dict], voces: list[dict], dichos: list[dict]) -> list[dic
     """Todo lo que se dice, palabra a palabra, con su segundo en el vídeo final. Cada tanda lleva de dónde sale."""
     ws = []
     for p in planos:
-        if "clip" not in p or p.get("congela") or p.get("audio") is False or not medios.datos(p["ruta"])["audio"]:
+        o = p.get("oye") or p
+        if "clip" not in o or p.get("congela") or p.get("audio") is False or not medios.datos(o["ruta"])["audio"]:
             continue
-        v = p.get("velocidad", 1)
-        for w in transcribe(p["ruta"]):
+        v = o.get("velocidad", 1)
+        for w in transcribe(o["ruta"]):
             medio = (w["en"] + w["fin"]) / 2
-            if p["de"] - 0.02 <= medio <= p["a"] + 0.02:
-                ws.append({"t": w["t"], "en": max(p["en"], p["en"] + (w["en"] - p["de"]) / v), "fin": min(p["fin"], p["en"] + (w["fin"] - p["de"]) / v), "de": ("p", p["n"]), "clip": medio})
+            if o["de"] - 0.02 <= medio <= o["a"] + 0.02:
+                ws.append({"t": w["t"], "en": max(p["en"], p["en"] + (w["en"] - o["de"]) / v), "fin": min(p["fin"], p["en"] + (w["fin"] - o["de"]) / v), "de": ("p", p["n"]), "clip": medio})
     for i, x in enumerate(voces):
         for w in x.get("palabras") or transcribe(x["ruta"]):
             if x["de"] - 0.02 <= w["en"] <= x["a"]:
@@ -423,6 +450,8 @@ def compone(video: str, m: dict | None = None) -> dict:
     m = _al_pulso(codigo, m, est)
     planos = linea(codigo, m)
     for i, p in enumerate(planos):
+        if p.get("tapa"):
+            _tapa(codigo, p)
         if ab := p.get("abajo"):
             p["abajo"] = dict(ab, ruta=busca(codigo, ab["clip"]))
         if "clip" in p:
@@ -644,7 +673,7 @@ def monta(video: str, rapido: bool = False, hasta: float | None = None, avance=l
     ffmpeg("-i", base, "-framerate", FPS, "-i", capa / "%05d.png", "-i", obra / "sonido.wav", *extra, "-filter_complex", graf, "-map", "[v]", "-map", "2:a", *(["-t", hasta] if hasta else []),
            "-c:v", "libx264", "-preset", "veryfast" if rapido else "fast", "-crf", 24 if rapido else 17, "-maxrate", "16M", "-bufsize", "32M", "-profile:v", "high", "-colorspace", "bt709", "-color_primaries", "bt709",
            "-color_trc", "bt709", "-color_range", "tv", "-g", 60, "-c:a", "aac", "-b:a", "256k", "-movflags", "+faststart", "-shortest", final)
-    escribe(obra / "linea.json", {"total": total, "formato": c["formato"], "planos": [{k: (str(v) if isinstance(v, Path) else v) for k, v in p.items() if k not in ("abajo", "escena_")} for p in planos], "subtitulos": c["grupos"],
+    escribe(obra / "linea.json", {"total": total, "formato": c["formato"], "planos": [{k: (str(v) if isinstance(v, Path) else v) for k, v in p.items() if k not in ("abajo", "escena_", "oye")} for p in planos], "subtitulos": c["grupos"],
                                   "elementos": [{k: v for k, v in e.items() if k != "boca"} for e in c["elementos"]], "fuera": fuera, "avisos": avisos, "dicho": [{k: w[k] for k in ("t", "en", "fin")} for w in c["ws"]], "de": huella(c["m"])})
     if not rapido and not hasta:
         escribe(obra / "final.json", {"de": huella(c["m"])})  # de qué montaje salió: así no se entrega uno viejo
@@ -782,7 +811,7 @@ def vista(video: str, m: dict | None = None) -> dict:
             _inserto(dict(x, w=x["w"] // 4 * 2, h=x["h"] // 4 * 2), "-c:v", "libx264", "-preset", "veryfast", "-crf", 22, "-g", 10, "-pix_fmt", "yuv420p", "-movflags", "+faststart", tmp)
             acaba(tmp, f)
         x["url"] = url(f)
-    limpio = lambda x: {k: (v.name if isinstance(v, Path) else v) for k, v in x.items() if k not in ("abajo", "x", "palabras", "escena_", "masc", "dom", "cara", "piezas")}
+    limpio = lambda x: {k: (v.name if isinstance(v, Path) else dict(v, ruta=v["ruta"].name) if k == "oye" else v) for k, v in x.items() if k not in ("abajo", "x", "palabras", "escena_", "masc", "dom", "cara", "piezas")}
     return {"video": c["codigo"], "archivo": url(junto), "total": c["total"], "formato": c["formato"], "capa": datos_capa(c, F["ancho"], F["alto"]), "planos": [limpio(p) for p in c["planos"]],
             "dichos": [limpio(d) for d in c["dichos"]], "voces": [limpio(v) for v in c["voces"]], "sonidos": c["sonidos"], "elementos": c["elementos"], "dicho": [{k: w[k] for k in ("t", "en", "fin", "de")} for w in c["ws"]],
             "estilo": c["estilo"]["id"], "musica": mezcla.musica_de(c)}

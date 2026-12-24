@@ -96,11 +96,14 @@ def usa(taller: Path | None = None, canal: str | None = None) -> Sitio:
 
 
 # ---------------------------------------------------------------- órdenes
-def calla(orden: list, **k) -> subprocess.CompletedProcess:
+def calla(orden: list, entrada: bytes | None = None, **k) -> subprocess.CompletedProcess:
     """Ejecuta sin enseñar nada y devuelve lo que ha dicho. Con archivos y no con tuberías: Edge deja procesos detrás en Windows
     que heredan la tubería, y esperar a que se cierre sería esperar para siempre."""
-    with tempfile.TemporaryFile() as o, tempfile.TemporaryFile() as e:
-        p = subprocess.run([str(x) for x in orden], stdin=subprocess.DEVNULL, stdout=o, stderr=e, **k)
+    with tempfile.TemporaryFile() as o, tempfile.TemporaryFile() as e, tempfile.TemporaryFile() as i:
+        if entrada is not None:
+            i.write(entrada)
+            i.seek(0)
+        p = subprocess.run([str(x) for x in orden], stdin=subprocess.DEVNULL if entrada is None else i, stdout=o, stderr=e, **k)
         o.seek(0)
         e.seek(0)
         return subprocess.CompletedProcess(p.args, p.returncode, o.read(), e.read())
@@ -195,8 +198,14 @@ def carpeta(video: str) -> Path:
 
 def clips(video: str) -> list[Path]:
     """Los archivos grabados para un vídeo: los de su carpeta `clips/` y los que estén en una carpeta común con su código en el nombre."""
-    codigo, salen = codigo_de(video), {}
+    codigo, salen, deotro = codigo_de(video), {}, {}
     propia = carpeta(video) / "clips"
+    origen = lee(propia.parent / "video.json", {}).get("clips_de")  # otra versión de un vídeo usa los clips del primero
+    if origen and codigo_de(origen) != codigo:
+        try:
+            deotro = {f.name: f for f in clips(origen)}
+        except Fallo:
+            pass
     for base in (propia, *sitio().grabaciones):
         if not base.exists():
             continue
@@ -205,7 +214,7 @@ def clips(video: str) -> list[Path]:
                 continue
             if base == propia or any(re.match(r"[vV]\s*0*\d+", x) and codigo_de(x) == codigo for x in f.relative_to(base).parts):
                 salen.setdefault(f.name, f)
-    return sorted(salen.values(), key=lambda f: f.name.lower())
+    return sorted({**deotro, **salen}.values(), key=lambda f: f.name.lower())
 
 
 def busca(video: str, nombre: str) -> Path:
