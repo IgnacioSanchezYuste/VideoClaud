@@ -1,0 +1,108 @@
+"""De un vídeo largo a varios cortos: el índice de todo lo que se dice y los trozos que más prometen. Elegir, elige la IA (o tú)."""
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import numpy as np
+
+from . import canal, habla, medios
+from .comun import Fallo, carpeta, clips, codigo_de, escribe, nombra, sitio
+from .texto import transcribe
+
+# Lo que suele abrir un buen corto: una pregunta, una cifra, una contradicción, un secreto, un error, una historia
+GANCHOS = [(r"\?|^¿", 1.2, "pregunta"), (r"\b\d[\d.,]*\s*(%|€|\$|euros|d[oó]lares|millones|mil|a[nñ]os|veces|kilos|horas)", 1.0, "cifra"),
+           (r"\b(nadie|nunca|jam[aá]s|siempre|todo el mundo|nobody|never|always|everyone)\b", 0.8, "absoluto"), (r"\b(error|errores|mentira|falso|fallo|cuidado|peor|mistake|lie|wrong|worst|avoid)\b", 1.0, "error"),
+           (r"\b(secreto|truco|clave|lo que no|la verdad|secret|trick|the truth|key)\b", 1.0, "secreto"), (r"\b(una vez|cuando ten[ií]a|recuerdo|me pas[oó]|aquel d[ií]a|once|i remember|when i was|one day)\b", 0.9, "historia"),
+           (r"\b(por qu[eé]|la raz[oó]n|c[oó]mo|the reason|how to|why)\b", 0.6, "explica"), (r"\b(gratis|dinero|ganar|perder|free|money|lose|win)\b", 0.6, "dinero"), (r"\b(mejor|primero|[uú]nico|best|first|only)\b", 0.4, "superlativo")]
+# Empezar por aquí deja al que mira sin saber de qué se habla
+COLGADAS = re.compile(r"^(y|pero|entonces|as[ií] que|porque|que|eso|esto|[eé]l|ella|ellos|adem[aá]s|tambi[eé]n|o sea|and|but|so|because|that|this|it|he|she|they|also|then)\b", re.I)
+
+
+def _energia(ruta: Path) -> np.ndarray:
+    """Nivel de la voz cada medio segundo, respecto a lo normal en ese vídeo."""
+    x = medios.sonido(ruta, sr=8000, canales=1)[:, 0]
+    e = np.sqrt((x[: len(x) // 4000 * 4000].reshape(-1, 4000) ** 2).mean(1)) + 1e-5
+    d = 20 * np.log10(e)
+    return d - np.percentile(d, 60)
+
+
+def candidatos(ruta: Path, dura: tuple[float, float] = (18, 60), cuantos: int = 14) -> list[dict]:
+    """Los trozos que mejor aguantan solos: empiezan y acaban en una frase entera, enganchan y se entienden."""
+    ws = transcribe(ruta)
+    fr = habla.frases(ws)
+    if not fr:
+        raise Fallo(f"En {ruta.name} no habla nadie: los cortos de un vídeo largo se eligen por lo que se dice")
+    e, rep = _energia(ruta), {k for x in habla.tropiezos(ws) if x["que"] == "repetida" for k in range(x["i"], x["j"])}
+    vida = lambda a, b: float(np.mean(e[int(a * 2) : int(b * 2) + 1])) if int(a * 2) < len(e) else 0.0
+    total, notas = (ws[-1]["fin"] - ws[0]["en"]), []
+    por_segundo = len(ws) / max(1, total)
+    for i, f in enumerate(fr):
+        if f["i"] in rep or len(f["t"].split()) < 3:
+            continue
+        abre, motivos = 0.0, []
+        for patron, v, que in GANCHOS:
+            if re.search(patron, f["t"], re.I):
+                abre += v
+                motivos.append(que)
+        abre = min(abre, 2.6) - (1.2 if COLGADAS.match(f["t"]) else 0) - max(0, len(f["t"].split()) - 18) * 0.05
+        for j in range(i, len(fr)):
+            d = fr[j]["fin"] - f["en"]
+            if d > dura[1]:
+                break
+            if d < dura[0]:
+                continue
+            dentro = fr[i : j + 1]
+            hueco = fr[j + 1]["en"] - fr[j]["fin"] if j + 1 < len(fr) else 2.0
+            densidad = sum(x["j"] - x["i"] for x in dentro) / d / por_segundo
+            mas = sum(0.25 for x in dentro[1:] for p, _, _ in GANCHOS[:6] if re.search(p, x["t"], re.I))
+            nota = 1.6 * abre + min(2.0, mas) + 0.8 * densidad + 0.12 * vida(f["en"], fr[j]["fin"]) + min(0.8, hueco * 0.6) + 0.3 * vida(f["en"], f["fin"]) / 3 - abs(d - 34) / 60
+            notas.append((nota, f["en"], fr[j]["fin"], f["t"], fr[j]["t"], motivos))
+    notas.sort(key=lambda x: -x[0])
+    salen = []
+    for n, a, b, t, fin, motivos in notas:
+        if all(min(b, x["a"]) - max(a, x["de"]) < 0.35 * min(b - a, x["a"] - x["de"]) for x in salen):
+            salen.append({"de": round(a, 2), "a": round(b, 2), "dura": round(b - a, 1), "nota": round(n, 2), "empieza": t, "acaba": fin, "por": motivos})
+            if len(salen) >= cuantos:
+                break
+    return salen
+
+
+def indice(video: str, ruta: Path) -> Path:
+    """Todo lo que se dice, por minutos, con los mejores trozos arriba. Es lo que lee la IA para elegir."""
+    ws = transcribe(ruta)
+    s = sitio().obra(codigo_de(video)) / f"largo_{ruta.stem}.md"
+    t = [f"# {ruta.name} · {medios.datos(ruta)['dura'] / 60:.1f} min", "", "## Trozos que prometen", "", "El orden es una pista, no una decisión: léelos y elige los que cuentan algo entero y sorprenden.", ""]
+    for i, c in enumerate(candidatos(ruta), 1):
+        t += [f"{i}. **[{c['de']:.1f}–{c['a']:.1f}]** {c['dura']:.0f} s · {', '.join(c['por']) or 'habla seguido'}", f"   - Empieza: {c['empieza']}", f"   - Acaba: {c['acaba']}"]
+    t += ["", "## Todo lo que se dice", ""]
+    minuto = -1
+    e = _energia(ruta)
+    for f in habla.frases(ws):
+        if int(f["en"] // 60) != minuto:
+            minuto = int(f["en"] // 60)
+            t += ["", f"### Minuto {minuto}", ""]
+        v = float(np.mean(e[int(f["en"] * 2) : int(f["fin"] * 2) + 1])) if int(f["en"] * 2) < len(e) else 0
+        t.append(f"- [{f['en']:.1f}–{f['fin']:.1f}] {f['t']}{' (sube la voz)' if v > 4 else ''}")
+    s.write_text("\n".join(t) + "\n", "utf-8")
+    return s
+
+
+def saca(video: str, trozos: list[dict], estilo: str | None = None) -> list[str]:
+    """Crea un vídeo corto por cada trozo {de, a, titulo?, gancho?, clip?}: limpio, con estilo y listo para que la IA lo remate."""
+    codigo = codigo_de(video)
+    hay = [c for c in clips(codigo) if not medios.es_foto(c) and medios.datos(c)["audio"] and medios.datos(c)["video"]]
+    if not hay:
+        raise Fallo(f"{codigo} no tiene ningún vídeo largo")
+    f, salen = canal.ficha(codigo), []
+    for k, t in enumerate(trozos, 1):
+        ruta = next((c for c in hay if c.name == t.get("clip")), max(hay, key=lambda c: medios.datos(c)["dura"]))
+        ws = [w for w in transcribe(ruta) if t["de"] - 0.05 <= (w["en"] + w["fin"]) / 2 <= t["a"] + 0.05]
+        if not ws:
+            raise Fallo(f"Entre {t['de']} y {t['a']} s no se dice nada")
+        titulo = t.get("titulo") or " ".join(ws[i]["t"] for i in range(min(7, len(ws)))).rstrip(",.")
+        n = canal.nuevo(titulo, "clips", {**{a: b for a, b in f["encargo"].items() if a not in ("cuantos", "duracion", "propuesta")}, "duracion": round(t["a"] - t["de"]), **({"gancho": t["gancho"]} if t.get("gancho") else {})}, clips_de=f.get("clips_de") or codigo, sale_de={"video": codigo, "clip": ruta.name, "de": t["de"], "a": t["a"]})
+        m = habla.montaje_de(n, ruta, ws, estilo)
+        escribe(carpeta(n) / "montaje.json", m)
+        salen.append(n)
+    return salen

@@ -71,6 +71,11 @@ def ajustes_ordenador() -> dict:
     return lee(CASA / "ordenador.json", {})
 
 
+def dos(es: str, en: str) -> str:
+    """Lo que lee la persona, en el idioma de su app."""
+    return en if ajustes_ordenador().get("idioma") == "en" else es
+
+
 def sitio() -> Sitio:
     global _sitio
     with _cerrojo:
@@ -193,7 +198,7 @@ def carpeta(video: str) -> Path:
     for d in carpetas():
         if codigo_de(d.name) == codigo:
             return d
-    raise Fallo(f"No existe el vídeo {codigo}. Mira los que hay con: ./vc estado")
+    raise Fallo(f"No existe el vídeo {codigo}. Mira los que hay con: vc estado")
 
 
 def clips(video: str) -> list[Path]:

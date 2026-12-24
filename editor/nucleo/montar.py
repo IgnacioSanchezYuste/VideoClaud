@@ -435,12 +435,15 @@ def _interior(e: dict, ws: list[dict]) -> dict:
     return e
 
 
-def compone(video: str, m: dict | None = None) -> dict:
+def compone(video: str, m: dict | None = None, formato: str | None = None) -> dict:
     """Todo lo que se sabe del vídeo sin renderizar nada: planos, textos, subtítulos y voces. Lo usan el montaje y el Estudio."""
     codigo, dir_ = codigo_de(video), carpeta(video)
     m = m if m is not None else lee(dir_ / "montaje.json")
     if m is None:
-        raise Fallo(f"Falta {nombra(dir_)}/montaje.json. Empieza con: ./vc borrador {codigo}")
+        raise Fallo(f"Falta {nombra(dir_)}/montaje.json. Empieza con: vc borrador {codigo}")
+    otro = formato and formato != m.get("formato", "9:16")
+    if otro:  # el mismo montaje en otro formato: se hace aparte, sin pisar el bueno
+        m = {**m, "formato": formato}
     fmt = m.get("formato", "9:16")
     if fmt not in FORMATOS:
         raise Fallo(f"No existe el formato «{fmt}». Hay: {', '.join(FORMATOS)}")
@@ -488,7 +491,8 @@ def compone(video: str, m: dict | None = None) -> dict:
             p["escena_"] = _archivos({k: v for k, v in e.items() if k != "en" or "en" in p["escena"]}, codigo, usados, insertos, (p["en"], p["nf"] / FPS))
     if hasattr(ext, "elementos"):
         ext.elementos(codigo, m, planos, elementos, dichos)
-    c = {"codigo": codigo, "dir": dir_, "m": m, "formato": fmt, "planos": planos, "total": total, "dichos": dichos, "voces": voces, "ws": ws, "elementos": elementos, "estilo": est, "marca": marca, "usados": usados, "insertos": insertos}
+    obra = sitio().obra(codigo) / f"f{fmt.replace(':', 'x')}" if otro else sitio().obra(codigo)
+    c = {"codigo": codigo, "dir": dir_, "obra": obra, "m": m, "formato": fmt, "planos": planos, "total": total, "dichos": dichos, "voces": voces, "ws": ws, "elementos": elementos, "estilo": est, "marca": marca, "usados": usados, "insertos": insertos}
     c["grupos"] = subtitulos({**m, "_elementos": elementos}, planos, ws, voces, dichos, est)
     _compuestos(c)
     c["sonidos"] = mezcla.sonidos(c)
@@ -614,7 +618,7 @@ def _une(trozos: list[Path], sale: Path) -> Path:
 
 
 def _planos(c: dict, W: int, H: int) -> list[tuple[Path, Path | None]]:
-    cache = sitio().obra(c["codigo"]) / "cache"
+    cache = c["obra"] / "cache"
     cache.mkdir(parents=True, exist_ok=True)
     with ThreadPoolExecutor(3) as ex:
         return list(ex.map(lambda p: plano(p, W, H, cache, p["sigue"]), c["planos"]))
@@ -630,12 +634,12 @@ def _mascaras(c: dict, trozos: list, fino: bool) -> dict[int, Path]:
     return salen
 
 
-def monta(video: str, rapido: bool = False, hasta: float | None = None, avance=lambda x, que: None) -> Path:
+def monta(video: str, rapido: bool = False, hasta: float | None = None, avance=lambda x, que: None, formato: str | None = None) -> Path:
     # Primero lo rápido: si algo del JSON está mal, que falle antes de renderizar
-    c = compone(video)
+    c = compone(video, formato=formato)
     codigo, planos, total, F = c["codigo"], c["planos"], c["total"], FORMATOS[c["formato"]]
     W, H = (F["ancho"] // 2, F["alto"] // 2) if rapido else (F["ancho"], F["alto"])
-    obra = sitio().obra(codigo)
+    obra = c["obra"]
     obra.mkdir(parents=True, exist_ok=True)
     avance(0.02, "planos")
     with ThreadPoolExecutor(1) as ex:
@@ -691,7 +695,7 @@ def _sal(datos: dict) -> str:
 
 def pinta(c: dict, W: int, H: int, trozos: list, base: Path, avance=lambda x, que: None, solo: list[int] | None = None) -> tuple[Path, dict]:
     """Dibuja la capa: un PNG por fotograma, transparente donde se ve el vídeo tal cual."""
-    obra, datos = sitio().obra(c["codigo"]), datos_capa(c, W, H)
+    obra, datos = c["obra"], datos_capa(c, W, H)
     capa, almacen = obra / f"capa_{'suelta' if solo else W}", obra / f"dibujos_{W}"
     ests = [huella_archivo(f) for f in c["estilo"]["archivos"]] + [huella_archivo(de) for u in datos["modulos"] if (de := _de(u))]
     sal = huella(_sal(datos), ests)
@@ -753,7 +757,7 @@ def foto(video: str, tiempos: list[float], ancho: int = 540, m: dict | None = No
     W, H = ancho, round(ancho * F["alto"] / F["ancho"] / 2) * 2
     if (W, H) not in ((F["ancho"], F["alto"]), (F["ancho"] // 2, F["alto"] // 2)):
         W, H = F["ancho"] // 2, F["alto"] // 2
-    obra = sitio().obra(c["codigo"])
+    obra = c["obra"]
     trozos = _planos(c, W, H)
     base = _une([s for s, _ in trozos], obra / f"base_{W}.mp4")
     fs = sorted({min(round(c["total"] * FPS) - 1, max(0, round(t * FPS))) for t in tiempos})
@@ -781,7 +785,7 @@ def vista(video: str, m: dict | None = None) -> dict:
     c = compone(video, m)
     F, cs = FORMATOS[c["formato"]], capas(c)
     W, H = F["ancho"] // 2, F["alto"] // 2
-    obra = sitio().obra(c["codigo"]) / "vista"
+    obra = c["obra"] / "vista"
     obra.mkdir(parents=True, exist_ok=True)
     h_im = huella(VERSION, W, H, cs, [(clave(p, W, H, p["sigue"]), p["masc"]) for p in c["planos"]])
     h_so = mezcla.huella_sonido(c)

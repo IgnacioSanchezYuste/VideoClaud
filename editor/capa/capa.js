@@ -89,7 +89,7 @@ window.preparar = async (datos, video) => {
     async icono(nombre, clase = '') {
       const todos = await (iconos ??= fetch('/editor/banco/iconos/iconos.json').then((r) => r.json())), k = String(nombre).toLowerCase().replace(/[ _]/g, '-')
       const h = todos[k] || Object.entries(todos).find(([a, v]) => a.includes(k) || v[1].split(' ').includes(k))?.[1]
-      if (!h) throw Error(`No existe el icono «${nombre}». Búscalo con: ./vc iconos ${nombre}`)
+      if (!h) throw Error(`No existe el icono «${nombre}». Búscalo con: vc iconos ${nombre}`)
       return N.svg(h[0].replace(/\/>/g, ' pathLength="1"/>'), { viewBox: '0 0 24 24', class: 'icono ' + clase, fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })
     },
     /** Una caja colocada: `n` se queda quieta y `d` es lo que se anima. */
@@ -219,12 +219,22 @@ window.preparar = async (datos, video) => {
   const esc = ancho / W
   const caja = (n) => { const r = n.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map((v) => v / esc) }
   const TEXTO = '.pa, .le, .linea, .sub .w, .tx, .cta, .url, .dice, .cifra, .que'
-  const rango = document.createRange()
+  const rango = document.createRange(), regla = N.lienzo(8, 8).getContext('2d'), huecos = new Map()
+  /** Lo que sobra por arriba y por abajo entre la caja de la letra y su tinta: hay fuentes con un tercio de aire. */
+  const hueco = (x) => {
+    const s = getComputedStyle(x), txt = s.textTransform === 'uppercase' ? x.textContent.toUpperCase() : x.textContent, k = `${s.fontStyle} ${s.fontWeight} 100px ${s.fontFamily}`
+    if (!huecos.has(k + txt)) { regla.font = k; const m = regla.measureText(txt), h = m.fontBoundingBoxAscent + m.fontBoundingBoxDescent || 1; huecos.set(k + txt, [Math.max(0, m.fontBoundingBoxAscent - m.actualBoundingBoxAscent) / h, Math.max(0, m.fontBoundingBoxDescent - m.actualBoundingBoxDescent) / h]) }
+    return huecos.get(k + txt)
+  }
   const mide = (nombre, n, detras) => {
     for (const x of n.querySelectorAll?.(TEXTO) || []) {
       if (getComputedStyle(x).opacity <= 0.2) continue
       rango.selectNodeContents(x) // en un número con ruedas cuentan la caja, no las cifras que asoman
-      for (const c of x.querySelector('.rd') ? x.getClientRects() : rango.getClientRects()) if (c.width > 1 && ((!detras && (c.left < zona.izq * esc - 14 || c.right > (W > H || c.bottom > H * 0.46 * esc ? Math.max(zona.der, W > H ? 0 : 972) : W - 48) * esc + 3)) || c.top < zona.arriba * esc - 3 || c.bottom > zona.abajo * esc + 3)) window.fuera[nombre] = [c.left, c.top, c.right, c.bottom].map((v) => Math.round(v / esc))
+      const [ha, hb] = x.querySelector('.rd') ? [0, 0] : hueco(x)
+      for (const r of x.querySelector('.rd') ? x.getClientRects() : rango.getClientRects()) {
+        const c = { left: r.left, right: r.right, width: r.width, top: r.top + r.height * ha, bottom: r.bottom - r.height * hb }
+        if (c.width > 1 && ((!detras && (c.left < zona.izq * esc - 14 || c.right > (W > H || c.bottom > H * 0.46 * esc ? Math.max(zona.der, W > H ? 0 : 972) : W - 48) * esc + 3)) || c.top < zona.arriba * esc - 3 || c.bottom > zona.abajo * esc + 3)) window.fuera[nombre] = [c.left, c.top, c.right, c.bottom].map((v) => Math.round(v / esc))
+      }
     }
   }
   const pisa = (a, b) => Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]))
@@ -273,6 +283,7 @@ window.preparar = async (datos, video) => {
       const f = sub.pinta(t, y)
       if (f) { firmas.push('s' + (datos.subtitulos.grupos[parseInt(f)]?.palabras.map((w) => w.t + (w.clave ? '*' : '')).join(' ') || '') + f.slice(f.indexOf('.'))); mide('subtítulo', sub.n); cajaSub.push(caja(sub.n.firstChild)) }
     }
+    const puestas = []
     for (const v of vivos) {
       const l = t - v.e.en, ve = l >= -1e-6 && l < v.e.dura - 1e-6 && (!v.e.donde || (v.e.donde === 'video') === (p.clase !== 'escena' && p.m.tipo === 'lleno'))
       v.n.style.display = ve ? '' : 'none'
@@ -284,6 +295,10 @@ window.preparar = async (datos, video) => {
         const d = caja(v.d || v.n.firstElementChild || v.n), area = Math.max(1, (d[2] - d[0]) * (d[3] - d[1]))
         if (cajaSub[0] && !v.e.detras && pisa(d, cajaSub[0]) > 0.12 * Math.min(area, (cajaSub[0][2] - cajaSub[0][0]) * (cajaSub[0][3] - cajaSub[0][1]))) window.avisos[`${nombre} se monta con los subtítulos`] = pon(t)
         if (p.cara && !v.e.detras && !v.fondo && p.m.tipo === 'lleno') { const [cx, cy, ch] = p.cara, r = (ch * H) / 2; if (pisa(d, [cx * W - r * 0.8, cy * H - r, cx * W + r * 0.8, cy * H + r]) > 0.35 * (1.6 * r) * (2 * r)) window.avisos[`${nombre} tapa la cara`] = pon(t) }
+        if (!v.e.detras && area < W * H * 0.6 && l > 0.5 && v.e.dura - l > 0.3) {
+          for (const [otra, x, s] of puestas) if (pisa(d, x) > 0.3 * Math.min(area, s)) window.avisos[`${otra} y ${nombre} se pisan`] = pon(t)
+          puestas.push([nombre, d, area])
+        }
       }
     }
     return (opaco ? '#' : '-') + firmas.join('|')

@@ -9,7 +9,7 @@ from . import efectos, medios, sonido, voz
 from .comun import FPS, SR, Fallo, busca, carpeta, extension, huella, huella_archivo, sitio
 from .texto import transcribe
 
-VERSION = 4
+VERSION = 5
 CLAVES_MUSICA = {"genero", "archivo", "base", "vol", "agacha", "de", "en", "bpm", "tono", "semilla", "partes"}
 VOZ_LUFS = -20.0  # a lo que se deja la voz antes del ajuste final; los efectos se dicen respecto a ella
 
@@ -70,8 +70,8 @@ def sonidos(c: dict) -> list[dict]:
 
 
 def musica_de(c: dict) -> dict | None:
-    """La música del montaje, o la del estilo si dice `true`."""
-    mu = c["m"].get("musica")
+    """La música del montaje. Si no se dice nada, la del estilo; con `false`, ninguna."""
+    mu = c["m"].get("musica", True)
     if isinstance(mu, str):
         mu = {"genero": mu}
     if mu is True or (isinstance(mu, dict) and not mu.get("archivo") and not mu.get("base")):
@@ -130,8 +130,8 @@ def _musica(c: dict, mu: dict, dura: float) -> np.ndarray:
     return x
 
 
-def sonoriza(c: dict, sale: Path) -> Path:
-    """La mezcla completa: voces, efectos y música, a volumen de redes."""
+def sonoriza(c: dict, sale: Path, pistas: Path | None = None) -> Path:
+    """La mezcla completa: voces, efectos y música, a volumen de redes. Con `pistas`, cada cosa también en su archivo, al mismo volumen."""
     codigo, m, planos, total = c["codigo"], c["m"], c["planos"], c["total"]
     mz = sonido.Mezcla(total)
     for p in planos:
@@ -168,6 +168,10 @@ def sonoriza(c: dict, sale: Path) -> Path:
         mz.musica(_musica(c, mu, total - en), mu.get("vol", -9), mu.get("agacha", 10), en)
     crudo = sale.with_suffix(".crudo.wav")
     sonido.escribe_wav(crudo, mz.total())
-    sonido.acaba(crudo, sale)
+    medida = sonido.acaba(crudo, sale)
+    if pistas:
+        g = sonido.db(min(30.0, -14 - float(medida["input_i"]))) if float(medida["input_i"]) > -60 else 1
+        for nombre, x in (("voz", mz.voz), ("efectos", mz.resto), ("musica", mz.mus)):
+            sonido.escribe_wav(pistas / f"{nombre}.wav", np.clip(x * g, -1, 1))
     crudo.unlink()
     return sale

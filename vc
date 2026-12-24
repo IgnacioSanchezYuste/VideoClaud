@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# El Python de la app si está instalado; si no, el del sistema
+f="$0"; while [ -L "$f" ]; do l="$(readlink "$f")"; case "$l" in /*) f="$l";; *) f="$(dirname "$f")/$l";; esac; done
+d="$(cd "$(dirname "$f")" && pwd)"
+for p in "$d/.venv/Scripts/python.exe" "$d/.venv/bin/python" python3 python; do
+  command -v "$p" >/dev/null 2>&1 && exec "$p" "$d/editor/vc.py" "$@"
+done
+echo "Falta Python / Python is missing" >&2; exit 1

@@ -49,5 +49,5 @@ def ficha(nombre: str) -> dict:
     d = catalogo().get(id_)
     if not d:
         parecidos = [k for k in (*ALIAS, *catalogo()) if nombre.split("-")[0].split("_")[0] in k][:14]
-        raise Fallo(f"No existe el sonido «{nombre}». {'Parecidos: ' + ', '.join(parecidos) if parecidos else 'Míralos con: ./vc sonidos'}")
+        raise Fallo(f"No existe el sonido «{nombre}». {'Parecidos: ' + ', '.join(parecidos) if parecidos else 'Míralos con: vc sonidos'}")
     return {"x": _banco(id_), "pto": d["pto"], "lufs": d["lufs"]}

@@ -1,0 +1,219 @@
+"""El control de calidad: lo que miraría un editor con oficio antes de entregar. Mide de verdad, sobre el vídeo ya hecho."""
+from __future__ import annotations
+
+import difflib
+import re
+from pathlib import Path
+
+import numpy as np
+
+from . import canal, estilos, habla, medios, sonido
+from .comun import FORMATOS, Fallo, carpeta, codigo_de, corre, di, dos, escribe, huella, lee, nombra, sitio
+from .vistas import hoja_revision
+
+RAPIDAS = {"rotulo", "marca_agua", "barra", "fondo", "flecha", "foco", "icono", "pegatina", "logo", "marca", "confeti", "estallido"}
+
+
+def textos(m: dict, linea: dict) -> str:
+    """Todo lo que se lee o se dice, para buscar lo que no puede salir."""
+    t = []
+
+    def saca(x, clave=""):
+        if isinstance(x, dict):
+            for k, v in x.items():
+                if k not in ("motivo", "notas", "clip", "imagen", "archivo", "tipo"):
+                    saca(v, k)
+        elif isinstance(x, list):
+            for v in x:
+                saca(v, clave)
+        elif isinstance(x, str) and clave in ("texto", "dice", "puntos", "cta", "sobre", "sub", "titulo", "pie", "t", "detalle", "narra", "mensajes", "nombre"):
+            t.append(x)
+    saca(m)
+    p = linea.get("publicacion") or {}
+    saca({"texto": [str(v) for v in p.values()]})
+    return "\n".join([*t, " ".join(w["t"] for w in linea.get("dicho", []))])
+
+
+def curva(l: dict) -> list[float]:
+    """Cuánto pasa en cada medio segundo: cortes, transiciones, piezas y palabras. Donde se hunde, la gente se va."""
+    n = max(1, int(np.ceil(l["total"] * 2)))
+    y = np.zeros(n)
+    pon = lambda t, v: y.__setitem__(min(n - 1, max(0, int(t * 2))), y[min(n - 1, max(0, int(t * 2)))] + v)
+    for p in l["planos"]:
+        pon(p["en"], 1.4 if p.get("entra") else 1.0)
+        for g in (p.get("encuadre") or {}).get("golpes", []):
+            pon(p["en"] + g, 0.7)
+    for e in l["elementos"]:
+        if e.get("capa", 0) >= 0 and e.get("o") is not None:
+            pon(e["en"], 0.5 if e["tipo"] in RAPIDAS else 1.0)
+            if isinstance(e.get("puntos"), list):
+                for k in range(1, len(e["puntos"])):
+                    pon(e["en"] + k * e.get("paso", 0.8), 0.5)
+    for w in l.get("dicho", []):
+        pon(w["en"], 0.09)
+    # Lo que pasa engancha un rato y se va gastando
+    v, sale = 0.0, []
+    for k in y:
+        v = v * 0.66 + k
+        sale.append(round(float(min(1, v / 2.4)), 3))
+    return sale
+
+
+def _oido(v: Path, l: dict) -> float | None:
+    """Cuánto de lo que se dice se entiende en la mezcla final, con música y efectos. De 0 a 1."""
+    debe = [habla.llana(w["t"]) for w in l.get("dicho", [])]
+    if len(debe) < 6:
+        return None
+    from .texto import _palabras, SR as sr
+    from . import texto
+    x = medios.sonido(v, sr=sr, canales=1)[:, 0]
+    with texto._cerrojo:
+        oye = [habla.llana(w["t"]) for w in _palabras(x)]
+    return difflib.SequenceMatcher(None, " ".join(debe), " ".join(oye), autojunk=False).ratio()
+
+
+def revisa(video: str, rapido: bool = False) -> dict:
+    """{ok, mal: [{t, que}], ojo: [{t, que}], curva, hojas, lufs, pico, dura, nota}. `mal` no se entrega; `ojo` hay que mirarlo."""
+    codigo = codigo_de(video)
+    obra = sitio().obra(codigo)
+    v, l = obra / f"{codigo}{'_rapido' if rapido else ''}.mp4", lee(obra / "linea.json")
+    if not v.exists() or not l:
+        raise Fallo(dos(f"Primero hay que hacer el vídeo: vc montar {codigo}", f"Render the video first: vc montar {codigo}"))
+    m = lee(carpeta(codigo) / "montaje.json")
+    l["publicacion"] = lee(carpeta(codigo) / "publicacion.json", {})
+    d, mal, ojo = medios.datos(v), [], []
+    total, planos, est = l["total"], l["planos"], estilos.resuelve(m.get("estilo"), lee(sitio().raiz / "marca.json", {}))
+    F, ritmo = FORMATOS[l.get("formato", "9:16")], est["ritmo"] or {}
+    no = lambda es, en, t=None: mal.append({"que": dos(es, en), "t": t})
+    quizas = lambda es, en, t=None: ojo.append({"que": dos(es, en), "t": t})
+
+    # ---- El archivo
+    if abs(d["dura"] - total) > 0.12:
+        no(f"dura {d['dura']} s y debería durar {total:.2f}", f"it lasts {d['dura']} s and should last {total:.2f}")
+    if not rapido and (d["ancho"], d["alto"], round(d["fps"])) != (F["ancho"], F["alto"], 30):
+        no(f"formato {d['ancho']}×{d['alto']} a {d['fps']} fps", f"format {d['ancho']}×{d['alto']} at {d['fps']} fps")
+    pide = (canal.ficha(codigo)["encargo"].get("duracion") if (carpeta(codigo) / "video.json").exists() else None) or m.get("objetivo_s")
+    if pide and total > float(pide) * 1.25:
+        quizas(f"dura {total:.0f} s y se pidieron unos {pide:g} s: ¿qué sobra?", f"it lasts {total:.0f} s and about {pide:g} s were asked for: what can go?")
+
+    # ---- El sonido
+    n = sonido.mide(v)
+    lufs, pico = float(n["input_i"]), float(n["input_tp"])
+    if lufs < -50:
+        quizas("no tiene sonido", "it has no sound")
+    elif not -16 <= lufs <= -12.5:
+        no(f"volumen {lufs:.1f} LUFS (tiene que rondar −14)", f"loudness {lufs:.1f} LUFS (should be around −14)")
+    if pico > -0.5:
+        no(f"pico de {pico:.1f} dB: puede saturar", f"peak at {pico:.1f} dB: it may clip")
+    entiende = None if rapido else _oido(v, l)
+    if entiende is not None and entiende < 0.82:
+        no(f"solo se entiende el {entiende * 100:.0f} % de lo que se dice: baja la música o limpia la voz", f"only {entiende * 100:.0f}% of the speech is clear: lower the music or clean the voice")
+
+    # ---- La imagen
+    s = corre(["ffmpeg", "-hide_banner", "-i", v, "-vf", "scale=270:-2,blackdetect=d=0.15:pix_th=0.03:pic_th=0.995,freezedetect=n=-62dB:d=1.6", "-an", "-f", "null", "-"]).stderr.decode("utf-8", "replace")
+    for a, b in re.findall(r"black_start:([\d.]+) black_end:([\d.]+)", s):
+        no(f"pantalla en negro de {float(a):.2f} a {float(b):.2f} s", f"black screen from {float(a):.2f} to {float(b):.2f} s", float(a))
+    for a in re.findall(r"freeze_start: ([\d.]+)", s):
+        quizas(f"la imagen se queda parada desde {float(a):.1f} s", f"the picture freezes from {float(a):.1f} s", float(a))
+    luces = np.frombuffer(corre(["ffmpeg", "-v", "error", "-t", "0.5", "-i", v, "-vf", "fps=6,scale=36:64,format=gray", "-f", "rawvideo", "-"]).stdout, np.uint8)
+    if luces.size and luces[:2304].mean() < 14:
+        quizas("la primera imagen es casi negra: es la que se ve al pasar con el dedo", "the first frame is nearly black: it's what people see while scrolling", 0)
+
+    # ---- El principio y el final
+    salen = [e for e in l["elementos"] if e.get("capa", 0) >= 0 and e.get("o") is not None]
+    escena0 = planos[0].get("clase") == "escena"
+    if not escena0 and not any(e["en"] <= 0.35 and any(isinstance(e.get(k), str) for k in ("texto", "dice", "hasta", "titulo", "numero")) for e in salen) and not any(g["en"] <= 0.5 for g in l["subtitulos"]):
+        no("en el primer segundo no hay texto: quien mira sin sonido no sabe de qué va", "there is no text in the first second: people watching muted can't tell what it's about", 0)
+    tope = ritmo.get("plano_max", 3.5)
+    if planos[0]["fin"] > max(3.0, tope * 1.1) and not any(0.3 < e["en"] < 2.5 for e in salen):
+        quizas(f"el primer plano dura {planos[0]['fin']:.1f} s sin que pase nada más: corta antes o mete algo", f"the first shot lasts {planos[0]['fin']:.1f} s with nothing else happening: cut sooner or add something", 0)
+    if l.get("dicho") and total - l["dicho"][-1]["fin"] < 0.12:
+        quizas("acaba encima de la última palabra: deja un respiro", "it ends on top of the last word: leave some air", total - 0.5)
+
+    # ---- El ritmo
+    cambios = sorted({0.0, total, *(p["en"] for p in planos), *(e["en"] for e in salen), *(p["en"] + g for p in planos for g in (p.get("encuadre") or {}).get("golpes", []))})
+    limite = max(3.0, ritmo.get("algo_cada", 3) * 1.7)
+    for a, b in zip(cambios, cambios[1:]):
+        if b - a > limite:
+            quizas(f"de {a:.1f} a {b:.1f} s no cambia nada: mete un corte, un acercamiento o una pieza", f"nothing changes from {a:.1f} to {b:.1f} s: add a cut, a push-in or a graphic", a)
+    ws = l.get("dicho", [])
+    for a, b in zip(ws, ws[1:]):
+        if b["en"] - a["fin"] > 1.3 and not any(a["fin"] - 0.2 < e["en"] < b["en"] for e in salen):
+            quizas(f"hueco de {b['en'] - a['fin']:.1f} s sin que nadie hable ni salga nada", f"{b['en'] - a['fin']:.1f} s gap with no speech and nothing on screen", a["fin"])
+    zoom = lambda p: (p.get("encuadre") or {}).get("zoom", 1)
+    for a, b in zip(planos, planos[1:]):
+        if a.get("ruta") and a.get("ruta") == b.get("ruta") and a.get("clase") == b.get("clase") == "toma" and not b.get("entra") and not a.get("tapa"):
+            salta = b.get("de", 0) - a.get("a", 0)
+            za, zb = (x[-1] if isinstance(x, list) else x for x in (zoom(a), zoom(b)))
+            zb = zoom(b)[0] if isinstance(zoom(b), list) else zb
+            if 0.05 < abs(salta) < 6 and abs(za - zb) < 0.07 and a.get("marco") == b.get("marco"):
+                quizas(f"salto en {b['en']:.1f} s: dos trozos seguidos con el mismo encuadre. Cambia el zoom o tápalo", f"jump cut at {b['en']:.1f} s: two pieces in a row with the same framing. Change the zoom or cover it", b["en"])
+    vistos: dict = {}
+    for p in planos:
+        if p.get("clip") and p.get("clase") == "toma":
+            for q in vistos.setdefault(p["ruta"], []):
+                if min(p["a"], q["a"]) - max(p["de"], q["de"]) > 0.5 and p["n"] - q["n"] > 1:
+                    quizas(f"el plano {p['n']} repite imágenes del {q['n']}", f"shot {p['n']} repeats footage from shot {q['n']}", p["en"])
+                    break
+            vistos[p["ruta"]].append(p)
+
+    # ---- Los textos
+    for g in l["subtitulos"]:
+        letras = sum(len(w["t"]) for w in g["palabras"])
+        if g["fin"] - g["en"] < 0.18 or letras / max(0.01, g["fin"] - g["en"]) > 34:
+            quizas(f"subtítulo muy rápido: «{' '.join(w['t'] for w in g['palabras'])}»", f"subtitle too fast: “{' '.join(w['t'] for w in g['palabras'])}”", g["en"])
+    for que, caja in l["fuera"].items():
+        no(f"{que} cae donde las redes ponen sus botones {caja}", f"{que} falls where the apps put their buttons {caja}")
+    for que, t in l.get("avisos", {}).items():
+        quizas(que, que.replace("tapa la cara", "covers the face").replace("se monta con los subtítulos", "overlaps the subtitles").replace("se pisan", "overlap"), t)
+    for e in salen:
+        t = " ".join(str(e.get(k) or "") for k in ("sobre", "texto", "sub", "titulo")).strip()
+        if t and e["tipo"] != "documento" and len(t) / max(0.1, e["dura"]) > 26:
+            quizas(f"no da tiempo a leer «{t[:44]}» en {e['dura']:.1f} s", f"no time to read “{t[:44]}” in {e['dura']:.1f} s", e["en"])
+    tipos = [e["tipo"] for e in sorted(salen, key=lambda e: e["en"]) if e["tipo"] not in RAPIDAS] + []
+    seguidas = max((len(x[0]) for x in re.finditer(r"(\S+ )\1{2,}", " ".join(tipos) + " ")), default=0)
+    if len(tipos) >= 5 and max(tipos.count(x) for x in set(tipos)) / len(tipos) > 0.62 or seguidas and len(tipos) >= 4:
+        q = max(set(tipos), key=tipos.count)
+        quizas(f"casi todo son piezas «{q}»: varía, que parece una plantilla", f"almost every graphic is a “{q}”: mix it up, it looks like a template")
+    entradas = [p["entra"]["tipo"] for p in planos if p.get("entra")]
+    if len(planos) > 7 and len(entradas) > len(planos) * 0.6:
+        quizas(f"{len(entradas)} transiciones en {len(planos)} planos: las buenas se notan cuando son pocas", f"{len(entradas)} transitions in {len(planos)} shots: good ones stand out when there are few")
+    t = textos(m, l)
+    for x in re.split(r"[\n,;]+", canal.perfil()["nunca"]):
+        x = x.strip()
+        if 3 <= len(x) <= 40 and re.search(rf"\b{re.escape(x)}\b", t, re.I):
+            no(f"sale «{x}» y dijiste que no puede salir nunca", f"“{x}” appears and you said it can never appear")
+    # Lo que es de otros hay que decirlo
+    cred = lee(carpeta(codigo) / "clips/creditos.json", {})
+    usados = {Path(p["ruta"]).name for p in planos if p.get("ruta")} | {x for x in cred if x in str(m)}
+    if faltan := [x["autor"] for k, x in cred.items() if k in usados and x.get("obliga") and x["autor"] and x["autor"].lower() not in t.lower()]:
+        quizas(f"hay que citar a {', '.join(faltan[:4])} en el texto de la publicación", f"{', '.join(faltan[:4])} must be credited in the post text")
+
+    tiempos = [(k / 2, "") for k in range(0, 6) if k / 2 < total]
+    for p in planos[1:]:
+        tiempos += [(max(0, p["en"] - 0.05), "antes"), (p["en"] + 0.05, f"corte {p['n']}")]
+    medios_ = [((p["en"] + p["fin"]) / 2, f"plano {p['n']}") for p in planos]
+    hojas = [hoja_revision(v, tiempos[:40], obra / "revision_cortes.png"), hoja_revision(v, [*medios_, (total - 0.1, "final")][:40], obra / "revision_planos.png")]
+    c = curva(l)
+    unicos = lambda xs: list({x["que"]: x for x in xs}.values())
+    mal, ojo = unicos(mal), unicos(ojo)
+    # Una nota orientativa: lo que falla pesa, lo dudoso menos, y los valles de atención también
+    valles = sum(x < 0.16 for x in c[1:-2]) / max(1, len(c))
+    r = {"ok": not mal, "mal": mal, "ojo": ojo, "curva": c, "hojas": [str(h) for h in hojas], "lufs": round(lufs, 1), "pico": round(pico, 1), "dura": round(total, 2), "entiende": round(entiende, 2) if entiende is not None else None,
+         "nota": max(5, round(100 - 16 * len(mal) - 4 * len(ojo) - 45 * valles)), "rapido": rapido, "de": huella(m)}
+    escribe(obra / "revision.json", r)
+    return r
+
+
+def cuenta(video: str, r: dict) -> None:
+    di(f"{codigo_de(video)} · {r['dura']:.1f} s · {r['lufs']} LUFS · pico {r['pico']} dB" + (f" · se entiende el {r['entiende'] * 100:.0f} %" if r["entiende"] is not None else "") + f" · nota {r['nota']}")
+    marca = lambda x: f"[{x['t']:.1f} s] " if x["t"] is not None else ""
+    for x in r["mal"]:
+        di("  ✗", marca(x) + x["que"])
+    for x in r["ojo"]:
+        di("  ·", marca(x) + x["que"])
+    if not r["mal"] and not r["ojo"]:
+        di("  ✓ Sin nada que señalar")
+    barras = "▁▂▃▄▅▆▇█"
+    di("  Atención:", "".join(barras[min(7, int(x * 8))] for x in r["curva"]))
+    di("Míralo tú: " + ", ".join(nombra(Path(h)) for h in r["hojas"]))

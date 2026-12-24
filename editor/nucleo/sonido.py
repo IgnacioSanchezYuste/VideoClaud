@@ -55,16 +55,19 @@ def _banda(x: np.ndarray, lo: float, hi: float) -> np.ndarray:
 class Mezcla:
     def __init__(self, dura: float):
         self.n = int(round(dura * SR))
-        self.voz, self.resto = (np.zeros((self.n, 2), np.float32) for _ in range(2))
+        self.voz, self.resto, self.mus = (np.zeros((self.n, 2), np.float32) for _ in range(3))
 
     def pon(self, x: np.ndarray, en: float, voz: bool) -> None:
         if x.ndim == 1:
             x = np.repeat(x[:, None], 2, 1)
+        self._suma(self.voz if voz else self.resto, x, en)
+
+    def _suma(self, donde: np.ndarray, x: np.ndarray, en: float) -> None:
         i = int(round(en * SR))
         if i < 0:
             x, i = x[-i:], 0
         x = x[: max(0, self.n - i)]
-        (self.voz if voz else self.resto)[i : i + len(x)] += x
+        donde[i : i + len(x)] += x
 
     def envolvente(self) -> np.ndarray:
         """0..1 según haya voz: sube en 60 ms y baja en 350 ms."""
@@ -92,10 +95,10 @@ class Mezcla:
         if voz.any():  # donde vive la voz (1–4,5 kHz) se aparta un poco más: se entiende todo sin tener que bajar la música entera
             x -= _banda(x, 1100, 4500) * voz * (1 - db(-5))
         x *= 1 - voz * (1 - db(-abs(agacha_db)))
-        self.pon(x, en, False)
+        self._suma(self.mus, x, en)
 
     def total(self) -> np.ndarray:
-        return self.voz + self.resto
+        return self.voz + self.resto + self.mus
 
 
 def trozo(p: Path, de: float, a: float, velocidad: float = 1, limpiar=False, voz: bool = False, vol_db: float = 0, igualar: bool = True) -> np.ndarray:
@@ -146,7 +149,7 @@ def acaba(crudo: Path, final: Path) -> dict:
         ffmpeg("-i", crudo, "-ar", SR, final)
         return m
     ffmpeg("-i", crudo, "-af", f"loudnorm=I=-14:TP=-1.2:LRA=11:measured_I={m['input_i']}:measured_TP={m['input_tp']}:measured_LRA={m['input_lra']}"
-           f":measured_thresh={m['input_thresh']}:offset={m['target_offset']}:linear=true,alimiter=limit=0.88:level=false", "-ar", SR, final)
+           f":measured_thresh={m['input_thresh']}:offset={m['target_offset']}:linear=true,aresample={SR},apad=pad_len={SR // 200},alimiter=limit=0.88:attack=5:level=false,atrim=start_sample={SR // 200}", "-ar", SR, final)
     return m
 
 

@@ -1,0 +1,296 @@
+"""Lo que se dice: frases, tropiezos, tomas repetidas y silencios; y un primer corte que ya se puede ver antes de que la IA edite."""
+from __future__ import annotations
+
+import difflib
+import re
+import unicodedata
+
+from . import medios
+from .comun import Fallo, clips, codigo_de
+from .texto import transcribe
+
+MULETILLAS = {"eh", "ehh", "ehm", "em", "emm", "mm", "mmm", "hm", "hmm", "uh", "uhh", "uhm", "um", "umm", "er", "erm", "euh", "ahm", "aeh"}
+DOBLES = {"muy", "no", "si", "ya", "tan", "mas", "very", "really", "so", "bye", "ja", "ha", "je", "hey", "que", "yes", "poco", "casi", "luego", "wow", "way", "much", "bla", "tic", "tac", "nunca", "siempre", "never", "had", "that"}
+VACIAS = set("""a al algo ante antes asi aun aunque bien cada como con cosa cosas cual cuando de del desde donde dos el ella ellos en entonces era eran es esa ese eso esta estan estar este esto estos fue ha hace hacer hacia han has hasta hay la las le les lo los mas me mi
+ mis mucho muy nada ni no nos o os otra otro para pero poco por porque pues que quien se sea ser si sin sobre solo son soy su sus tal tambien tan te tener tiene todo todos tu tus un una uno unos va vamos vas vez voy y ya yo about all also and any are as at be because been but by can could did do does
+ for from get go going got had has have he her here him his how i if im in into is it its just know like make me more my not now of on one or our out really right she should so some than that thats the their them then there they thing things this to too up us very want was we were what when where which who why will with would you your youre""".split())
+
+
+def llana(s: str) -> str:
+    return re.sub(r"[^a-z0-9ñ]", "", "".join(c for c in unicodedata.normalize("NFD", s.lower()) if unicodedata.category(c) != "Mn" or c == "̃"))
+
+
+def frases(ws: list[dict], hueco: float = 0.7) -> list[dict]:
+    """Frases por la puntuación y los silencios: {i, j, en, fin, t}; ws[i:j] son sus palabras."""
+    salen, i = [], 0
+    for k, w in enumerate(ws):
+        if k + 1 == len(ws) or re.search(r"[.!?…]$", w["t"]) or ws[k + 1]["en"] - w["fin"] > hueco:
+            salen.append({"i": i, "j": k + 1, "en": ws[i]["en"], "fin": w["fin"], "t": " ".join(x["t"] for x in ws[i : k + 1])})
+            i = k + 1
+    return salen
+
+
+def _igual(a: list[str], b: list[str]) -> float:
+    return difflib.SequenceMatcher(None, "".join(a), "".join(b), autojunk=False).ratio()
+
+
+def tropiezos(ws: list[dict]) -> list[dict]:
+    """Lo que un editor quitaría siempre: {que: muletilla | tartamudeo | repetida, i, j, t}. En orden y sin pisarse."""
+    p, salen, fuera = [llana(w["t"]) for w in ws], [], set()
+
+    def pon(que, i, j):
+        if i < j and not fuera & set(range(i, j)):
+            fuera.update(range(i, j))
+            salen.append({"que": que, "i": i, "j": j, "en": ws[i]["en"], "fin": ws[j - 1]["fin"], "t": " ".join(w["t"] for w in ws[i:j])})
+
+    # Una frase que se vuelve a decir un poco después, entera o a medias: vale la última
+    fr = frases(ws)
+    for x, a in enumerate(fr):
+        A = p[a["i"] : a["j"]]
+        for b in fr[x + 1 : x + 7]:
+            B = p[b["i"] : b["j"]]
+            if b["en"] - a["fin"] > 90:
+                break
+            largo = len("".join(A))
+            entera = len(A) >= 3 and largo >= 12 and _igual(A, B) > 0.78
+            amedias = len(A) >= 3 and largo >= 10 and len(B) > len(A) and _igual(A, B[: len(A)]) > 0.86
+            if entera or amedias:
+                pon("repetida", a["i"], a["j"])
+                break
+    for i, w in enumerate(p):
+        if w in MULETILLAS:
+            pon("muletilla", i, i + 1)
+    vivas = [i for i in range(len(ws)) if i not in fuera]
+    k = 0
+    while k < len(vivas):
+        for n in range(8, 0, -1):  # «yo creo que yo creo que»: fuera la primera
+            a, b = vivas[k : k + n], vivas[k + n : k + 2 * n]
+            if len(b) < n or ws[b[0]]["en"] - ws[a[-1]]["fin"] > 2.5 or [p[i] for i in a] != [p[i] for i in b] or not all(p[i] for i in a):
+                continue
+            if n == 1 and (p[a[0]] in DOBLES or p[a[0]].isdigit() or re.search(r"[.!?,]$", ws[a[0]]["t"]) and ws[b[0]]["en"] - ws[a[0]]["fin"] < 0.1):
+                continue
+            pon("tartamudeo", a[0], a[-1] + 1)
+            k += n - 1
+            break
+        else:
+            if k + 1 < len(vivas):  # «I I'm»
+                a, b = ws[vivas[k]]["t"].lower().strip(".,"), ws[vivas[k + 1]]["t"].lower()
+                if a and re.match(re.escape(a) + r"['’]", b):
+                    pon("tartamudeo", vivas[k], vivas[k] + 1)
+        k += 1
+    return sorted(salen, key=lambda x: x["i"])
+
+
+def trozos(ws: list[dict], dura: float, silencio: float = 0.35, aire: tuple[float, float] = (0.07, 0.13), quita=("muletilla", "tartamudeo", "repetida")) -> list[dict]:
+    """Los tramos del clip que se quedan después de limpiar: {i, j, de, a, t, sigue}. `sigue`: va seguido del anterior, sin nada quitado en medio."""
+    fuera = {k for x in tropiezos(ws) if x["que"] in quita for k in range(x["i"], x["j"])}
+    g: list[list[int]] = []
+    for i in range(len(ws)):
+        if i in fuera:
+            continue
+        if g and g[-1][1] == i and ws[i]["en"] - ws[i - 1]["fin"] < silencio:
+            g[-1][1] = i + 1
+        else:
+            g.append([i, i + 1])
+    salen = []
+    for i, j in g:
+        de = max(ws[i]["en"] - aire[0], ws[i - 1]["fin"] if i else 0)
+        a = min(ws[j - 1]["fin"] + aire[1], ws[j]["en"] if j < len(ws) else dura)
+        salen.append({"i": i, "j": j, "de": round(de, 3), "a": round(a, 3), "t": " ".join(w["t"] for w in ws[i:j])})
+    return salen
+
+
+def parte(t: dict, ws: list[dict], tope: float) -> list[dict]:
+    """Un tramo largo, en planos: se corta al acabar una frase o en una coma, para cambiar el encuadre ahí."""
+    if t["a"] - t["de"] <= tope:
+        return [t]
+    mejor, i, j = None, t["i"], t["j"]
+    medio = (t["de"] + t["a"]) / 2
+    for k in range(i + 1, j):
+        x = ws[k]["en"]
+        if min(x - t["de"], t["a"] - x) < 0.9:
+            continue
+        fin = ws[k - 1]["t"][-1:]
+        q = abs(x - medio) / (t["a"] - t["de"]) - (0.5 if fin in ".!?…" else 0.25 if fin in ",;:" else 0) - min(0.2, x - ws[k - 1]["fin"])
+        if mejor is None or q < mejor[0]:
+            mejor = (q, k)
+    if not mejor:
+        return [t]
+    k = mejor[1]
+    x = round(ws[k]["en"] - min(0.04, (ws[k]["en"] - ws[k - 1]["fin"]) / 2), 3)
+    uno = {**t, "j": k, "a": x, "t": " ".join(w["t"] for w in ws[i:k])}
+    dos = {**t, "i": k, "de": x, "sigue": True, "t": " ".join(w["t"] for w in ws[k:j])}
+    return parte(uno, ws, tope) + parte(dos, ws, tope)
+
+
+# ---------------------------------------------------------------- en un montaje que ya está hecho
+def limpieza(c: dict, silencio: float = 0.35, deja: float = 0.14) -> dict:
+    """Qué se podría quitar del vídeo: {silencio, muletilla, tartamudeo, repetida} → [{en, fin, t}], en segundos del vídeo final."""
+    salen = {"silencio": [], "muletilla": [], "tartamudeo": [], "repetida": []}
+    ws = [w for w in c["ws"] if w["de"][0] == "p"]
+    for x in tropiezos(ws):
+        i, j = x["i"], x["j"]
+        a, b = ws[i]["en"], ws[j]["en"] if j < len(ws) and ws[j]["en"] - ws[j - 1]["fin"] < 0.6 else ws[j - 1]["fin"]
+        salen[x["que"]].append({"en": round(max(0, a - 0.02), 3), "fin": round(b - 0.02, 3), "t": x["t"]})
+    for p in c["planos"]:
+        d = [w for w in ws if w["de"][1] == p["n"]]
+        if len(d) < 2 or p.get("narra"):
+            continue
+        huecos = [(p["en"], d[0]["en"], 0, 1), *((a["fin"], b["en"], 1, 1) for a, b in zip(d, d[1:])), (d[-1]["fin"], p["fin"], 1, 0)]
+        for a, b, ini, fin in huecos:
+            if b - a > silencio + 0.04:
+                x, y = a + deja * 0.55 * ini, b - deja * 0.45 * fin
+                if y - x > 0.12:
+                    salen["silencio"].append({"en": round(x, 3), "fin": round(y, 3), "t": f"{b - a:.1f} s"})
+    # Lo que ya va dentro de una toma repetida no se cuenta dos veces
+    tapa = [(x["en"], x["fin"]) for x in salen["repetida"]]
+    for k in ("silencio", "muletilla", "tartamudeo"):
+        salen[k] = [x for x in salen[k] if not any(a - 0.05 <= x["en"] and x["fin"] <= b + 0.05 for a, b in tapa)]
+    return salen
+
+
+# ---------------------------------------------------------------- el primer corte
+def fuertes(ws: list[dict], cuantas: int = 12) -> list[str]:
+    """Las palabras que merece la pena destacar: cifras y las largas que no se repiten."""
+    veces: dict[str, int] = {}
+    for w in ws:
+        veces[llana(w["t"])] = veces.get(llana(w["t"]), 0) + 1
+    salen = []
+    for f in frases(ws):
+        v = [(3 if re.search(r"\d", w["t"]) else 0) + min(10, len(llana(w["t"]))) / 5 - veces[llana(w["t"])] * 0.4 for w in ws[f["i"] : f["j"]]]
+        mejor = max(range(len(v)), key=v.__getitem__)
+        w = llana(ws[f["i"] + mejor]["t"])
+        if len(w) > 4 and w not in VACIAS or w.isdigit():
+            salen.append(w)
+    return list(dict.fromkeys(salen))[:cuantas]
+
+
+ZOOMS = [1.0, 1.16, 1.05, 1.24]
+
+
+def _base(codigo: str, estilo: str | None, hablado: bool) -> tuple[dict, float]:
+    """El montaje vacío, con lo que se ha pedido para este vídeo, y lo más que puede durar un plano."""
+    from . import canal, estilos
+    f, p = canal.ficha(codigo), canal.perfil()
+    e = f["encargo"]
+    pref = [x for x in p["estilos"] if x in estilos.carpetas()]
+    est = estilo or (e.get("estilo") if e.get("estilo") not in (None, "", "auto") else None) or (pref[0] if pref else "impacto" if hablado else "bruto")
+    d = estilos.lee_estilo(est)
+    ritmo = {"rapido": 0.8, "tranquilo": 1.35}.get(e.get("ritmo"), 1)
+    m = {"id": codigo, "titulo": f["titulo"], "estilo": {"id": est, "paleta": e["paleta"]} if e.get("paleta") in d.get("paletas", {}) else est, "formato": e.get("formato") or p["formato"], "idioma": e.get("idioma") or p["idioma"], "planos": []}
+    return m, max(1.6, d.get("ritmo", {}).get("plano_max", 3.5) * 1.15 * ritmo)
+
+
+def _hablados(m: dict, segs: list) -> None:
+    from . import vistas
+    for k, (c, x) in enumerate(segs):
+        a = vistas.analiza(c)
+        enc: dict = {"zoom": ZOOMS[k % 4]}
+        if enc["zoom"] < 1.01:
+            enc["zoom"] = [1.0, 1.05]
+        if a.get("cara") and a["cara"]["rato"] > 0.3:
+            enc["sigue"] = "cara"
+        m["planos"].append({"clip": c.name, "de": x["de"], "a": x["a"], "encuadre": enc})
+
+
+def _remata(codigo: str, m: dict, dichas: list[dict], detras: bool) -> dict:
+    """El título del principio, lo que se pide al final y las palabras fuertes de los subtítulos."""
+    from . import canal
+    f, p = canal.ficha(codigo), canal.perfil()
+    e = f["encargo"]
+    m["planos"][0].setdefault("piezas", []).append({"tipo": "titular", "texto": _dos_lineas((e.get("gancho") or f["titulo"]).strip()), "dura": 2.2, **({"detras": True} if detras else {})})
+    if pide := e.get("cta") or p["cta"]:
+        m["planos"][-1].setdefault("piezas", []).append({"tipo": "suscribete", "texto": pide, "pos": "centro"} if len(pide) <= 24 else {"tipo": "rotulo", "texto": pide[:60]})
+    if dichas:
+        m["subtitulos"] = {"resaltar": fuertes(dichas)}
+    if e.get("subtitulos") in ("no", False):
+        m["subtitulos"] = False
+    if e.get("musica") in ("no", False):
+        m["musica"] = False
+    return m
+
+
+def montaje_de(video: str, ruta, ws: list[dict], estilo: str | None = None) -> dict:
+    """El primer corte de un trozo de un vídeo largo: `ws` son las palabras que se quedan."""
+    from . import vistas
+    codigo = codigo_de(video)
+    m, tope = _base(codigo, estilo, True)
+    ts = [y for x in trozos(ws, medios.datos(ruta)["dura"]) for y in parte(x, ws, tope) if y["a"] - y["de"] > 0.22]
+    _hablados(m, [(ruta, x) for x in ts])
+    return _remata(codigo, m, [w for w in ws if any(x["de"] <= w["en"] <= x["a"] for x in ts)], vistas.tamano(vistas.analiza(ruta)) in ("plano medio", "primer plano"))
+
+
+def primer_corte(video: str, estilo: str | None = None) -> dict:
+    """Un montaje limpio y ya con estilo, sin IA: las tomas buenas, sin silencios, con cambios de encuadre, imágenes de recurso y subtítulos."""
+    from . import canal, vistas
+    codigo = codigo_de(video)
+    hay = clips(codigo)
+    if not hay:
+        raise Fallo("Todavía no hay clips con los que hacer un montaje")
+    hablan, mudos, fotos = [], [], []
+    for c in hay:
+        if medios.es_foto(c):
+            fotos.append(c)
+        elif medios.datos(c)["video"]:
+            ws = transcribe(c) if medios.datos(c)["audio"] else []
+            (hablan if len(ws) >= 4 and len(ws) / max(1.0, medios.datos(c)["dura"]) > 0.25 else mudos).append(c)
+    m, tope = _base(codigo, estilo, bool(hablan))
+    lineas, segs, dichas = [x["dice"] for x in canal.guion(codigo).get("planos", []) if x.get("dice")], [], []
+    for c in hablan:
+        ws, ts = transcribe(c), None
+        if len(lineas) >= 2 and len(hablan) == 1:  # con guion se sabe qué hay que decir: la última toma buena de cada frase
+            from . import voz
+            try:
+                ts = [{"de": x["de"], "a": x["a"]} for x in voz._tomas([y for x in lineas for y in voz._frases(x)], c, m["idioma"])]
+            except Fallo:
+                ts = None
+        ts = [x for x in ts or [y for x in trozos(ws, medios.datos(c)["dura"]) for y in parte(x, ws, tope)] if x["a"] - x["de"] > 0.22]
+        segs += [(c, x) for x in ts]
+        dichas += [w for w in ws if any(x["de"] <= w["en"] <= x["a"] for x in ts)]
+    if segs:
+        _hablados(m, segs)
+        # Imágenes de recurso encima de lo que se dice: nunca en los primeros segundos ni al final
+        recurso = [(c, b) for c in mudos for b in (vistas.analiza(c).get("buenos") or [[0, 2]])[:2]]
+        recurso = recurso[::2] + recurso[1::2] + [(c, None) for c in fotos]
+        en, ultimo = 0.0, 0.0
+        for k, q in enumerate(m["planos"]):
+            d = q["a"] - q["de"]
+            if recurso and en > 2.4 and en - ultimo > 3.2 and 0.9 < d < 4.5 and k < len(m["planos"]) - 1:
+                c, b = recurso.pop(0)
+                q["tapa"] = {"imagen": c.name, "encuadre": {"zoom": [1.0, 1.1]}} if b is None else {"clip": c.name, "de": b[0], "encuadre": {"zoom": [1.0, 1.06]}}
+                ultimo = en
+            en += d
+    else:
+        p, e = canal.perfil(), canal.ficha(codigo)["encargo"]
+        meta = float(e.get("duracion") or min(p["duracion"], 30))
+        por = max(1, round(meta / 1.6 / max(1, len(mudos) + len(fotos))))
+        elegidos = [(c, b) for c in mudos for b in (vistas.analiza(c).get("buenos") or [[0, min(2.0, medios.datos(c)["dura"])]])[:por]] + [(c, None) for c in fotos]
+        for k, (c, b) in enumerate(elegidos[: max(4, round(meta / 1.1))]):
+            n, enc = [4, 2, 2, 4, 2, 2][k % 6], {"zoom": [1.0, 1.1] if k % 2 else [1.12, 1.0], "movimiento": "empuje"}
+            m["planos"].append({"imagen": c.name, "pulsos": n, "encuadre": enc} if b is None else {"clip": c.name, "de": b[0], "pulsos": n, "encuadre": enc, "audio": False})
+    if not m["planos"]:
+        raise Fallo("En los clips no hay nada que se pueda montar solo")
+    return _remata(codigo, m, dichas, bool(segs) and vistas.tamano(vistas.analiza(segs[0][0])) in ("plano medio", "primer plano"))
+
+
+def _dos_lineas(t: str) -> str:
+    """Un título en una o dos líneas parecidas, con lo último destacado."""
+    ws = t.split()
+    if len(ws) < 3:
+        return f"*{t}*"
+    k = min(range(1, len(ws)), key=lambda i: abs(len(" ".join(ws[:i])) - len(" ".join(ws[i:]))))
+    return f"{' '.join(ws[:k])}\n*{' '.join(ws[k:])}*"
+
+
+def busca_en(video: str, que: str) -> list[dict]:
+    """Dónde se dice algo en los clips de un vídeo."""
+    b, salen = [llana(x) for x in que.split() if llana(x)], []
+    for c in clips(video):
+        if medios.es_foto(c) or not medios.datos(c)["audio"]:
+            continue
+        ws = transcribe(c)
+        p = [llana(w["t"]) for w in ws]
+        for i in range(len(ws) - len(b) + 1):
+            if p[i : i + len(b)] == b:
+                salen.append({"clip": c.name, "en": ws[i]["en"], "fin": ws[i + len(b) - 1]["fin"], "t": " ".join(w["t"] for w in ws[max(0, i - 5) : i + len(b) + 6])})
+    return salen
