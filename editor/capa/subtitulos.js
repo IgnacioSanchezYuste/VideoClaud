@@ -35,17 +35,17 @@ export function subtitulos({ grupos, y, modo = 'palabras', ancho }, ctx) {
   let puesto = -1, ws = []
   return {
     n, texto: true,
-    pinta(t) {
+    pinta(t, alto = y) {
       const i = grupos.findIndex((g) => t >= g.en - 1e-4 && t < g.fin - 1e-4)
       n.style.display = i < 0 ? 'none' : ''
       if (i < 0) return ''
       const g = grupos[i]
       if (puesto !== i) {
         puesto = i; d.innerHTML = m.html(g); d.className = 'dentro' + (g.quien ? ' quien-' + limpio(g.quien) : '') + (g.y ? ' movido' : ''); ws = [...d.querySelectorAll('.w')]
-        n.style.top = (g.y ?? y) + 'px'
         // Lo que no quepa a lo ancho se encoge: mejor pequeño que cortado
         d.style.zoom = ''; const w = Math.max(...[...d.querySelectorAll('.li'), d].map((x) => x.scrollWidth)); if (w > an + 2) d.style.zoom = an / w
       }
+      n.style.top = (g.y ?? alto) + 'px'
       let activa = 0, f = ''
       g.palabras.forEach((p, k) => { if (t >= p.en - 0.02) activa = k })
       const e = ctx.tq(t)
@@ -55,7 +55,7 @@ export function subtitulos({ grupos, y, modo = 'palabras', ancho }, ctx) {
       else { const k = ctx.entra(e - g.en + 0.04); d.style.transform = `scale(${(0.88 + 0.12 * k).toFixed(3)})`; d.style.opacity = lim(k * 3); f = k.toFixed(2) }
       ws.forEach((w) => { const k = +w.dataset.i; w.classList.toggle('activa', k === activa); w.classList.toggle('dicha', k < activa) })
       if (modo === 'caja') { const p = g.palabras[activa], k = muelle(t - p.en + 0.03, 4, 0.5); ws.forEach((w) => { w.style.transform = +w.dataset.i === activa ? `scale(${(0.94 + 0.08 * k).toFixed(3)})` : '' }); f += k.toFixed(2) }
-      return `${i}.${activa}.${f}`
+      return `${i}.${activa}.${f}.${g.y ?? alto}`
     },
   }
 }

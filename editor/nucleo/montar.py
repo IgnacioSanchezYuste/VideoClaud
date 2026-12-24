@@ -1,11 +1,13 @@
 """Del montaje.json al vídeo. El formato está explicado en docs/MONTAJE.md."""
 from __future__ import annotations
 
+import difflib
 import json
 import re
 import shutil
 import unicodedata
 from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -346,6 +348,44 @@ def _archivos(e, video: str, usados: list[Path], insertos: list[dict] | None = N
     return sale
 
 
+@lru_cache(1)
+def _catalogo() -> dict:
+    return lee(APP / "editor/capa/piezas/catalogo.json", {})
+
+
+def _parecido(k: str, hay) -> str:
+    c = difflib.get_close_matches(k, list(hay), 1, 0.6)
+    return f" ¿Querías «{c[0]}»?" if c else ""
+
+
+def valida(e: dict, donde: str) -> None:
+    """Un campo mal escrito no se ignora: se dice cuál, y cuáles hay."""
+    cat = _catalogo()
+    f = cat.get(e.get("tipo"))
+    if not f:
+        return  # una pieza propia del canal, o una que no existe: eso lo dice la página
+    libres = set(cat["_comunes"]) | {"tipo", "o", "al"}
+    for k, x in e.items():
+        if k in libres:
+            continue
+        d = f["campos"].get(k)
+        if d is None:
+            raise Fallo(f"{donde}: la pieza «{e['tipo']}» no tiene «{k}».{_parecido(k, [*f['campos'], *cat['_comunes']])} Tiene: {', '.join(f['campos']) or 'nada que tocar'}")
+        clase, _, texto = d.partition(" ")
+        if "|" in clase and isinstance(x, str) and x not in clase.split("|"):
+            raise Fallo(f"{donde}: en «{e['tipo']}», «{k}» no puede ser «{x}».{_parecido(x, clase.split('|'))} Hay: {', '.join(clase.split('|'))}")
+        dentro = re.search(r"\{([^}]*)\}", texto)
+        if clase[0] == "L" and dentro:
+            hay = {q.strip() for q in dentro[1].split(",")} | {"al_decir"}
+            for y in x if isinstance(x, list) else [x]:
+                if isinstance(y, dict) and (mal := next((q for q in y if q not in hay), None)):
+                    raise Fallo(f"{donde}: en «{e['tipo']}», cada uno de «{k}» no tiene «{mal}».{_parecido(mal, hay)} Tiene: {', '.join(sorted(hay))}")
+    for k, d in f["campos"].items():
+        otros = [q for q, z in f["campos"].items() if f"Igual que `{k}`" in z]
+        if d.partition(" ")[0].endswith("!") and e.get(k) in (None, "", []) and not any(e.get(q) not in (None, "") for q in otros):
+            raise Fallo(f"{donde}: a la pieza «{e['tipo']}» le falta «{k}»: {d.partition(' ')[2]}")
+
+
 def _interior(e: dict, ws: list[dict]) -> dict:
     """Los puntos de una lista también pueden aparecer cuando se dicen: `al_decir` dentro de cada uno."""
     for k, x in e.items():
@@ -391,11 +431,14 @@ def compone(video: str, m: dict | None = None) -> dict:
     sueltas = [{"en": 0, "dura": total, **e, "o": None, "capa": -1} for e in est["siempre"]] + sueltas
     elementos = []
     for e in sueltas:
+        if o := e.get("o"):
+            valida(e, f"Plano {o[0] + 1}, pieza {o[1] + 1}" if o[0] >= 0 else f"Pieza {o[1] + 1}")
         e = _interior(situa(e, planos, total, ws), ws)
         if e["dura"] > 0:
             elementos.append(_archivos(e, codigo, usados, insertos, (e["en"], e["dura"])))
     for p in planos:
         if "escena" in p:
+            valida(p["escena"], f"Plano {p['n']}")
             e = _interior({"en": p["en"], **p["escena"]}, ws)
             p["escena_"] = _archivos({k: v for k, v in e.items() if k != "en" or "en" in p["escena"]}, codigo, usados, insertos, (p["en"], p["nf"] / FPS))
     if hasattr(ext, "elementos"):

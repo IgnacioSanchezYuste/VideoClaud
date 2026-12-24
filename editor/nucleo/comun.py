@@ -223,10 +223,11 @@ def busca(video: str, nombre: str) -> Path:
 
 def url(p: Path) -> str:
     """Cómo pide la página un archivo: /editor y /node_modules son del programa, /_t lo intermedio y lo demás del canal."""
-    p = p.resolve()
-    for prefijo, base in (("/_t/", sitio().trabajo), ("/_c/", sitio().raiz), ("/", APP)):
-        if p.is_relative_to(base.resolve()):
-            return prefijo + quote(p.relative_to(base.resolve()).as_posix())
+    for q in (p.resolve(), Path(os.path.abspath(p))):  # lo segundo, por si es un acceso directo a otro disco
+        for prefijo, base in (("/_t/", sitio().trabajo), ("/_c/", sitio().raiz), ("/", APP)):
+            for b in (base.resolve(), Path(os.path.abspath(base))):
+                if q.is_relative_to(b):
+                    return prefijo + quote(q.relative_to(b).as_posix())
     raise Fallo(f"{p} está fuera del taller")
 
 

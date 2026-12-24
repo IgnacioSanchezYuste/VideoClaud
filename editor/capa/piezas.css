@@ -31,11 +31,12 @@
 
 /* ---- Subtítulos: lo común. Cada estilo cambia la letra y poco más */
 .sub { text-align: center; font: 800 62px/1.12 var(--texto); letter-spacing: -.02em; color: var(--tinta) } .sub .w { display: inline-block }
-.sub.sobre-video { color: #fff } .sub.sobre-video .w { text-shadow: 0 4px 22px rgba(0,0,0,.62), 0 1px 3px rgba(0,0,0,.6) } .sub.sobre-claro { color: var(--c-negro) } .sub.sobre-oscuro { color: #fff }
+.sub.sobre-video { color: #fff } .sub.sobre-video .w { text-shadow: 0 4px 22px rgba(0,0,0,.62), 0 1px 3px rgba(0,0,0,.6) } .sub.sobre-claro { color: var(--c-negro) } .sub.sobre-todo .w { -webkit-text-stroke: .16em rgba(0,0,0,.82); paint-order: stroke fill } .sub.sobre-oscuro { color: #fff }
 .sub .clave { color: var(--acento) } .sub-palabras .w { opacity: .55 } .sub-palabras .activa, .sub-palabras .dicha { opacity: 1 }
 .sub-caja .w { padding: 0 .16em; margin: 0 -.05em; border-radius: .2em } .sub-caja .activa { background: var(--acento); color: var(--sobre) !important; text-shadow: none !important }
 .sub-bloque .li { white-space: nowrap } .sub-bloque .li.clave { font-size: 1.9em; line-height: 1 }
 
+.credito_ { position: absolute; right: .5em; bottom: .4em; font: 500 .52em/1.2 var(--texto); color: #fff; text-shadow: 0 1px 4px rgba(0,0,0,.8); opacity: .85 }
 /* ---- Títulos */
 .titular .cuerpo, .palabra .cuerpo, .capitulo .cuerpo, .numeral .cuerpo { font-family: var(--tt); font-weight: var(--tt-peso); text-transform: var(--tt-caja); letter-spacing: var(--tt-esp); line-height: var(--tt-alto); font-style: var(--tt-estilo) }
 .titular .dentro, .palabra .dentro { transform-origin: 50% 30% }

@@ -91,7 +91,7 @@ export default {
   /** Una foto o un clip con su marco. */
   foto(e, ctx) {
     const { n, d, w, h } = ctx.caja(e, 'foto', { pos: 'centro' }), marco = e.marco_foto || e.marco || ctx.estilo.vars['--marco-foto'] || 'limpia', q = crea('marco_ ' + marco), m = tratada(e, ctx), g = e.giro ?? { polaroid: -3, rasgada: 1.6, limpia: 0, cinta: -2 }[marco] ?? 0
-    q.append(m.n); if (e.pie) q.append(crea('pie tx', rico(e.pie))); if (marco === 'cinta') q.append(cinta(ctx.r)); d.append(q)
+    q.append(m.n); if (e.pie) q.append(crea('pie tx', rico(e.pie))); if (e.fuente) q.append(crea('credito_', limpio(e.fuente))); if (marco === 'cinta') q.append(cinta(ctx.r)); d.append(q)
     const [z0, z1] = Array.isArray(e.zoom) ? e.zoom : [1, e.zoom ?? 1.07], [x, y] = e.mira || [0.5, 0.5]
     return {
       n, d, espera: m.espera,

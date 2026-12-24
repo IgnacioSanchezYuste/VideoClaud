@@ -43,10 +43,16 @@ export class Pila {
 
 const VERT = '#version 300 es\nin vec2 p;out vec2 uv;void main(){uv=vec2(p.x*.5+.5,.5-p.y*.5);gl_Position=vec4(p,0.,1.);}'
 /** Un lienzo WebGL que pinta un sombreador a pantalla completa con texturas. */
+let comun // los fondos comparten un contexto gráfico y copian el resultado: el navegador tira los más viejos a partir de 16
 export class Sombra {
-  constructor(w, h, frag) {
-    this.n = lienzo(w, h)
-    const g = (this.g = this.n.getContext('webgl2', { premultipliedAlpha: true, preserveDrawingBuffer: true, antialias: false }))
+  constructor(w, h, frag, { propio = false } = {}) {
+    this.n = lienzo(w, h); this.propio = propio
+    const ops = { premultipliedAlpha: true, preserveDrawingBuffer: true, antialias: false }
+    if (!propio && (!comun || comun.g.isContextLost())) { const c = lienzo(w, h); comun = { c, g: c.getContext('webgl2', ops), hechos: new Map() } }
+    const g = (this.g = propio ? this.n.getContext('webgl2', ops) : comun.g)
+    this.c = propio ? this.n : comun.c
+    const ya = !propio && comun.hechos.get(frag)
+    if (ya) { this.pr = ya.pr; this.u = ya.u; this.tex = {}; return }
     const pr = (this.pr = g.createProgram())
     for (const [t, s] of [[g.VERTEX_SHADER, VERT], [g.FRAGMENT_SHADER, '#version 300 es\nprecision highp float;in vec2 uv;out vec4 o;\n' + frag]]) {
       const x = g.createShader(t)
@@ -58,10 +64,12 @@ export class Sombra {
     g.bindBuffer(g.ARRAY_BUFFER, g.createBuffer()); g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), g.STATIC_DRAW)
     const l = g.getAttribLocation(pr, 'p'); g.enableVertexAttribArray(l); g.vertexAttribPointer(l, 2, g.FLOAT, false, 0, 0)
     this.tex = {}; this.u = {}
+    if (!propio) comun.hechos.set(frag, this)
   }
   pinta(texturas, valores = {}) {
-    const g = this.g
-    g.viewport(0, 0, this.n.width, this.n.height); g.clearColor(0, 0, 0, 0); g.clear(g.COLOR_BUFFER_BIT)
+    const g = this.g, { width: w, height: h } = this.n
+    if (!this.propio) { if (this.c.width !== w || this.c.height !== h) { this.c.width = w; this.c.height = h } g.useProgram(this.pr) }
+    g.viewport(0, 0, w, h); g.clearColor(0, 0, 0, 0); g.clear(g.COLOR_BUFFER_BIT)
     let k = 0
     for (const [n, im] of Object.entries(texturas)) {
       g.activeTexture(g.TEXTURE0 + k)
@@ -71,6 +79,7 @@ export class Sombra {
     }
     for (const [n, v] of Object.entries(valores)) { const d = this.donde(n); Array.isArray(v) ? g[`uniform${v.length}f`](d, ...v) : g.uniform1f(d, v) }
     g.drawArrays(g.TRIANGLES, 0, 3)
+    if (!this.propio) { const d = (this.d ??= this.n.getContext('2d')); d.globalCompositeOperation = 'copy'; d.drawImage(this.c, 0, 0) }
   }
   donde(n) { return (this.u[n] ??= this.g.getUniformLocation(this.pr, n)) }
 }
@@ -87,7 +96,7 @@ void main(){
   if(borde>0.){float b=0.;for(int i=0;i<28;i++){float t=float(i)*.2244;vec2 d=vec2(cos(t),sin(t));b=max(b,texture(masc,uv+d*paso*borde).r);b=max(b,texture(masc,uv+d*paso*borde*.55).r);}b=smoothstep(.35,.6,b);s+=vec4(tinte*b,b)*(1.-s.a);}
   o=s;}`
 export class Persona {
-  constructor(w, h) { this.s = new Sombra(w, h, RECORTE); this.n = this.s.n; this.a = lienzo(w, h); this.b = lienzo(w / 2, h / 2) }
+  constructor(w, h) { this.s = new Sombra(w, h, RECORTE, { propio: true }); this.n = this.s.n; this.a = lienzo(w, h); this.b = lienzo(w / 2, h / 2) }
   pinta(F, que = 'base', borde = 0, tinte = [1, 1, 1]) {
     const { a, b, n } = this
     if (!F.dibuja(b.getContext('2d'), 'mascara', 0, 0, b.width, b.height) || !F.dibuja(a.getContext('2d'), que, 0, 0, a.width, a.height)) return false

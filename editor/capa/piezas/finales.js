@@ -11,7 +11,7 @@ export default {
     if (lo) { m = ctx.medio({ imagen: lo }, { entero: true, clase: 'logo_' }); d.append(m.n) }
     const cu = crea('cuerpo', `<div class="linea tt">${rico(e.texto || (en ? 'See you in the next one' : 'Nos vemos en el siguiente'))}</div>`); d.append(cu); const b = e.cta === false ? null : crea('cta', rico(e.cta || (en ? 'Follow' : 'Sígueme'))); if (b) d.append(b); const u = e.usuario ?? M.usuario ?? M.web; if (u) d.append(crea('url tx', limpio(u))); let ws = []
     return {
-      n, d, texto: true, fondo: true, espera: m?.espera, luz: fo.luz,
+      n, d, texto: true, fondo: true, cubre: true, espera: m?.espera, luz: fo.luz,
       listo() { const an = Math.min(ctx.W - 150, 1300); cu.style.width = an + 'px'; ajusta(cu, an, Math.min(ctx.H * 0.36, R.h * 0.6), e.tam ?? 164, 50); ws = parte(cu) },
       pinta(t) { const r = revela(ws, t, ctx, { retraso: 0.1, ya: e.ya }), k = e.ya ? 1 : ctx.entra(t - 0.45), l = m ? ctx.entra(t) : 0, p = t > 1.1 ? 1 + 0.035 * Math.max(0, Math.sin((t - 1.1) * 5)) : 1; if (m) { m.n.style.transform = `scale(${pon(l, 3)})`; m.n.style.opacity = lim(l * 2) } if (b) { b.style.transform = `scale(${pon((0.5 + 0.5 * k) * p, 3)})`; b.style.opacity = lim(k * 3) } const q = d.querySelector('.url'); if (q) q.style.opacity = rampa(t, 0.6, 0.9); return fo.pinta(t) + r + pon(k, 3) + pon(l, 3) + pon(p, 3) + (q ? pon(q.style.opacity) : '') },
     }

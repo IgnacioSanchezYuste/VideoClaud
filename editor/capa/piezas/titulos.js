@@ -127,7 +127,7 @@ export default {
     const fo = fondos.fondo({ ...e, tipo: 'fondo' }, ctx), n = crea('escena capitulo'), d = crea('dentro', `${e.numero !== undefined ? `<div class="numero"><span>${limpio(e.numero)}</span></div>` : ''}<div class="cuerpo"><div class="linea">${rico(e.texto)}</div></div>${e.sub ? `<div class="subtitulo tx">${rico(e.sub)}</div>` : ''}`)
     n.append(fo.n, d); let ws = []; const c = d.querySelector('.cuerpo'), nu = d.querySelector('.numero')
     return {
-      n, d, texto: true, fondo: true, luz: fo.luz,
+      n, d, texto: true, fondo: true, cubre: true, luz: fo.luz,
       listo() { const an = Math.min(ctx.W - 150, 1400); c.style.width = an + 'px'; ajusta(c, an, ctx.H * 0.4, e.tam ?? 184, 50); ws = parte(c) },
       pinta(t) { const f = ctx.fin(t, { ...e, queda: e.enPlano }), r = revela(ws, t, ctx, { modo: e.entrada, retraso: 0.12, ya: e.ya }), k = ctx.entra(t); if (nu) nu.firstChild.style.transform = `translateY(${pon((1 - k) * 100, 1)}%)`; const s = d.querySelector('.subtitulo'); if (s) s.style.opacity = rampa(t, 0.5, 0.8); d.style.transform = `scale(${pon(1 + 0.03 * lim(t / e.dura), 4)})`; n.style.opacity = f; return fo.pinta(t) + r + pon(k) + pon(t, 2) + pon(f) },
     }

@@ -203,7 +203,7 @@ export default {
       n.style.opacity = f
       return pon(t, 3) + pon(f)
     }
-    return { n, d: capa, fondo: true, pinta, luz: { noche: 0.05, fisico: 0.3 }[tema] ?? 0.8 }
+    return { n, d: capa, fondo: true, cubre: true, pinta, luz: { noche: 0.05, fisico: 0.3 }[tema] ?? 0.8 }
   },
 }
 void llano

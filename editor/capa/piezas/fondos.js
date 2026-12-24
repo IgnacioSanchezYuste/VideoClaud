@@ -58,7 +58,7 @@ export default {
     } else if (clase === 'liso') d.style.background = a
     else throw Error(`No existe el fondo «${clase}». Hay: liso, degradado, papel, cuaderno, rejilla, puntos, trama, foto, ${Object.keys(SOMBRAS).join(', ')}`)
     if (e.vineta ?? (clase === 'papel')) { const v = crea('capa'); v.style.background = `radial-gradient(ellipse at 50% 42%, transparent 45%, rgba(${luz(clase === 'papel' ? hoja : a) > 0.5 ? '70,45,20' : '0,0,0'},${typeof e.vineta === 'number' ? e.vineta : 0.24}))`; n.append(v) }
-    return { n, espera, fondo: true, pinta, luz: clase === 'foto' ? 0.1 : luz(clase === 'papel' ? hoja : clase === 'cuaderno' ? V['--papel'] : a) }
+    return { n, espera, fondo: true, cubre: true, pinta, luz: clase === 'foto' ? 0.1 : luz(clase === 'papel' ? hoja : clase === 'cuaderno' ? V['--papel'] : a) }
   },
 }
 export const mezclaHex = (a, b, k) => { const x = rgb(a), y = rgb(b); return '#' + x.map((v, i) => Math.round((v + (y[i] - v) * k) * 255).toString(16).padStart(2, '0')).join('') }

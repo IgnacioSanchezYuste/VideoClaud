@@ -14,8 +14,7 @@ html, body { background: transparent; overflow: hidden }
 .persona { position: absolute; inset: 0 }
 .cuadro.sombra { box-shadow: 0 30px 80px rgba(0,0,0,.38) }
 .cuadro.borde::after { content: ''; position: absolute; inset: 0; border: 7px solid var(--acento); border-radius: inherit }
-.cuadro.polaroid { overflow: visible; box-shadow: 0 0 0 26px #fbf8f0, 0 78px 0 26px #fbf8f0, 0 60px 70px 20px rgba(0,0,0,.45) }
-.cuadro.polaroid canvas { clip-path: inset(0) }
+.cuadro.polaroid { box-shadow: 0 0 0 26px #fbf8f0, 0 78px 0 26px #fbf8f0, 0 60px 70px 20px rgba(0,0,0,.45) }
 .cuadro.telefono { box-shadow: 0 0 0 16px #17181b, 0 0 0 19px #4a4d55, 0 60px 120px rgba(0,0,0,.5) }
 em { font-style: normal; color: var(--acento) }
 .pa, .le { display: inline-block; will-change: transform }

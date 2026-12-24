@@ -1,5 +1,5 @@
 .estilo-editorial { --tt-peso: 400; --tt-esp: -.022em; --tt-alto: .98; --tx-peso: 500; --pz-r: .12em; --tarjeta: var(--papel); --tarjeta-tinta: var(--c-negro); --pz-sombra: 0 1.2em 3.2em rgba(40,25,10,.2); --sombra-letra: 0 .03em .5em rgba(0,0,0,.45) }
-.estilo-editorial em { font-style: italic; color: var(--acento) }
+.estilo-editorial em { font-style: italic; color: var(--acento) } .estilo-editorial.claro .el:not(.en-escena) .cuerpo em, .estilo-editorial .sub.sobre-video .clave { color: #fff }
 .estilo-editorial .antetitulo { font: 600 27px/1 'Instrument Sans'; text-transform: uppercase; letter-spacing: .2em; padding: 0 0 16px; border-bottom: 2px solid currentColor; margin-bottom: 30px }
 .estilo-editorial .subtitulo { font: 500 34px/1.35 'Instrument Sans'; margin-top: 30px; opacity: .85 }
 .estilo-editorial .titular .linea, .estilo-editorial .palabra .linea { padding: .04em .06em .1em }
