@@ -8,7 +8,7 @@ const PAGINAS = () => [['inicio', T('Inicio', 'Home'), 'casa'], ['videos', T('V�
 const COLORES = ['#d9ff2b', '#ff8a5c', '#7fd4ff', '#ffd45c', '#c9a2ff', '#63e6a4']
 export function barra() {
   const aqui = location.hash.slice(2).split('/')[0] || 'inicio', actual = estado.canales.find((c) => c.actual)
-  const logo = document.createElement('div'); logo.innerHTML = '<svg width="28" height="28" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#d9ff2b"/><path d="M12 9.5v13l11-6.5z" fill="#0d0d0f"/></svg>'
+  const logo = document.createElement('div'); logo.innerHTML = estado.producto.icono ? `<img src="${estado.producto.icono}" width="28" height="28" alt="">` : '<svg width="28" height="28" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#d9ff2b"/><path d="M12 9.5v13l11-6.5z" fill="#0d0d0f"/></svg>'
   $('#barra').replaceChildren(
     h('a.marca', { href: '#/inicio' }, logo.firstChild, h('b', estado.producto.nombre)),
     h('nav', { 'aria-label': T('Secciones', 'Sections') }, PAGINAS().map(([k, t, i]) => h('a', { href: '#/' + k, title: t, 'aria-current': aqui === k || (k === 'videos' && ['video', 'nuevo'].includes(aqui)) ? 'page' : undefined }, icono(i, 19), h('span', t)))),
@@ -64,8 +64,22 @@ function mensaje(m) {
   if (m.quien === 'vc') n.replaceChildren(icono(m.estado === 'hecho' ? 'bien' : m.estado === 'mal' ? 'mal' : m.icono || 'engranaje', 15), h('span', m.texto), ...(m.img ? [h('img', { src: m.img, loading: 'lazy', alt: '', onclick: () => ventana(m.texto, h('img.entera', { src: m.img, style: { maxHeight: 'none', maxWidth: '100%' } })) })] : []))
   else n.replaceChildren(rico(m.texto), ...(m.url ? [h('a', { href: m.url, target: '_blank', rel: 'noreferrer' }, T('Verlo', 'Open it'))] : []))
   while (c.children.length > 260) { const v = c.firstChild; v.remove() }
+  ultimo = Date.now(); piensa()
   if (pegado) c.scrollTop = 1e9
 }
+/** Mientras la IA piensa no hay pasos que contar: que se vea que sigue ahí */
+let ultimo = Date.now()
+function piensa() {
+  const c = $('#ia .charla'), t = estado.cola?.trabajos.find((x) => x.estado === 'en marcha' && x.tipo !== 'orden'); if (!c) return
+  const va = t && !estado.charla.slice(-6).some((m) => m.estado === 'haciendo') ? (Date.now() - ultimo) / 1000 : 0
+  let n = $('.piensa', c)
+  if (va < 3) return n?.remove()
+  n ||= h('div.m.vc.haciendo.piensa', icono('ia', 15), h('span'))
+  n.lastChild.textContent = `${T('Pensando', 'Thinking')}… ${dura(va)}`
+  if (n !== c.lastChild) c.append(n)
+  if (pegado) c.scrollTop = 1e9
+}
+setInterval(piensa, 1000)
 const QUE = () => ({ editar: T('Editando', 'Editing'), ia: T('Haciendo', 'Making'), direcciones: T('Pensando cómo contarlo', 'Thinking how to tell it'), guion: T('Escribiendo el guion', 'Writing the script'), largo: T('Sacando los cortos', 'Cutting the shorts'), notas: T('Haciendo tus notas', 'Doing your notes'), pulir: T('Dándole otra vuelta', 'Taking it further'), ganchos: T('Probando principios', 'Trying openings'), textos: T('Escribiendo los textos', 'Writing the captions'), traducir: T('Traduciendo', 'Translating'), carrusel: T('Diseñando el carrusel', 'Designing the carousel'), ideas: T('Buscando ideas', 'Looking for ideas'), nicho: T('Estudiando tu tema', 'Studying your niche'), semanal: T('Preparando la semana', 'Planning the week'), referencia: T('Aprendiendo el estilo', 'Learning the style'), numeros: T('Leyendo los números', 'Reading the numbers'), orden: T('Preparando', 'Preparing'), libre: T('Trabajando', 'Working') })
 function cola() {
   const c = estado.cola, t = c.trabajos.find((x) => x.estado === 'en marcha') || c.trabajos[0], P = $('#ia'); if (!P.manda) return
@@ -96,6 +110,7 @@ function preguntas() {
 export async function carga() {
   Object.assign(estado, await pide('todo'))
   document.documentElement.lang = estado.idioma || 'es'; document.title = estado.producto.nombre
+  if (estado.producto.acento) document.documentElement.style.setProperty('--acento', estado.producto.acento)
   if (estado.canal) { barra(); panel() }
 }
 async function anda() {

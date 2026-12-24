@@ -27,12 +27,13 @@ const MODOS = {
   maquina: { html: (g) => `<span class="fr">${g.palabras.map((p, i) => `<span class="w${p.clave ? ' clave' : ''}" data-i="${i}">${[...p.t].map((c) => `<b>${limpio(c)}</b>`).join('')}</span>`).join(' ')}</span>`, entra: 'letra' },
 }
 
-export function subtitulos({ grupos, y, modo = 'palabras', ancho }, ctx) {
+/** `voces`: cómo se ve lo que dice alguien en particular (un personaje con su globo…): { quien(d, g, ctx) → { pinta(t) } } */
+export function subtitulos({ grupos, y, modo = 'palabras', ancho }, ctx, voces = {}) {
   const m = MODOS[modo]
   if (!m) throw Error(`No existe el modo de subtítulos «${modo}». Hay: ${Object.keys(MODOS).join(', ')}`)
   const n = crea('el sub sub-' + modo), d = crea('dentro'), z = ctx.zona, an = ancho ?? z.der - z.izq
   n.append(d); n.style.cssText = `left:${z.izq + (z.der - z.izq - an) / 2}px;width:${an}px;top:${y}px`
-  let puesto = -1, ws = []
+  let puesto = -1, ws = [], suya = null
   return {
     n, texto: true,
     pinta(t, alto = y) {
@@ -41,7 +42,7 @@ export function subtitulos({ grupos, y, modo = 'palabras', ancho }, ctx) {
       if (i < 0) return ''
       const g = grupos[i]
       if (puesto !== i) {
-        puesto = i; d.innerHTML = m.html(g); d.className = 'dentro' + (g.quien ? ' quien-' + limpio(g.quien) : '') + (g.y ? ' movido' : ''); ws = [...d.querySelectorAll('.w')]
+        puesto = i; d.innerHTML = m.html(g); d.className = 'dentro' + (g.quien ? ' quien-' + limpio(g.quien) : '') + (g.y ? ' movido' : ''); ws = [...d.querySelectorAll('.w')]; suya = g.quien && voces[g.quien] ? voces[g.quien](d, g, ctx) : null
         // Lo que no quepa a lo ancho se encoge: mejor pequeño que cortado
         d.style.zoom = ''; const w = Math.max(...[...d.querySelectorAll('.li'), d].map((x) => x.scrollWidth)); if (w > an + 2) d.style.zoom = an / w
       }
@@ -55,7 +56,7 @@ export function subtitulos({ grupos, y, modo = 'palabras', ancho }, ctx) {
       else { const k = ctx.entra(e - g.en + 0.04); d.style.transform = `scale(${(0.88 + 0.12 * k).toFixed(3)})`; d.style.opacity = lim(k * 3); f = k.toFixed(2) }
       ws.forEach((w) => { const k = +w.dataset.i; w.classList.toggle('activa', k === activa); w.classList.toggle('dicha', k < activa) })
       if (modo === 'caja') { const p = g.palabras[activa], k = muelle(t - p.en + 0.03, 4, 0.5); ws.forEach((w) => { w.style.transform = +w.dataset.i === activa ? `scale(${(0.94 + 0.08 * k).toFixed(3)})` : '' }); f += k.toFixed(2) }
-      return `${i}.${activa}.${f}.${g.y ?? alto}`
+      return `${i}.${activa}.${f}.${g.y ?? alto}${suya?.pinta?.(t) ?? ''}`
     },
   }
 }

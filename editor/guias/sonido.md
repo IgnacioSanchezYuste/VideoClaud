@@ -27,7 +27,7 @@ Es el efecto más fuerte que tienes. Medio segundo sin nada antes de lo importan
 
 ## Efectos
 El estilo pone los de las transiciones y las piezas, a su volumen. Tú añades los que **significan** algo:
-- Lo que se ve: la puerta que se cierra, las teclas, la caja registradora. `vc sonidos puerta` busca en el banco.
+- Lo que se ve: la puerta que se cierra, las teclas, la caja registradora. `vc sonidos puerta papel golpe` busca varios de una vez.
 - Un golpe grave en la palabra clave: `{"sonido": "boom-hit-soft", "al_decir": "nunca", "vol": -6}`.
 - Una subida que acaba justo en el corte: `vc sonidos riser`.
 

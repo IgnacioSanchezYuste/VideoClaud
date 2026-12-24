@@ -87,7 +87,7 @@ Lo demás:
 - `vc borrador` ya reparte los planos de una conversación: quien habla, a ratos quien escucha y los dos cuando se cruzan. Parte de ahí.
 
 ## Una pieza
-`vc piezas` las enseña todas y `vc piezas dato` los campos de una, con un ejemplo. Todas admiten:
+`vc piezas` las enseña todas y `vc piezas mapa dato cita` los campos de las que vayas a usar, con un ejemplo (de una vez, no de una en una). Todas admiten:
 - **Cuándo**: `en` (segundo del vídeo, o del plano si va en `piezas`), `dura`, y lo mejor: `"al_decir": "la palabra"`, que la clava a la voz aunque cambies el montaje (`"casa#2"`: la segunda vez que se dice). `hasta_decir` la quita.
 - **Dónde**: `pos` (`arriba centro abajo`, una altura en px, o `[x, y]`), `ancho`, `alinea`, `escala`, `detras` (detrás de la persona), `"sigue": "cara"` (va pegada a la cara y se mueve con ella).
   **Mejor no digas `pos`**: sin él, el texto busca solo el sitio en el que no tapa ninguna cara, ni los subtítulos, ni otro texto. Con `pos` se respeta lo que digas, aunque tape. Igual con `subtitulos.y`.

@@ -198,7 +198,7 @@ window.preparar = async (datos, video) => {
   const orden = datos.elementos.map((e, i) => [e, i]).sort((a, b) => (a[0].capa ?? 0) - (b[0].capa ?? 0))
   const vivos = []
   for (const [e, i] of orden) vivos.push(await monta({ ...e }, i, e.detras ? detras : e.encima ? encima : delante))
-  const sub = datos.subtitulos?.grupos?.length ? subtitulos(datos.subtitulos, ctx) : null
+  const sub = datos.subtitulos?.grupos?.length ? subtitulos(datos.subtitulos, ctx, Object.assign({}, ...modulos.map((m) => m.voces))) : null
   if (sub) delante.append(sub.n)
   raiz.offsetWidth // que el navegador vea qué letras hacen falta
   await Promise.all([document.fonts.ready, ...[...vivos, ...planos.flatMap((p) => [p.vivo, p.fondo]).filter(Boolean)].map((v) => v.espera)])

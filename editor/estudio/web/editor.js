@@ -192,7 +192,7 @@ export class Editor {
     if (s.pista === 'planos') return v.planos[s.i]
     if (s.pista === 'sonidos') { const x = v.sonidos.find((y) => y.n === s.i); return x && { en: x.en, fin: x.en + 0.4 } }
     if (s.pista === 'voces') { const x = v.voces.find((y) => y.n === s.i); return x && { en: x.en, fin: x.en + x.a - x.de } }
-    return null
+    const x = v.dichos?.find((y) => y.pista === s.pista && y.n === s.i); return x ? { en: x.en, fin: x.en + x.dura } : null
   }
   nElegido() { const s = this.sel; if (!s || !this.vista) return null; if (s.pista === 'planos') return this.m.planos[s.i]?.escena ? 'p' + s.i : null; if (s.pista !== 'piezas') return null; const k = this.vista.elementos.findIndex((x) => x.o && x.o[0] === s.o[0] && x.o[1] === s.o[1]); return k < 0 ? null : String(k) }
   elige(s) { this.sel = s; this.pinta(); if (s) this.solapa = 'detalles'; this.pintaLado(); this.di('elige', { i: this.nElegido() }) }
@@ -236,6 +236,7 @@ export class Editor {
     // palabras
     if (v.dicho.length) pista(T('Se dice', 'Speech'), 20, v.dicho.map((w) => (w.fin - w.en) * px > 9 && h('span.pal', { style: { left: w.en * px + 'px', width: (w.fin - w.en) * px + 'px' } }, w.t)))
     const voces = v.voces.filter((x) => x.n !== undefined || x.ia)
+    for (const [k, l] of Object.entries(Object.groupBy?.(v.dichos || [], (x) => x.pista || '') || {})) if (k) pista(l[0].nombre || T('Voz', 'Voice'), 22, l.map((x) => bloque(k + x.n, { pista: k, i: x.n }, x.en, x.en + x.dura, 'voz', h('span', limpia(x.texto || '')), { bordes: false })))
     if (voces.length) pista(T('Voz', 'Voice'), 22, voces.map((x) => bloque(x.n !== undefined ? 'voces' + x.n : 'x', x.n !== undefined ? { pista: 'voces', i: x.n } : { pista: 'narra', i: v.planos.findIndex((p) => p.en <= x.en + 0.01 && p.fin > x.en) }, x.en, x.en + x.a - x.de, 'voz', h('span', x.quien || ''), { bordes: false })))
     pista(T('Sonidos', 'Effects'), 22, v.sonidos.map((x) => bloque(x.n !== undefined ? 'sonidos' + x.n : 'x', x.n !== undefined ? { pista: 'sonidos', i: x.n } : { pista: 'auto' }, x.en, x.en + Math.max(0.3, 60 / px), 'son' + (x.n !== undefined ? '' : '.auto'), h('span', (x.sonido || x.archivo || '').replaceAll('-', ' ')), { titulo: (x.sonido || x.archivo) + (x.n !== undefined ? '' : ' · ' + T('automático', 'automatic')), bordes: false })))
     const o = h('canvas', { width: Math.min(16000, Math.ceil(v.total * px)), height: 38 }), c = o.getContext('2d')
@@ -433,8 +434,8 @@ export class Editor {
         : Object.entries(x).map(([k, v]) => facil(v) ? h('input', { value: v, placeholder: L(E[k]) || k, title: L(E[k]) || k, onchange: (e) => pon(l.map((y, j) => (j === i ? { ...y, [k]: typeof v === 'number' ? +e.target.value : e.target.value } : y))) }) : typeof v === 'boolean' ? this.si(L(E[k]) || k, v, (b) => pon(l.map((y, j) => (j === i ? { ...y, [k]: b } : y)))) : null)), boton('', () => pon(l.filter((_, j) => j !== i)), { ic: 'mal', titulo: T('Quitar', 'Remove'), clase: 'suave redondo' }))), boton(T('Añadir', 'Add'), () => pon([...l, nuevo]), { ic: 'mas', clase: 'suave' })))
   }
   deSonido(x, s, pon) {
-    const c = s.pista === 'voces' ? [campo(T('Lo que dice', 'What it says'), h('textarea', { rows: 3, value: x.texto || '', onchange: (e) => pon({ texto: e.target.value }) }))] : [boton(x.sonido?.replaceAll('-', ' ') || limpia(x.archivo), () => eligeSonido(this.cat.sonidos, (k) => pon({ sonido: k })), { ic: 'repite' })]
-    return { titulo: s.pista === 'voces' ? T('Voz', 'Voice') : T('Efecto de sonido', 'Sound effect'), campos: [...c, this.num(T('Volumen', 'Volume'), x.vol, { min: -30, max: 6, step: 1, def: s.pista === 'voces' ? 0 : -8, un: ' dB' }, (v) => pon({ vol: v }))] }
+    const c = s.pista !== 'sonidos' ? [campo(T('Lo que dice', 'What it says'), h('textarea', { rows: 3, value: x.texto || '', onchange: (e) => pon({ texto: e.target.value }) }))] : [boton(x.sonido?.replaceAll('-', ' ') || limpia(x.archivo), () => eligeSonido(this.cat.sonidos, (k) => pon({ sonido: k })), { ic: 'repite' })]
+    return { titulo: s.pista !== 'sonidos' ? T('Voz', 'Voice') : T('Efecto de sonido', 'Sound effect'), campos: [...c, this.num(T('Volumen', 'Volume'), x.vol, { min: -30, max: 6, step: 1, def: s.pista !== 'sonidos' ? 0 : -8, un: ' dB' }, (v) => pon({ vol: v }))] }
   }
   deMusica() {
     const mu = this.vista.musica, pon = (c) => this.toca([this.m.musica && typeof this.m.musica === 'object' ? { que: 'cambia', ruta: ['musica'], cambios: c } : { que: 'cambia', ruta: [], cambios: { musica: { ...(mu || {}), ...c } } }], { sel: { pista: 'musica' } })
@@ -503,8 +504,7 @@ export class Editor {
     this.dentro.replaceChildren(h('h2', T('Limpiar lo que sobra', 'Clean up')), h('p.suave-t', T('Escuchando…', 'Listening…')))
     const l = await intenta(() => pide(`limpieza/${this.id}?silencio=${this.silencio}`)); if (!l || this.solapa !== 'limpiar') return
     const N = { silencio: [T('Silencios', 'Silences'), 'reloj'], muletilla: [T('Muletillas (eh, bueno, o sea)', 'Filler words (um, like, you know)'), 'nota'], tartamudeo: [T('Palabras repetidas', 'Repeated words'), 'repite'], repetida: [T('Tomas falsas', 'Retakes'), 'cine'] }, va = new Set(['silencio', 'muletilla', 'repetida'].flatMap((k) => l[k].map((x) => x)))
-    const total = () => [...va].reduce((a, x) => a + x.fin - x.en, 0), b = boton('', () => this.toca([{ que: 'tramos', rangos: [...va].map((x) => [x.en, x.fin]) }], { sel: null }).then(() => avisa(T('Limpio. Con Ctrl+Z vuelve todo.', 'Done. Ctrl+Z brings it all back.'))), { clase: 'principal', ic: 'escoba' }), pinta = () => { b.lastChild.textContent !== '' ? b.replaceChildren(icono('escoba'), h('span', va.size ? T(`Quitar ${va.size === 1 ? 'un trozo' : va.size + ' trozos'} · ${n1(total())} s`, `Remove ${va.size === 1 ? 'one bit' : va.size + ' bits'} · ${n1(total())} s`) : T('Nada que quitar', 'Nothing to remove'))) : 0; b.disabled = !va.size }
-    b.append(h('span', '·'))
+    const total = () => [...va].reduce((a, x) => a + x.fin - x.en, 0), b = boton('', () => this.toca([{ que: 'tramos', rangos: [...va].map((x) => [x.en, x.fin]) }], { sel: null }).then(() => avisa(T('Limpio. Con Ctrl+Z vuelve todo.', 'Done. Ctrl+Z brings it all back.'))), { clase: 'principal', ic: 'escoba' }), pinta = () => { b.replaceChildren(icono('escoba'), h('span', va.size ? T(`Quitar ${va.size === 1 ? 'un trozo' : va.size + ' trozos'} · ${n1(total())} s`, `Remove ${va.size === 1 ? 'one bit' : va.size + ' bits'} · ${n1(total())} s`) : T('Nada que quitar', 'Nothing to remove'))); b.disabled = !va.size }
     const hay = Object.values(l).flat().length
     this.dentro.replaceChildren(...[h('h2', T('Limpiar lo que sobra', 'Clean up')), h('p.suave-t', hay ? T('Toca cualquiera para oírlo antes de quitarlo.', 'Tap any to hear it before removing it.') : T('Está limpio: no hay silencios largos, muletillas ni tomas falsas.', "It's clean: no long silences, fillers or retakes.")), this.num(T('Silencios de más de', 'Silences longer than'), this.silencio, { min: 0.15, max: 1, step: 0.05, def: 0.35, un: ' s' }, (v) => { this.silencio = v ?? 0.35; this.ve_limpiar() }), hay > 0 && b,
       ...Object.entries(N).filter(([k]) => l[k].length).map(([k, [t, ic]]) => { const todos = h('input', { type: 'checkbox', checked: l[k].every((x) => va.has(x)), onchange: (e) => { l[k].forEach((x) => (e.target.checked ? va.add(x) : va.delete(x))); cajas.forEach((c) => (c.checked = e.target.checked)); pinta() } }); const cajas = []

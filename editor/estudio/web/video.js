@@ -1,7 +1,7 @@
 // La página de un vídeo: guion, clips, editar y publicar
 import { sale, clave, publica } from '/web/calendario.js'
 import { $, T, L, h, icono, boton, pide, sube, avisa, intenta, estado, elige, campo, ventana, pregunta, suelta, soloDeImagen, estiloDe, trabaja, seg, dura, n1, cuando, REDES, ESTADOS, GRUPOS } from '/web/comun.js'
-import { RITMOS, sinIA } from '/web/asistente.js'
+import { OBJETIVOS, RITMOS, sinIA } from '/web/asistente.js'
 import { Editor } from '/web/editor.js'
 import { buscaLibre } from '/web/elegir.js'
 import { graba } from '/web/grabadora.js'
@@ -79,7 +79,7 @@ function guion(c) {
   const g = d.guion, col = h('div.columna'); c.append(col)
   const pensando = trabaja(d.id, 'direcciones') || trabaja(d.id, 'guion')
   if (d.propuestas.length && !d.encargo.propuesta) { hoja.scrollTop = 0; return direcciones(col) }
-  const brief = h('div.fichitas', { style: { cursor: 'pointer' }, onclick: encargo, title: T('Cambiar lo que pediste', 'Change your brief') }, [d.encargo.formato, d.encargo.duracion && `≈ ${d.encargo.duracion} s`, d.encargo.estilo && (d.encargo.estilo === 'auto' ? T('Estilo: elige la IA', 'Style: AI chooses') : L(estiloDe(d.encargo.estilo)?.nombre)), d.encargo.objetivo, RITMOS()[d.encargo.ritmo] || d.encargo.ritmo, d.encargo.cta].filter(Boolean).map((x) => h('span', x)), h('span', icono('lapiz', 11)))
+  const brief = h('div.fichitas', { style: { cursor: 'pointer' }, onclick: encargo, title: T('Cambiar lo que pediste', 'Change your brief') }, [d.encargo.formato, d.encargo.duracion && `≈ ${d.encargo.duracion} s`, d.encargo.estilo && (d.encargo.estilo === 'auto' ? T('Estilo: elige la IA', 'Style: AI chooses') : L(estiloDe(d.encargo.estilo)?.nombre)), OBJETIVOS().find((x) => x[0] === d.encargo.objetivo)?.[1] || d.encargo.objetivo, RITMOS()[d.encargo.ritmo] || d.encargo.ritmo, d.encargo.cta].filter(Boolean).map((x) => h('span', x)), h('span', icono('lapiz', 11)))
   if (d.encargo.cuenta) col.append(h('div.seccion', { style: { gap: '8px' } }, h('p', { style: { fontSize: '18px' } }, d.encargo.cuenta), brief)); else col.append(h('div.tarea', icono('nota', 20), h('div', h('b', T('Cuéntame qué quieres', 'Tell me what you want')), h('p', T('De qué va, para quién, qué no puede faltar. Con eso acierto a la primera.', 'What it is about, who it is for, what must be in it. That is how I get it right first time.'))), boton(T('Contarlo', 'Tell me'), encargo, { clase: 'principal' })))
   if (d.encargo.propuesta) col.append(h('div.tarea', icono('bandera', 20), h('div', h('b', d.encargo.propuesta.titulo), h('p', '«' + (d.encargo.propuesta.gancho || '') + '»')), boton(T('Ver las otras', 'See the others'), () => intenta(async () => { await pide('ficha/' + d.id, { encargo: { propuesta: '' } }); repite() }), { clase: 'suave' })))
   if (pensando) return col.append(espera(T('Pensando cómo contarlo', 'Working out how to tell it'), T('Miro lo que has dado, busco qué funciona y te lo enseño aquí en unos minutos.', "I'm going through your material and what works. You'll see it here in a few minutes.")))
@@ -188,13 +188,15 @@ async function publicar(c) {
   const cambiar = (t) => { location.hash = `#/video/${d.id}/editar`; const va = () => (ed?.vista ? ed.ir(t) : setTimeout(va, 200)); setTimeout(va, 300) }
   col.append(h('div.ancho-2', h('div.final.seccion', video, h('label.si-no', ok, T('Lo he visto entero y me vale', "I've watched it through and it's good")), h('div.botones', h('a', { href: d.final, download: `${d.titulo}.mp4` }, boton(T('Descargar', 'Download'), () => {}, { ic: 'guardar' })), boton(T('Carpeta', 'Folder'), () => intenta(() => pide('abrir', { ruta: 'publicar/' + d.carpeta })), { ic: 'carpeta', clase: 'suave' }), h('a', { href: '/api/subtitulos/' + d.id, download: '' }, boton('SRT', () => {}, { ic: 'subs', clase: 'suave', titulo: T('Subtítulos en un archivo', 'Subtitles as a file') })))), der))
   if (r) der.append(h('div.caja', h('div.nota-g', h('div.aro', { style: { '--n': r.nota } }, String(r.nota)), h('div', { style: { flex: 1 } }, h('h2', r.nota >= 90 ? T('Está muy bien', 'Looking great') : r.nota >= 75 ? T('Está bien', 'Looking good') : T('Se puede mejorar', 'Could be better')), h('small', `${dura(r.dura)} · ${n1(r.lufs)} LUFS${r.entiende ? ` · ${T('se entiende el', 'speech clarity')} ${Math.round(r.entiende * 100)} %` : ''}`)), boton(T('Dale otra vuelta', 'Take it further'), () => ia('pulir', '', T('Dale otra vuelta', 'Take it further')), { ic: 'ia' })), curva(r, video),
-    h('div.cosas', [...r.mal.map((x) => ['mal', x]), ...r.ojo.map((x) => ['ojo', x])].map(([k, x]) => h('div.' + k, icono(k === 'mal' ? 'mal' : 'aviso', 16), h('span', x.que), x.t !== undefined && x.t !== null && h('button.suave', { type: 'button', style: { padding: '0 8px' }, onclick: () => cambiar(x.t) }, seg(x.t)))))))
+    h('div.cosas', [...r.mal.map((x) => ['mal', x]), ...r.ojo.map((x) => ['ojo', x])].map(([k, x]) => h('div.' + k, icono(k === 'mal' ? 'mal' : 'aviso', 16), h('span', x.que), x.t !== undefined && x.t !== null && h('button.suave', { type: 'button', style: { padding: '0 8px' }, onclick: () => cambiar(x.t) }, seg(x.t))))),
+    r.mal.length > 0 && h('div.botones', boton(r.mal.length === 1 ? T('Que lo arregle la IA', 'Have the AI fix it') : T('Que los arregle la IA', 'Have the AI fix them'), () => ia('pulir', T('Arregla solo esto y deja lo demás como está:\n', 'Fix only this and leave the rest as it is:\n') + r.mal.map((x) => `- ${x.t !== undefined && x.t !== null ? seg(x.t) + ': ' : ''}${x.que}`).join('\n'), T('Arregla lo que ha salido mal', 'Fix what came out wrong')), { clase: 'principal', ic: 'ia' }))))
   der.append(portada(), textos())
   const mio = turno, cuentas = estado.conectado ? await pide('cuentas').catch((e) => { avisa(e.message, { mal: true }); return {} }) : {}
   if (mio !== turno) return
-  der.append(enRedes(cuentas), carrusel(), variantes())
+  const redes = enRedes(cuentas)
+  der.append(redes, carrusel(), variantes())
   mira()
-  function mira() { dispatchEvent(new CustomEvent('vc:visto', { detail: ok.checked && d.al_dia })) }
+  function mira() { redes?.visto?.(ok.checked && d.al_dia) }
 }
 /** Dónde sube y baja la atención que pide el vídeo */
 function curva(r, video) {
@@ -235,7 +237,7 @@ function enRedes(cuentas) {
   }
   const botones = [boton(T('Programar', 'Schedule'), () => manda(false), { clase: 'principal', ic: 'reloj' }), boton(T('Publicar ya', 'Publish now'), () => manda(true), { ic: 'cohete' })]
   const mira = () => { const hay = lista.some((k) => usa[k].checked); botones.forEach((b) => (b.disabled = !hay || !visto_)); falta.textContent = !visto_ ? T('Antes, míralo entero o marca la casilla de debajo del vídeo.', 'First watch it through, or tick the box under the video.') : !hay ? T('Elige al menos una red.', 'Pick at least one network.') : '' }
-  addEventListener('vc:visto', (e) => { visto_ = !!e.detail; mira() })
+  caja.visto = (si) => { visto_ = !!si; mira() }
   caja.append(h('div.botones', h('div', { style: { width: '230px' } }, hora), botones), h('label.si-no', promo, h('span', T('Promociono algo mío', "I'm promoting something of mine"), h('small', { style: { display: 'block' } }, T('Las redes obligan a avisarlo', 'Networks require disclosing it')))), falta); mira()
   return caja
 }

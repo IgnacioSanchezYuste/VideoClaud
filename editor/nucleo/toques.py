@@ -9,14 +9,16 @@ import copy
 import re
 
 from . import voz
-from .comun import FPS, Fallo, codigo_de
+from .comun import FPS, Fallo, codigo_de, extension
 
-CON_PLANO = ("elementos", "sonidos", "voces")  # listas cuyos elementos pueden colgar de un plano con «plano»
+def con_plano() -> tuple[str, ...]:
+    """Listas cuyos elementos pueden colgar de un plano con «plano»."""
+    return ("elementos", "sonidos", "voces", *getattr(extension(), "CON_PLANO", ()))
 MIN = 2 / FPS
 
 
 def _listas(m: dict):
-    for k in CON_PLANO:
+    for k in con_plano():
         if isinstance(m.get(k), list):
             yield m, k
     if isinstance(m.get("musica"), dict) and m["musica"].get("partes"):
@@ -432,7 +434,7 @@ def haz(video: str, m: dict, op: dict) -> tuple[dict, object]:
         x.cambia(op["ruta"], op["cambios"])
     elif que == "lista":  # sonidos y voces: poner, quitar
         l = x.m.setdefault(op["donde"], [])
-        if op["donde"] not in CON_PLANO:
+        if op["donde"] not in con_plano():
             raise Fallo("Ahí no se puede")
         if "i" in op:
             l.pop(int(op["i"]))

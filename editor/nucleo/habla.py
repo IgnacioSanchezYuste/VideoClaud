@@ -5,7 +5,7 @@ import difflib
 import re
 
 from . import medios
-from .comun import Fallo, busca, clips, codigo_de
+from .comun import Fallo, aviso, busca, clips, codigo_de
 from .comun import plana as llana
 from .texto import transcribe
 
@@ -271,6 +271,15 @@ def _remata(codigo: str, m: dict, dichas: list[dict]) -> dict:
     return m
 
 
+def _intenta(f, *a, si_no=None):
+    """Lo que mejora el primer corte pero no hace falta para tenerlo: si falla, se sigue sin ello."""
+    try:
+        return f(*a)
+    except Exception as e:  # noqa: BLE001
+        aviso(f"{getattr(f, '__name__', '')}: {e}")
+        return si_no
+
+
 def _a_la_vez(codigo: str, m: dict) -> dict:
     """Lo que se grabó a la vez: se corta por una cámara, se oye el mejor micro y las demás son otros ángulos: {base: [las otras]}."""
     from . import juntos
@@ -288,8 +297,8 @@ def montaje_de(video: str, ruta, ws: list[dict], estilo: str | None = None) -> d
     codigo = codigo_de(video)
     m, tope = _base(codigo, estilo, True)
     ts = [y for x in trozos(ws, medios.datos(ruta)["dura"]) for y in parte(x, ws, tope) if y["a"] - y["de"] > 0.22]
-    angulos = _a_la_vez(codigo, m)
-    dialogo = charla.mira(codigo, ruta) if medios.datos(ruta)["dura"] < 900 else None
+    angulos = _intenta(_a_la_vez, codigo, m, si_no={})
+    dialogo = _intenta(charla.mira, codigo, ruta) if medios.datos(ruta)["dura"] < 900 else None
     if dialogo and (ps := charla.planos(dialogo, ts, tope, m["formato"])):
         m["planos"] += ps
     else:
@@ -313,14 +322,14 @@ def primer_corte(video: str, estilo: str | None = None) -> dict:
             (hablan if len(ws) >= 4 and len(ws) / max(1.0, medios.datos(c)["dura"]) > 0.25 else mudos).append(c)
     m, tope = _base(codigo, estilo, bool(hablan))
     from . import charla
-    angulos = _a_la_vez(codigo, m)
+    angulos = _intenta(_a_la_vez, codigo, m, si_no={})
     for base, otras in angulos.items():
         hablan, mudos = [c for c in hablan if c not in otras], [c for c in mudos if c not in otras]
         if m.get("micro") and (b := busca(codigo, base)) in mudos and charla.oye(codigo, b):  # a la cámara no se le entendía, pero al micro sí
             mudos.remove(b)
             hablan.append(b)
     lineas, segs, dichas = [x["dice"] for x in canal.guion(codigo).get("planos", []) if x.get("dice")], [], []
-    dialogo = charla.mira(codigo, hablan[0]) if len(hablan) == 1 and medios.datos(hablan[0])["dura"] < 900 else None
+    dialogo = _intenta(charla.mira, codigo, hablan[0]) if len(hablan) == 1 and medios.datos(hablan[0])["dura"] < 900 else None
     for c in hablan:
         ws, ts = charla.oye(codigo, c), None
         if len(lineas) >= 2 and len(hablan) == 1:  # con guion se sabe qué hay que decir: la última toma buena de cada frase

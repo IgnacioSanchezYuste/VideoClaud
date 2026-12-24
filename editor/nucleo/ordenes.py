@@ -9,7 +9,7 @@ import sys
 import time
 from pathlib import Path
 
-from .comun import APP, FORMATOS, Fallo, avance, busca, calla, carpeta, clips, codigo_de, di, dos, escribe, huella, lee, nombra, sitio, usa
+from .comun import APP, FORMATOS, Fallo, avance, busca, calla, carpeta, clips, codigo_de, di, dos, escribe, extension, huella, lee, nombra, sitio, usa
 
 
 # ---------------------------------------------------------------- lo que hace falta tener instalado
@@ -222,9 +222,9 @@ def main(argv: list[str] | None = None) -> int:
     orden("audio", "el sonido del vídeo hecho, en un MP3")
     orden("nuevo", "crea un vídeo", "titulo", ("--tipo", {"default": "idea"}), ("--encargo", {"help": "JSON"}), video=False)
     orden("version", "otra versión de un vídeo con los mismos clips", "que", ("--titulo", {}), ("--idioma", {}), ("--formato", {"choices": list(FORMATOS)}))
-    orden("piezas", "todo lo que se puede poner encima del vídeo", ("que", {"nargs": "?"}), video=False)
+    orden("piezas", "todo lo que se puede poner encima del vídeo; con sus nombres, los campos de cada una", ("que", {"nargs": "*"}), video=False)
     orden("estilos", "los estilos, o la guía de uno", ("id", {"nargs": "?"}), video=False)
-    orden("sonidos", "efectos de sonido", ("que", {"nargs": "?"}), video=False)
+    orden("sonidos", "efectos de sonido; se pueden buscar varios a la vez", ("que", {"nargs": "*"}), video=False)
     orden("iconos", "busca iconos (en inglés)", "que", video=False)
     orden("voces", "las voces que leen", video=False)
     orden("generos", "los géneros de música", video=False)
@@ -235,6 +235,9 @@ def main(argv: list[str] | None = None) -> int:
     orden("pregunta", "pregunta a la persona con una tarjeta en la app y espera la respuesta", "texto", ("opciones", {"nargs": "*"}), video=False)
     orden("recuerda", "apunta un gusto para siempre", "que", video=False)
     orden("numeros", "trae las estadísticas de las redes", video=False)
+    mias = getattr(extension(), "MIAS", {}) if not (argv or sys.argv[1:])[:1] == ["--taller"] else {}
+    for k, (ayuda, args, _) in mias.items():  # las del repo que lleva el editor dentro
+        orden(k, ayuda, *args, video=False)
     a = p.parse_args(argv)
     if not a.orden:
         p.print_help()
@@ -244,7 +247,7 @@ def main(argv: list[str] | None = None) -> int:
     elif c := next((x for x in (Path.cwd(), *Path.cwd().parents) if (x / "canal.json").exists() and x.parent.name == "canales"), None):
         usa(c.parent.parent, c.name)  # se está trabajando dentro de la carpeta de un canal
     try:
-        return _haz(a) or 0
+        return (mias[a.orden][2](a) if a.orden in mias else _haz(a)) or 0
     except Fallo as e:
         print(f"✗ {e}", file=sys.stderr)
         return 1
@@ -372,11 +375,13 @@ def _haz(a) -> int | None:
         c = canal.hermano(v, a.que, a.titulo, **{k: x for k, x in (("idioma", a.idioma), ("formato", a.formato)) if x})
         di(f"{c} en {nombra(carpeta(c))}")
     elif o == "piezas":
-        piezas(a.que)
+        for x in a.que or [None]:
+            piezas(x)
     elif o == "estilos":
         ver_estilos(a.id)
     elif o == "sonidos":
-        sonidos(a.que)
+        for x in a.que or [None]:
+            sonidos(x)
     elif o == "iconos":
         iconos(a.que)
     elif o == "voces":

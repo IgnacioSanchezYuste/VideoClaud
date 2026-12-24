@@ -27,7 +27,8 @@ from nucleo.comun import APP, FORMATOS, Fallo, ajustes_ordenador, calla, carpeta
 from . import agente, piloto as mod_piloto, tablero
 
 PRODUCTO = version.esta()
-PUERTO = int(os.environ.get("VC_PUERTO") or 4848)
+CASERO = int(comun.PROPIO.get("puerto", 4848))
+PUERTO = int(os.environ.get("VC_PUERTO") or CASERO)
 WEB = Path(__file__).parent / "web"
 VALE = comun.VIDEO | comun.FOTO | comun.AUDIO
 for tipo, ext in (("text/javascript", ".js"), ("text/javascript", ".mjs"), ("font/woff2", ".woff2"), ("model/gltf-binary", ".glb"), ("image/webp", ".webp"), ("application/wasm", ".wasm"), ("image/svg+xml", ".svg")):
@@ -233,10 +234,10 @@ def _actualiza(p):
 
 
 def _reabre() -> None:
-    lanza, mas = APP / ("VideoClaud.cmd" if os.name == "nt" else "VideoClaud.command"), ["--callado", *(["--puerto", str(PUERTO)] if PUERTO != 4848 else [])]
+    lanza, mas = APP / ("VideoClaud.cmd" if os.name == "nt" else "VideoClaud.command"), ["--callado", *(["--puerto", str(PUERTO)] if PUERTO != CASERO else [])]
     if os.name == "nt":
         subprocess.Popen(f'start "" "{lanza}" {" ".join(mas)}', shell=True, cwd=APP)
-    elif sys.platform == "darwin" and PUERTO == 4848:
+    elif sys.platform == "darwin" and PUERTO == CASERO:
         subprocess.Popen(["open", str(lanza)])
     else:
         subprocess.Popen([str(lanza), *mas], cwd=APP, start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

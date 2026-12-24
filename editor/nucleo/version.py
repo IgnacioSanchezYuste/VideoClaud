@@ -12,7 +12,7 @@ import zipfile
 from pathlib import PurePosixPath
 
 from . import comun
-from .comun import APP, Fallo, a_medias, acaba, calla, dos, escribe, lee, sitio
+from .comun import APP, PROPIO, Fallo, a_medias, acaba, calla, dos, escribe, lee, sitio
 
 RAW, ZIP = os.environ.get("VC_RAW") or "https://raw.githubusercontent.com", os.environ.get("VC_ZIP") or "https://codeload.github.com"
 PIEZAS = ("editor/requisitos.txt", "package-lock.json")  # si cambian, hay que volver a instalar
@@ -28,7 +28,7 @@ def _num(v) -> tuple:
 
 
 def esta() -> dict:
-    return lee(APP / "editor/producto.json", {"nombre": "VideoClaud", "version": "1"})
+    return {**lee(APP / "editor/producto.json", {"nombre": "VideoClaud", "version": "1"}), **{k: PROPIO[k] for k in ("nombre", "icono", "acento") if k in PROPIO}}
 
 
 def nueva(ya: bool = False) -> dict | None:

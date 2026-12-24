@@ -22,7 +22,8 @@ from pathlib import Path
 from urllib.parse import quote
 
 APP = Path(__file__).resolve().parents[2]
-CASA = Path(os.environ.get("VC_CASA") or Path.home() / ".videoclaud")  # ajustes del ordenador y modelos de IA bajados
+PROPIO = json.loads((APP / "sitio.json").read_text("utf-8")) if (APP / "sitio.json").exists() else {}  # solo si el editor va dentro del repo de alguien
+CASA = Path(os.environ.get("VC_CASA") or PROPIO.get("casa") or Path.home() / ".videoclaud").expanduser()  # ajustes del ordenador y modelos de IA bajados
 VIDEO, FOTO, AUDIO = {".mp4", ".mov", ".mkv", ".webm", ".m4v", ".avi", ".3gp", ".mts"}, {".jpg", ".jpeg", ".png", ".webp", ".heic", ".avif"}, {".wav", ".mp3", ".m4a", ".aac", ".ogg", ".opus", ".flac"}
 FPS = 30
 SR = 48_000
@@ -106,9 +107,8 @@ def sitio() -> Sitio:
     global _sitio
     with _cerrojo:
         if _sitio is None:
-            propio = lee(APP / "sitio.json")
-            if propio and not os.environ.get("VC_TALLER"):
-                _sitio = Sitio(APP, propio.get("canal", "canal"), propio)
+            if PROPIO and not os.environ.get("VC_TALLER"):
+                _sitio = Sitio(APP, PROPIO.get("canal", "canal"), PROPIO)
             else:
                 taller = Path(os.environ.get("VC_TALLER") or ajustes_ordenador().get("taller") or Path.home() / "VideoClaud")
                 canal = os.environ.get("VC_CANAL") or lee(taller / "taller.json", {}).get("canal") or next((d.name for d in sorted((taller / "canales").glob("*")) if d.is_dir()), "mi-canal")

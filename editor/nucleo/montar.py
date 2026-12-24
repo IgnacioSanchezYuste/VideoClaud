@@ -17,6 +17,8 @@ from .comun import plana as _plana
 from .texto import transcribe
 
 VERSION = 9  # súbela si cambia cómo se hacen los planos: invalida la caché
+MODOS_SUB = ("palabras", "salta", "bloque", "caja", "linea", "maquina")
+FONDOS = ("gris", "desenfoque", "oscuro", "color", "fuera")  # qué se hace con lo que hay detrás de la persona
 CLAVES_PLANO = {"narra", "espera", "respira", "pulsos", "piezas", "clip", "imagen", "escena", "de", "a", "dura", "velocidad", "encuadre", "abajo", "audio", "voz", "quien", "subtitulos", "limpiar", "look", "estabilizar",
                 "antes", "cola", "motivo", "fondo", "entra", "marco", "persona", "congela", "igualar", "tapa", "reves"}
 CLAVES = {"id", "titulo", "estilo", "formato", "planos", "elementos", "voces", "narracion", "sonidos", "musica", "subtitulos", "notas", "objetivo_s", "portada", "efectos", "version", "idioma", "look", "variantes", "persona_fina", "micro", "pitar"}
@@ -72,7 +74,7 @@ def linea(video: str, m: dict) -> list[dict]:
     salen, f = [], 0
     for i, p in enumerate(m["planos"], 1):
         if sobra := {k for k in p if k[0] != "_"} - CLAVES_PLANO - getattr(extension(), "CLAVES_PLANO", set()):
-            raise Fallo(f"Plano {i}: no conozco {', '.join(sorted(sobra))}")
+            raise Fallo(f"Plano {i}: no conozco {', '.join(sorted(sobra))}.{_parecido(min(sobra), CLAVES_PLANO)}")
         p = dict(p, n=i)
         if isinstance(p.get("escena"), str):
             raise Fallo(f'Plano {i}: la escena se escribe {{"escena": {{"tipo": "{p["escena"]}", …}}, "dura": 2}}')
@@ -400,6 +402,8 @@ def subtitulos(m: dict, planos: list[dict], ws: list[dict], voces: list[dict], d
     if isinstance(cfg, dict) and cfg.get("traduce"):
         ws, _ = habla.traducido(ws, cfg["traduce"])
     cfg = {**est["subtitulos"], **(cfg if isinstance(cfg, dict) else {})}
+    if (modo := cfg.get("modo") or MODOS_SUB[0]) not in MODOS_SUB:
+        raise Fallo(f"No existe el modo de subtítulos «{modo}». Hay: {', '.join(MODOS_SUB)}.{_parecido(modo, MODOS_SUB)}")
     claves, fuera = {_plana(c) for c in cfg.get("resaltar", [])}, {_plana(k): v for k, v in cfg.get("corrige", {}).items()}
     tope, letras, idioma, tacos = cfg.get("palabras", 4), cfg.get("letras", 20), m.get("idioma", "*"), {_plana(x) for x in m.get("pitar") or []}
     por = {"p": {p["n"]: p for p in planos}, "v": dict(enumerate(voces)), "d": dict(enumerate(dichos))}
@@ -474,7 +478,11 @@ def _archivos(e, video: str, usados: list[Path], insertos: list[dict] | None = N
 
 @lru_cache(1)
 def _catalogo() -> dict:
-    return lee(APP / "editor/capa/piezas/catalogo.json", {})
+    """Las piezas del programa y las del repo que lo lleva dentro."""
+    cat, d = lee(APP / "editor/capa/piezas/catalogo.json", {}), sitio().extension
+    if not d or not (mas := lee(d / "catalogo.json", {})):
+        return cat
+    return {**cat, **{k: v if k[0] == "_" else {**v, **({"foto": url(d / "piezas" / k)} if (d / "piezas" / f"{k}.jpg").exists() else {})} for k, v in mas.items()}, "_grupos": {**mas.get("_grupos", {}), **cat["_grupos"]}}
 
 
 def _parecido(k: str, hay) -> str:
@@ -620,6 +628,8 @@ def _compuestos(c: dict) -> None:
         per = p.get("persona") or {}
         if isinstance(per, str):
             per = p["persona"] = {"fondo": per}
+        if per and (mal := set(per) - {"fondo", "borde", "color", "baja"} or {x for x in [per.get("fondo")] if x and x not in FONDOS}):
+            raise Fallo(f"Plano {p['n']}: en «persona» no conozco {', '.join(sorted(map(str, mal)))}. Es {', '.join(FONDOS)}, o {{\"fondo\": …, \"borde\": 14, \"color\": \"#ffffff\", \"baja\": 0.2}}")
         if not _lleno(p.get("marco")) or per.get("fondo"):
             dom.append([p["f0"], p["f0"] + p["nf"]])
         elif a and "escena" not in a and not p.get("entra") and not _lleno(a.get("marco")):  # vuelve de un marco a pantalla llena

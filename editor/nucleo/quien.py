@@ -19,7 +19,7 @@ from pathlib import Path
 import numpy as np
 
 from . import medios
-from .comun import Fallo, corre, di, dos, escribe, huella_archivo, lee, modelos, sitio
+from .comun import Fallo, corre, di, dos, escribe, huella, huella_archivo, lee, modelos, sitio
 
 VERSION = 3
 BASE = "https://github.com/k2-fsa/sherpa-onnx/releases/download/"
@@ -66,7 +66,7 @@ def _aparato(cuantos: int):
 
 @lru_cache(64)
 def _turnos(ruta: str, _huella: str, cuantos: int) -> list:
-    f = sitio().trabajo / "quien" / f"{_huella}_{cuantos}_{VERSION}.json"
+    f = sitio().trabajo / "quien" / f"{huella(_huella)}_{cuantos}_{VERSION}.json"
     if (d := lee(f)) is not None:
         return d
     x = medios.sonido(Path(ruta), sr=SR, canales=1).reshape(-1)
@@ -155,7 +155,7 @@ def _escucha_otra_vez(ruta: Path, ws: list[dict]) -> None:
 @lru_cache(32)
 def _palabras(ruta: str, _huella: str, cuantos: int) -> list[dict]:
     from .texto import transcribe
-    f = sitio().trabajo / "quien" / f"p_{_huella}_{cuantos}_{VERSION}.json"
+    f = sitio().trabajo / "quien" / f"p_{huella(_huella)}_{cuantos}_{VERSION}.json"
     if (d := lee(f)) is not None:
         return d
     r = Path(ruta)
@@ -235,7 +235,7 @@ def caras_de(ruta: Path, turnos_: list[list] | None = None, desfase: float = 0.0
     voces = sorted({q for _, _, q in ts})
     if not gente or not voces:
         return {}
-    f = sitio().trabajo / "quien" / f"c_{huella_archivo(ruta)}_{VERSION}_{len(ts)}_{round(desfase * 100)}.json"
+    f = sitio().trabajo / "quien" / f"c_{huella(huella_archivo(ruta))}_{VERSION}_{len(ts)}_{round(desfase * 100)}.json"
     if (d := lee(f)) is not None:
         return {int(k): v for k, v in d.items()}
     dura = medios.datos(ruta)["dura"]
