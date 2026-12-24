@@ -10,8 +10,14 @@ export async function graba({ video, plano, texto = '', modo = 'camara' }, alAca
   dentro.append(...palabras.flatMap((w) => [h('span', w), ' ']))
   const cams = h('select', { 'aria-label': T('Cámara', 'Camera'), onchange: () => abre() }), mics = h('select', { 'aria-label': T('Micrófono', 'Microphone'), onchange: () => abre() })
   const rojo = h('button.boton-rojo', { type: 'button', title: T('Grabar', 'Record'), onclick: () => (anda ? para() : empieza()) }), reloj = h('b', '0:00')
-  const cierra = () => { vivo = false; anda = false; flujo?.getTracks().forEach((t) => t.stop()); audio?.close(); removeEventListener('keydown', tecla); caja.remove() }
-  const pie = h('footer'), caja = h('div.graba', v, lee, cuenta, pie)
+  const cierra = () => { vivo = false; anda = false; flujo?.getTracks().forEach((t) => t.stop()); audio?.close(); removeEventListener('keydown', tecla); removeEventListener('resize', recuadra); caja.remove() }
+  const pie = h('footer'), corte = h('div.corte-v', { title: T('Lo que se va a ver', 'What will be seen') }), caja = h('div.graba', v, corte, lee, cuenta, pie)
+  const recuadra = () => { // con la cámara tumbada y un vídeo vertical, qué parte se aprovecha
+    const [a, b] = (estado.perfil?.formato || '9:16').split(':').map(Number), alto = v.videoHeight / v.videoWidth
+    corte.hidden = modo !== 'camara' || !v.videoWidth || alto > (b / a) * 0.95
+    if (!corte.hidden) { const r = v.getBoundingClientRect(), k = Math.min(r.width / v.videoWidth, r.height / v.videoHeight), H = v.videoHeight * k; Object.assign(corte.style, { height: H + 'px', width: (H * a) / b + 'px' }) }
+  }
+  v.onloadedmetadata = v.onresize = recuadra; addEventListener('resize', recuadra)
   const mandos = () => pie.replaceChildren(boton('', cierra, { ic: 'mal', titulo: T('Cerrar', 'Close'), clase: 'redondo' }), modo === 'camara' ? cams : '', mics, h('div.nivel', { title: T('Que se mueva cuando hables', 'It should move when you talk') }, nivel), rojo, reloj, texto && h('label.si-no', { title: T('A qué velocidad pasa el texto', 'How fast the text scrolls') }, icono('texto'), h('input', { type: 'range', min: 1, max: 5, step: 0.1, value: vel, style: { width: '110px' }, oninput: (e) => { vel = +e.target.value; localStorage.vel = vel } })),
     boton(modo === 'camara' ? T('Mi pantalla', 'My screen') : T('Mi cámara', 'My camera'), () => { modo = modo === 'camara' ? 'pantalla' : 'camara'; mandos(); abre() }, { ic: modo === 'camara' ? 'pantalla' : 'camara' }))
   const tecla = (e) => { if (e.key === 'Escape') cierra(); if (e.key === ' ' && e.target.tagName !== 'SELECT') { e.preventDefault(); anda ? para() : empieza() } }
@@ -51,9 +57,9 @@ export async function graba({ video, plano, texto = '', modo = 'camara' }, alAca
   function para() { anda = false; rojo.classList.remove('va'); grab?.state === 'recording' && grab.stop() }
   function acaba() {
     if (!vivo) return
-    const b = new Blob(trozos, { type: trozos[0]?.type || 'video/webm' }), u = URL.createObjectURL(b), va = h('video', { src: u, controls: true, autoplay: true, playsInline: true, style: { background: '#000', zIndex: 2 } })
-    caja.insertBefore(va, pie); lee.hidden = true
-    const otra = () => { va.remove(); URL.revokeObjectURL(u); lee.hidden = !texto; dentro.style.transform = ''; mandos() }
+    const b = new Blob(trozos, { type: trozos[0]?.type || 'video/webm' }), u = URL.createObjectURL(b), va = h('video', { src: u, controls: true, autoplay: true, playsInline: true, style: { background: '#000', height: 'calc(100% - 104px)' } })
+    caja.insertBefore(va, pie); lee.hidden = corte.hidden = v.hidden = true
+    const otra = () => { va.remove(); URL.revokeObjectURL(u); lee.hidden = !texto; v.hidden = false; recuadra(); dentro.style.transform = ''; mandos() }
     pie.replaceChildren(boton(T('Repetir', 'Again'), otra, { ic: 'otra' }), boton(T('Me quedo con esta', 'Keep this one'), (e) => intenta(async () => { va.pause(); const r = await sube({ video, nombre: `${modo === 'pantalla' ? 'pantalla' : 'toma'}.${b.type.includes('mp4') ? 'mp4' : 'webm'}`, grabado: 1, ...(plano ? { plano } : {}) }, b, (x) => (e.target.textContent = Math.round(x * 100) + ' %')); cierra(); alAcabar(r) }, e.currentTarget), { clase: 'principal grande', ic: 'bien' }))
   }
   document.body.append(caja); addEventListener('keydown', tecla); mandos(); await abre()

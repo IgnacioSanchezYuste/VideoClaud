@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0b0d">
+<title>VideoClaud</title>
+<style>
+@font-face { font-family: Letra; src: url(fuente.woff2); font-weight: 100 900 }
+* { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent }
+body { background: #0b0b0d; color: #f4f4f1; font: 17px/1.45 Letra, system-ui, sans-serif; padding: max(22px, env(safe-area-inset-top)) 16px 70px; --a: #d9ff2b }
+h1 { font-size: 31px; font-weight: 700; letter-spacing: -.03em; line-height: 1.1; margin-bottom: 6px } h2 { font-size: 20px; font-weight: 650; letter-spacing: -.015em; line-height: 1.2 } h2.t { margin: 34px 0 12px; font-size: 23px }
+p, small { color: #a5a5ae } header { margin-bottom: 24px }
+details { background: #151518; border: 1px solid #28282e; border-radius: 18px; margin-bottom: 12px; overflow: hidden } summary { list-style: none; padding: 18px 17px; display: flex; justify-content: space-between; gap: 12px; align-items: center } summary::-webkit-details-marker { display: none } summary span { color: #a5a5ae; white-space: nowrap; font-size: 15px } summary span.ya { color: var(--a) }
+.dentro { padding: 0 17px 17px } .plano { border-top: 1px solid #28282e; padding: 18px 0 }
+.que { display: grid; grid-template-columns: 34px 1fr; gap: 12px } .n { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: #2b2b32; font-weight: 700; font-size: 15px } .hecho .n { background: var(--a); color: #0b0b0d }
+.dice { color: #f4f4f1; font-size: 21px; line-height: 1.35; font-weight: 500; margin-bottom: 7px } .ve { color: #d4d4da } .consejo { font-size: 15px; margin-top: 7px }
+.botones { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 14px } label, button, a.b { flex: 1 1 130px; display: grid; place-items: center; min-height: 52px; border-radius: 14px; background: #26262c; color: inherit; font: 600 16px/1.2 Letra, system-ui, sans-serif; text-align: center; text-decoration: none; border: 0; padding: 0 12px } .g { background: var(--a) !important; color: #0b0b0d !important }
+input { position: absolute; opacity: 0; width: 1px; height: 1px }
+.sube { height: 38px; background: #26262c; border-radius: 11px; margin-top: 10px; overflow: hidden; position: relative } .sube i { position: absolute; inset: 0 auto 0 0; background: #46561a } .sube span { position: relative; display: block; padding: 0 13px; line-height: 38px; font-size: 15px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis } .sube.mal { background: #ff5c49; color: #0b0b0d }
+video { width: 100%; border-radius: 14px; background: #000 } .texto { white-space: pre-wrap; background: #0b0b0d; border-radius: 12px; padding: 13px; font-size: 15px; color: #d4d4da; max-height: 190px; overflow: auto; margin-top: 12px }
+.lee { position: fixed; inset: 0; background: #000; z-index: 5; overflow: hidden; touch-action: none } .lee .t { position: absolute; left: 22px; right: 22px; top: 42vh; font-size: 11.5vw; line-height: 1.22; font-weight: 650; letter-spacing: -.02em; will-change: transform } .lee.espejo .t { transform-origin: 50% 0 }
+.lee .marca { position: absolute; left: 0; right: 0; top: 42vh; height: 3px; background: var(--a); opacity: .6 } .lee .m { position: absolute; left: 0; right: 0; bottom: 0; display: flex; gap: 9px; padding: 14px 16px max(18px, env(safe-area-inset-bottom)); background: linear-gradient(transparent, #000 45%) } .lee button { flex: 1 }
+</style>
+<body><header><h1></h1><p></p></header><main></main>
+<script type="module">
+const main = document.querySelector('main'), $ = (s) => document.querySelector(s)
+let en = false, subiendo = 0
+const T = (a, b) => (en ? b : a)
+const n = (tag, props = {}, ...h) => { const e = Object.assign(document.createElement(tag), props); e.append(...h.flat().filter(Boolean)); return e }
+const abiertos = new Set()
+addEventListener('beforeunload', (e) => { if (subiendo) e.preventDefault() })
+
+function sube(video, plano, archivos, donde) {
+  for (const a of archivos) {
+    const i = n('i'), s = n('span', {}, a.name), b = n('div', { className: 'sube' }, i, s)
+    donde.append(b)
+    const prueba = (veces) => {
+      const x = new XMLHttpRequest(); subiendo++
+      x.open('POST', `subir?video=${video}&nombre=${encodeURIComponent(a.name)}${plano ? '&plano=' + plano : ''}`)
+      x.upload.onprogress = (e) => { i.style.width = (e.loaded / e.total) * 100 + '%'; s.textContent = `${Math.round((e.loaded / e.total) * 100)} % · ${T('no cierres esto', 'keep this open')}` }
+      x.onload = () => { subiendo--; if (x.status === 200) { s.textContent = T('Ya está en el ordenador ✓', 'It is on your computer ✓'); if (!subiendo) setTimeout(carga, 900) } else mal() }
+      const mal = () => { b.classList.add('mal'); s.textContent = T('No ha llegado. Toca para probar otra vez', "It didn't arrive. Tap to try again"); b.onclick = () => { b.onclick = null; b.classList.remove('mal'); prueba(3) } }
+      x.onerror = () => { subiendo--; if (veces > 1) { s.textContent = T('Se ha cortado: lo intento otra vez…', 'Connection dropped: trying again…'); setTimeout(() => prueba(veces - 1), 1800) } else mal() }
+      x.send(a)
+    }
+    prueba(3)
+  }
+}
+const elige = (texto, clase, video, plano, donde, camara) => n('label', { className: clase }, texto, Object.assign(n('input', { type: 'file', accept: 'video/*' + (camara ? '' : ',image/*,audio/*'), multiple: !camara, onchange: (e) => sube(video, plano, e.target.files, donde) }), camara ? { capture: camara } : {}))
+
+/** El texto a pantalla completa, subiendo solo: para leer mientras te graba otra cámara */
+function lee(texto, segundos) {
+  const t = n('div', { className: 't' }, texto), capa = n('div', { className: 'lee' }, t, n('i', { className: 'marca' }))
+  let y = 0, va = false, antes = 0, v = 0
+  const alto = () => t.offsetHeight, ritmo = () => (v ||= alto() / Math.max(4, segundos || texto.split(/\s+/).length / 2.5))
+  const tic = (ahora) => { if (!capa.isConnected) return; if (va) y = Math.min(alto() + 40, y + ritmo() * Math.min(0.1, (ahora - antes) / 1000)); antes = ahora; t.style.transform = `translateY(${-y}px)`; requestAnimationFrame(tic) }
+  const play = n('button', { className: 'g', onclick: () => { va = !va; if (va && y >= alto()) y = 0; play.textContent = va ? T('Parar', 'Stop') : T('Leer', 'Read') } }, T('Leer', 'Read'))
+  let dedo = null
+  capa.addEventListener('pointerdown', (e) => { if (e.target.closest('button')) return; dedo = [e.clientY, y] }); capa.addEventListener('pointermove', (e) => { if (dedo) y = Math.max(0, dedo[1] + dedo[0] - e.clientY) }); capa.addEventListener('pointerup', () => (dedo = null))
+  capa.append(n('div', { className: 'm' }, n('button', { onclick: () => (v = ritmo() * 0.85) }, T('Más lento', 'Slower')), play, n('button', { onclick: () => (v = ritmo() * 1.18) }, T('Más rápido', 'Faster')), n('button', { onclick: () => capa.remove() }, T('Cerrar', 'Close'))))
+  document.body.append(capa); requestAnimationFrame(tic)
+}
+function copia(texto, b) {
+  const a = n('textarea', { value: texto }); a.style.cssText = 'position:fixed;top:0;opacity:0'; document.body.append(a); a.select(); a.setSelectionRange(0, texto.length)
+  const bien = document.execCommand('copy'); a.remove(); const antes = b.textContent
+  b.textContent = bien ? T('Copiado ✓', 'Copied ✓') : T('Mantén pulsado el texto', 'Press and hold the text'); setTimeout(() => (b.textContent = antes), 1800)
+}
+
+const botonera = (v, p, d) => [elige(T('Subir el clip', 'Upload the clip'), 'g', v.id, p, d), elige(T('Grabar aquí', 'Record here'), '', v.id, p, d, 'environment')]
+function plano(v, p) {
+  const d = n('div')
+  return n('div', { className: 'plano' + (p.clips ? ' hecho' : '') }, n('div', { className: 'que' }, n('b', { className: 'n' }, p.clips ? '✓' : String(p.n)),
+    n('div', {}, p.dice && n('p', { className: 'dice' }, `«${p.dice}»`), p.ve && n('p', { className: 've' }, p.ve), p.consejo && n('p', { className: 'consejo' }, p.consejo, p.segundos ? ` · ≈ ${Math.round(p.segundos)} s` : ''))),
+    n('div', { className: 'botones' }, ...botonera(v, p.n, d), p.dice && n('button', { onclick: () => lee(p.dice, p.segundos) }, T('Leerlo en grande', 'Teleprompter'))), d)
+}
+const guarda = (c, id) => { c.open = abiertos.has(id); c.ontoggle = () => { c.open ? abiertos.add(id) : abiertos.delete(id); c.abre?.() }; return c }
+
+async function carga() {
+  let d
+  try { d = await (await fetch('lista')).json() } catch { return main.replaceChildren(n('p', {}, T('No llego al ordenador. Mira que esté encendido, con la app abierta y en la misma wifi.', "Can't reach your computer. Check that it is on, with the app open and on the same Wi-Fi."))) }
+  en = d.idioma === 'en'; document.documentElement.lang = en ? 'en' : 'es'; document.title = d.nombre
+  $('h1').textContent = T('¿Qué grabamos?', 'What are we filming?')
+  $('header p').textContent = T('Graba con la cámara de siempre, que sale mejor, y sube cada clip en su sitio.', 'Film with your normal camera app, it looks better, then upload each clip where it goes.')
+  if (d.grabar.length === 1) abiertos.add(d.grabar[0].id)
+  main.replaceChildren(...d.grabar.map((v) => {
+    const quedan = v.planos.filter((p) => !p.clips).length, d2 = n('div')
+    return guarda(n('details', {}, n('summary', {}, n('h2', {}, v.titulo), n('span', { className: v.planos.length && !quedan ? 'ya' : '' }, !v.planos.length ? (v.clips ? `${v.clips} clips` : T('sube clips', 'add clips')) : quedan ? T(`quedan ${quedan}`, `${quedan} left`) : T('todo ✓', 'all done ✓'))),
+      n('div', { className: 'dentro' }, (v.donde || v.necesita) && n('p', { style: 'margin-bottom:14px' }, [v.donde, v.necesita && `${T('Necesitas', 'You need')}: ${[].concat(v.necesita).join(', ')}`].filter(Boolean).join(' · ')), ...v.planos.map((p) => plano(v, p)),
+        n('div', { className: 'plano' }, v.planos.length ? n('small', {}, T('Otra cosa que haya pasado mientras grababas:', 'Anything else that happened while filming:')) : '', n('div', { className: 'botones' }, ...botonera(v, null, d2)), d2))), v.id)
+  }), d.grabar.length ? '' : n('p', {}, T('No hay nada que grabar ahora mismo.', 'Nothing to film right now.')), d.ver.length ? n('h2', { className: 't' }, T('Listos para publicar', 'Ready to post')) : '', ...d.ver.map((v) => {
+    const c = guarda(n('details', {}, n('summary', {}, n('h2', {}, v.titulo)), n('div', { className: 'dentro' })), v.id), en_ = c.lastChild
+    c.abre = () => {
+      if (!c.open || en_.childNodes.length) return
+      en_.append(n('video', { src: `video/${v.id}.mp4`, controls: true, playsInline: true, preload: 'metadata' }), n('div', { className: 'botones' }, n('a', { className: 'b g', href: `video/${v.id}.mp4`, download: `${v.titulo}.mp4` }, T('Guardar en el móvil', 'Save to phone')), v.portada && n('a', { className: 'b', href: `portada/${v.id}.jpg`, download: `${v.titulo}.jpg` }, T('La portada', 'The cover'))))
+      const nombres = Object.entries(v.textos || {}); if (!nombres.length) return
+      const caja = n('div', { className: 'texto' }), pon = (t) => { caja.textContent = t }
+      const filas = n('div', { className: 'botones' }, nombres.map(([k, [nombre, t]]) => n('button', { onclick: (e) => { pon(t); copia(t, e.target) } }, T('Copiar para ', 'Copy for ') + nombre)))
+      pon(nombres[0][1][1]); en_.append(caja, filas)
+    }
+    if (c.open) c.abre(); return c
+  }))
+}
+carga()
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !subiendo && !$('.lee')) carga() })
+</script>
+</body></html>

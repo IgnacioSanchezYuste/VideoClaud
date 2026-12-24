@@ -941,6 +941,12 @@ class Movil(Peticion):
             return self.manda(b"No", "text/plain", 403)
         self.intenta(lambda: self.pide(r))
 
+    @staticmethod
+    def listo(v: dict) -> dict:
+        """Lo que hace falta para publicarlo a mano desde el móvil."""
+        suyas = [k for k in canal.REDES if canal.perfil()["redes"].get(k)] or ["tiktok", "instagram", "youtube"]
+        return {"id": v["id"], "titulo": v["titulo"], "portada": bool(v["portada"]), "textos": {k: [canal.REDES[k], x] for k in suyas if (x := entrega.texto_para(v["id"], k))}}
+
     def pide(self, r: str):
         if r == "/":
             return self.archivo(WEB / "movil.html")
@@ -954,9 +960,9 @@ class Movil(Peticion):
                     g = canal.guion(v["id"])
                     hechos = [x["plano"] for x in tablero.lista_clips(v["id"])]
                     grabar.append({k: v[k] for k in ("id", "titulo", "clips")} | {"necesita": g.get("necesita"), "donde": g.get("donde"), "planos": [{"n": i, "clips": hechos.count(i), **{k: x.get(k) for k in ("ve", "dice", "consejo", "tipo", "segundos")}} for i, x in enumerate(g.get("planos", []), 1)]})
-            return self.manda({"nombre": PRODUCTO["nombre"], "idioma": ajustes_ordenador().get("idioma", "es"), "color": canal.marca().get("color"), "grabar": grabar[::-1], "ver": [{"id": v["id"], "titulo": v["titulo"]} for v in t if v["final"]][::-1]})
-        if m := re.fullmatch(r"/video/(V\d+)\.mp4", r):
-            return self.archivo(sitio().publicar / carpeta(m[1]).name / f"{m[1]}.mp4")
+            return self.manda({"nombre": PRODUCTO["nombre"], "idioma": ajustes_ordenador().get("idioma", "es"), "color": canal.marca().get("color"), "grabar": grabar[::-1], "ver": [self.listo(v) for v in t if v["final"]][::-1]})
+        if m := re.fullmatch(r"/(video|portada)/(V\d+)\.(mp4|jpg)", r):
+            return self.archivo(sitio().publicar / carpeta(m[2]).name / ("portada.jpg" if m[1] == "portada" else f"{m[2]}.mp4"))
         return self.manda(b"No", "text/plain", 404)
 
     def do_POST(self):
