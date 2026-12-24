@@ -49,7 +49,7 @@ def encargos() -> dict:
 def claude() -> str | None:
     """El Claude Code instalado. En Windows, mejor el .exe que el .cmd de npm."""
     if x := os.environ.get("VC_CLAUDE"):
-        return x
+        return None if x == "no" else x
     casa = Path.home() / ".local/bin"
     for x in (shutil.which("claude.exe"), str(casa / "claude.exe") if (casa / "claude.exe").exists() else None, shutil.which("claude"), str(casa / "claude") if (casa / "claude").exists() else None, *(p for p in ("/opt/homebrew/bin/claude", "/usr/local/bin/claude") if os.path.exists(p))):
         if x:

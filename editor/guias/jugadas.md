@@ -22,6 +22,15 @@ La imagen se congela en el gesto más raro, la persona se recorta como una pegat
 ```
 Calla la música mientras está congelado: `{"plano": 2, "pasa": "calla", "dura": 1.8}` en `musica.partes`.
 
+## Un cartel que la persigue
+La etiqueta va pegada a su cabeza y se mueve con ella, como si estuviera en la escena. Para lo que piensa y no dice, para poner nombre a cada uno o para un marco que la «detecta».
+
+```json planos
+[{"clip": "yo.mp4", "de": 0.6, "a": 3.4, "encuadre": {"zoom": 1.0, "x": 0.25},
+  "piezas": [{"tipo": "marca", "forma": "esquinas", "sigue": "cara", "en": 0.2}, {"tipo": "rotulo", "texto": "Lleva 9 cafés", "sigue": "cara", "en": 0.7}]}]
+```
+Luce cuando la persona se mueve y la cámara no: aquí, sin `sigue` en el `encuadre`.
+
 ## El silencio
 Lo más fuerte del vídeo se dice sin música, muy cerca y sin nada en pantalla. Funciona porque todo lo demás hacía ruido.
 
@@ -68,6 +77,13 @@ Habla, el vídeo se aparta, la línea sube o se hunde mientras sigue hablando, y
  {"clip": "yo.mp4", "de": 6.0, "a": 7.6, "encuadre": {"sigue": "cara", "zoom": 1.35}}]
 ```
 Los datos, de verdad y con su fuente. Si no los hay, no hay gráfica.
+
+## Los que se van
+Muñecos por toda la pantalla; con la palabra, los que sobran se caen y los que quedan se juntan en el centro. Una proporción que duele de ver.
+
+```json planos
+[{"escena": {"tipo": "proporcion", "parte": 3, "de": 60, "texto": "Quedaron *3*", "caen": 0.9}, "dura": 3.4}]
+```
 
 ## El viaje
 Un mapa que vuela mientras se cuenta. La ruta se dibuja al nombrarla, y la cámara cambia de altura: primero dónde estamos, luego lo lejos que está. Sin `camara`, sale de `vista` en el segundo `vuela` y se abre hasta que cabe todo.

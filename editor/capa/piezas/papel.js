@@ -32,7 +32,7 @@ function tratada(e, ctx) {
   else if (que !== 'color') m.espera = m.espera.then(() => { const V = ctx.vars(e), c = que === 'trama' ? trama(m.im, { ancho: Math.min(1100, m.w), tinta: V['--c-negro'], papel: e.recorta ? '#ffffff' : V['--c-papel'] }) : duotono(m.im, { ancho: Math.min(1100, m.w), oscuro: V['--c-negro'], claro: V['--c-acento'] }); m.n.replaceChildren(c) })
   return m
 }
-const cinta = (r) => { const c = crea('cinta'); c.style.cssText = `transform:rotate(${pon(-8 + r() * 16, 1)}deg)`; return c }
+const cinta = (r) => { const c = crea('celo'); c.style.cssText = `transform:rotate(${pon(-8 + r() * 16, 1)}deg)`; return c }
 /** Entrada de cosas que caen sobre la mesa. */
 function cae(n, k, giro, f = 1) { n.style.transform = `rotate(${pon(giro + (1 - k) * (giro > 0 ? 16 : -16), 2)}deg) scale(${pon(1.5 - 0.5 * k, 3)})`; n.style.opacity = Math.min(lim(k * 4), f) }
 
@@ -43,7 +43,7 @@ export default {
     n.style.cssText = `left:0;top:0;width:${W}px;height:${H}px`
     d.className = 'hoja ' + clase; hoja(d, ctx, { color: clase === 'libro' ? '#f3ead6' : clase === 'carta' ? '#efe3c8' : '#f8f6f0', mancha: clase === 'informe' ? 0.12 : 0.7 })
     d.innerHTML = `${e.sello ? `<div class="sellado">${limpio(e.sello)}</div>` : ''}${e.cabecera ? `<div class="cab">${rico(e.cabecera)}</div>` : ''}${e.titulo ? `<h1>${rico(e.titulo)}</h1>` : ''}${e.autor ? `<div class="aut">${rico(e.autor)}</div>` : ''}<div class="cu">${String(e.texto).split('\n\n').map((p) => `<p>${rico(p)}</p>`).join('')}</div>${e.firma ? `<div class="firma">${limpio(e.firma)}</div>` : ''}`
-    d.style.width = an + 'px'; n.append(d)
+    d.style.width = an + 'px'; n.append(d); const cu = d.querySelector('.cu'), lt = String(e.texto).length; if (lt < 260) cu.style.fontSize = lt < 130 ? '1.5em' : '1.25em' // pocas palabras: que se lean bien
     let ems = [], foco, alto
     return {
       n, d, texto: false, fondo: true,
@@ -51,7 +51,7 @@ export default {
         alto = d.offsetHeight; ems = [...d.querySelectorAll('.cu em, h1 em')]
         const b = d.getBoundingClientRect(), k = b.width / an, rs = ems.flatMap((x) => [...x.getClientRects()]).map((r) => [(r.left - b.left) / k, (r.top - b.top) / k, (r.right - b.left) / k, (r.bottom - b.top) / k])
         if (rs.length) foco = [Math.min(...rs.map((r) => r[0])), Math.min(...rs.map((r) => r[1])), Math.max(...rs.map((r) => r[2])), Math.max(...rs.map((r) => r[3]))]
-        if (foco && foco[2] - foco[0] > an * 0.5) { const q = ems[0].closest('p, h1').getBoundingClientRect(); foco[0] = (q.left - b.left) / k; foco[2] = (q.right - b.left) / k } // casi la línea entera: que no se corte ninguna palabra
+        if (foco && (foco[2] - foco[0] > an * 0.5 || String(e.texto).length < 260)) { const q = ems[0].closest('p, h1').getBoundingClientRect(); foco[0] = (q.left - b.left) / k; foco[2] = (q.right - b.left) / k } // casi la línea entera, o un texto corto: que no se corte ninguna palabra
       },
       pinta(t) {
         const f = ctx.fin(t, e), k = e.ya ? 1 : ctx.entra(t, 0, 0.8), v = e.quieto || !foco ? 0 : curva.suave5(rampa(t, 0.45, 1.25)), g = e.giro ?? -2.4, cy = R.y + R.h / 2

@@ -182,8 +182,9 @@ def ip_local() -> str:
 def muestra_de(e: dict) -> dict:
     """Lo que enseña la galería de un estilo: su vídeo de muestra, si lo tiene, y sus colores."""
     d = next((x for x in e["carpetas"] if (x / "muestra.mp4").exists()), None)
+    v = d and next((x for x in ((d / "muestra.en.mp4",) if ajustes_ordenador().get("idioma") == "en" else ()) if x.exists()), d / "muestra.mp4")
     return {"id": e["id"], "nombre": e["nombre"], "lema": e["lema"], "grupo": e.get("grupo", "propio"), "paletas": e["paletas"], "fuentes": e.get("fuentes", {}), "musica": (e.get("musica") or {}).get("genero"), "voz": e.get("voz"), "propio": not any(x.is_relative_to(APP / "editor/estilos") for x in e["carpetas"][-1:]),
-            "video": tablero.web(d / "muestra.mp4") if d else None, "foto": tablero.web(d / "muestra.jpg") if d and (d / "muestra.jpg").exists() else None}
+            "video": tablero.web(v) if d else None, "foto": tablero.web(d / "muestra.jpg") if d and (d / "muestra.jpg").exists() else None}
 
 
 # ---------------------------------------------------------------- las direcciones

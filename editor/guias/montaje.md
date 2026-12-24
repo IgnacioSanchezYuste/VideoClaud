@@ -55,7 +55,7 @@ Lo demás:
 | `entra` | cómo llega: `"normal"`, `"fuerte"` o `"suave"` (las del estilo), o `{"tipo": "papel", "dura": 0.5}`. Sin nada, corte seco: es lo normal |
 | `tapa` | se sigue oyendo este plano, pero se ve otra cosa: `{"clip": "mesa.mp4", "de": 2}` o `{"imagen": "foto.jpg", "encuadre": {"zoom": [1, 1.1]}}` |
 | `marco` | el vídeo deja sitio a los gráficos: `abajo arriba tarjeta lado burbuja esquina foto cine pantalla fuera`. Con opciones: `{"tipo": "tarjeta", "salta": true, "fondo": "papel"}`; con `salta`, la cabeza se sale de la tarjeta |
-| `persona` | la persona, separada del fondo: `"gris"`, `"desenfoque"`, `"oscuro"`, `"color"`, `"fuera"` (la recorta sobre un fondo dibujado) o `{"fondo": "fuera", "borde": 14, "color": "#ffffff"}` |
+| `persona` | la persona, separada del fondo: `"gris"`, `"desenfoque"`, `"oscuro"`, `"color"`, `"fuera"` (la recorta sobre un fondo dibujado) o `{"fondo": "fuera", "borde": 14, "color": "#ffffff"}`. Recortada baja sola para que el título asome por detrás; `baja` (0 a 0.36) lo fija a mano |
 | `abajo` | pantalla partida: `{"clip": "otro.mp4", "de": 0, "encuadre": {…}}` va en la mitad de abajo |
 | `audio` | `false` lo calla; un número sube o baja su sonido en dB (`-6`) |
 | `antes`, `cola` | el sonido empieza antes o acaba después que la imagen, en segundos: `"antes": 0.2` engancha dos planos |
@@ -75,14 +75,15 @@ Lo demás:
 | `golpes` | `[1.2, 1.8]`: un empujón en cada uno de esos segundos del plano |
 | `puntos` | `[[0, 1, 0.5, 0.5], [1.5, 1.9, 0.7, 0.3]]`: segundo, zoom, x, y. Recorre una foto o una pantalla |
 | `mano` | `1`: cámara en mano. Da vida a planos muy quietos |
+| `aire` | de 0 a 0.35: inventa techo encima de una cabeza pegada al borde, para que quepa un título. Con un título `detras` va solo |
 | `giro` | grados, o `[-1, 1.5]` |
 | `modo` | `"encajar"`: se ve entero, con el fondo borroso. Último recurso: mejor recorta |
 
 ## Una pieza
 `vc piezas` las enseña todas y `vc piezas dato` los campos de una, con un ejemplo. Todas admiten:
 - **Cuándo**: `en` (segundo del vídeo, o del plano si va en `piezas`), `dura`, y lo mejor: `"al_decir": "la palabra"`, que la clava a la voz aunque cambies el montaje (`"casa#2"`: la segunda vez que se dice). `hasta_decir` la quita.
-- **Dónde**: `pos` (`arriba centro abajo`, una altura en px, o `[x, y]`), `ancho`, `alinea`, `escala`, `detras` (detrás de la persona).
-- **Cómo**: `tono` (`acento acento2 papel oscuro`), `ya` (sin entrada), `queda` (sin salida), `sonido` (otro efecto, o `false`), `sin_subtitulos` (los quita mientras está; en las que ya dicen lo mismo va solo).
+- **Dónde**: `pos` (`arriba centro abajo`, una altura en px, o `[x, y]`), `ancho`, `alinea`, `escala`, `detras` (detrás de la persona), `"sigue": "cara"` (va pegada a la cara y se mueve con ella).
+- **Cómo**: `color` (`"#ff5a36"` o uno del estilo: `acento acento2 tinta papel fondo`), `tono` (`acento acento2 papel oscuro`), `ya` (sin entrada), `queda` (sin salida), `sonido` (otro efecto, o `false`), `sin_subtitulos` (los quita mientras está; en las que ya dicen lo mismo va solo).
 
 En los puntos de una lista también vale `al_decir`: cada uno sale al nombrarlo.
 

@@ -1,0 +1,120 @@
+// Usa la app entera como lo haría una persona, en un canal nuevo de una carpeta aparte.
+//   node editor/pruebas/app.mjs [carpeta para las capturas] [--deprisa]      --deprisa: sin hacer el vídeo final
+// No llama a la IA, no publica nada y no toca tus vídeos.
+import { spawn } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { APP, navegador } from '../capa/navegador.mjs'
+
+const args = process.argv.slice(2), deprisa = args.includes('--deprisa'), fotos = args.find((x) => !x.startsWith('--'))
+const PUERTO = 4890, U = `http://127.0.0.1:${PUERTO}/`, TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'vc-prueba-')), TALLER = path.join(TMP, 'taller')
+if (fotos) fs.mkdirSync(fotos, { recursive: true })
+const py = ['.venv/Scripts/python.exe', '.venv/bin/python'].map((x) => path.join(APP, x)).find(fs.existsSync) || 'python3'
+let mal = 0, salida = ''; const t0 = Date.now()
+const ok = (n, b, x = '') => { if (!b) mal++; console.log(`${b ? '✓' : '✗'} ${n}${x && ` · ${x}`}  [${Math.round((Date.now() - t0) / 1000)} s]`) }
+const s = spawn(py, ['editor/vc.py', 'app', '--callado', '--puerto', String(PUERTO)], { cwd: APP, env: { ...process.env, VC_CASA: path.join(TMP, 'casa'), VC_TALLER: TALLER, VC_SIN_PILOTO: '1', VC_CLAUDE: 'no', VC_MODELOS: process.env.VC_MODELOS || path.join(process.env.VC_CASA || path.join(os.homedir(), '.videoclaud'), 'modelos') } })
+s.stdout.on('data', (d) => (salida += d)); s.stderr.on('data', (d) => (salida += d))
+const api = async (r, d) => { const x = await fetch(U + 'api/' + r, d ? { method: 'POST', headers: { 'X-VC': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(d) } : {}); return x.json() }
+let b
+try {
+  for (let i = 0; ; i++) { try { await fetch(U); break } catch { if (i > 80) throw Error('no abre'); await new Promise((r) => setTimeout(r, 500)) } }
+  ok('se abre', true)
+  b = await navegador()
+  const c = await b.newContext({ viewport: { width: 1500, height: 900 }, locale: 'es-ES' }), p = await c.newPage(), errores = []
+  p.setDefaultTimeout(20000)
+  p.on('pageerror', (e) => errores.push(e.message)); p.on('console', (m) => m.type() === 'error' && !/favicon/.test(m.location().url) && errores.push(m.text().slice(0, 200) + ' ' + m.location().url))
+  let nf = 0; const foto = (n) => fotos && p.screenshot({ path: path.join(fotos, `${String(++nf).padStart(2, '0')}-${n}.jpg`), type: 'jpeg', quality: 80 })
+  const quieto = (ms = 350) => p.waitForTimeout(ms), ve = async (r) => { await p.evaluate((r) => (location.hash = r), r); await quieto(900) }
+  const sigue = async () => { await p.click('.entrevista footer .principal'); await quieto(450) }, titulo = () => p.locator('.paso h1').textContent()
+
+  // ---- la primera vez
+  await p.goto(U); await p.waitForSelector('.entrevista'); await foto('hola')
+  await p.locator('.paso button', { hasText: 'Español' }).click(); await quieto(700)
+  await p.locator('.paso input').first().fill('Canal de prueba'); await sigue(); await quieto(700)
+  for (let k = 0; k < 16 && (await p.locator('.entrevista').count()); k++) {
+    const t = await titulo()
+    if (/De qué hablas/.test(t)) await p.locator('.paso textarea').fill('Robots hechos en casa, para gente que no sabe nada de electrónica')
+    else if (/Para quién/.test(t)) await p.locator('.paso textarea').fill('Gente de 25 a 45 que quiere empezar')
+    else if (/Tu marca/.test(t)) await foto('marca')
+    if (/Qué buscas|Qué se ve de ti/.test(t)) { await p.locator('.paso .elige button').first().click(); await quieto(500); if ((await titulo()) !== t) continue }
+    await sigue(); await quieto(300)
+  }
+  await p.waitForFunction(() => !document.querySelector('.entrevista'), null, { timeout: 20000 })
+  const perfil = (await api('todo')).perfil; ok('las preguntas de la primera vez se guardan', /Robots/.test(perfil.que) && perfil.objetivo && perfil.sale, `${perfil.objetivo}, ${perfil.sale}`)
+  await quieto(800); await foto('inicio')
+
+  // ---- un vídeo con un clip
+  await ve('#/nuevo/clips'); await p.setInputFiles('.suelta input', path.join(APP, 'editor/banco/muestras/puente.mp4'))
+  await p.waitForFunction(() => [...document.querySelectorAll('.subida i')].some((x) => x.style.width === '100%'), null, { timeout: 30000 }); await sigue()
+  await p.locator('.paso textarea').fill('Una discusión en un puente sobre robots'); await sigue(); await foto('estilos')
+  await p.locator('.paso .estilo', { hasText: 'Impacto' }).first().click(); await quieto()
+  for (let k = 0; k < 8 && !/Así lo voy a hacer/.test(await titulo()); k++) await sigue()
+  await foto('resumen'); await sigue()
+  await p.waitForURL(/#\/video\/V001/, { timeout: 20000 })
+  await p.waitForSelector('.bloque.plano', { timeout: 300000 }); await quieto(1200)
+  const lee = async () => (await api('video/V001')).montaje, txt = JSON.stringify
+  const m1 = await lee(); ok('hay un primer montaje', m1.planos.length > 1 && m1.estilo, `${m1.planos.length} planos, estilo ${txt(m1.estilo)}`); await foto('editor')
+
+  // ---- tocar la línea de tiempo
+  const listo = async () => { await quieto(300); await p.waitForFunction(() => !document.querySelector('.editor.pensando'), null, { timeout: 90000 }) }
+  const caja = async (l) => { for (let i = 0; i < 60; i++) { const q = await l.boundingBox(); if (q) return q; await quieto(50) } throw Error('no se ve el bloque') }
+  const bloque = (que, i) => p.locator(`.bloque.${que}`).nth(i)
+  await listo()
+  const q = await caja(bloque('plano', 1)); await p.mouse.click(q.x + q.width / 2, q.y + 15); await quieto()
+  const reg = await p.locator('.regla').boundingBox(); await p.mouse.click(q.x + q.width / 2, reg.y + 12); await quieto(); await p.keyboard.press('s'); await listo()
+  ok('partir un plano', (await lee()).planos.length === m1.planos.length + 1)
+  await p.keyboard.press('Delete'); await listo(); ok('quitarlo', (await lee()).planos.length === m1.planos.length)
+  await p.keyboard.press('Control+z'); await listo(); await p.keyboard.press('Control+z'); await listo(); ok('deshacer las dos cosas', txt((await lee()).planos) === txt(m1.planos))
+  await p.keyboard.press('Control+y'); await listo(); ok('rehacer', (await lee()).planos.length === m1.planos.length + 1); await p.keyboard.press('Control+z'); await listo()
+  if (await p.locator('.bloque.pieza').count()) {
+    await bloque('pieza', 0).click(); await quieto(500); const a = p.locator('.dentro textarea').first()
+    if (await a.count()) { await a.fill('Prueba *viva*'); await a.blur(); await listo(); await quieto(500); ok('un texto cambiado se ve al momento', /viva/i.test(await p.frameLocator('iframe').locator('body').innerText())) }
+  }
+  await p.keyboard.press('Escape'); await p.mouse.click(reg.x + 4, reg.y + 12); await quieto(); await p.keyboard.press('Space'); await quieto(1800); await p.keyboard.press('Space'); await quieto()
+  const reloj = await p.locator('.reloj').textContent(); ok('se reproduce', !/^0:00,0/.test(reloj), reloj)
+  await p.locator('.solapas button').nth(1).click(); await quieto(500); await foto('texto'); const palabras = await p.locator('.dentro [data-w], .dentro .palabra').count(); ok('se entiende lo que dicen', palabras > 12, `${palabras} palabras`)
+  await p.locator('.solapas button').nth(2).click(); await quieto(500); await p.locator('.lado .estilo', { hasText: 'Editorial' }).first().click(); await quieto(500); await listo()
+  ok('cambiar de estilo', /editorial/.test(txt((await lee()).estilo))); await foto('otro-estilo'); await p.keyboard.press('Control+z'); await listo()
+  await p.locator('.barra-linea button', { hasText: 'Gráfico' }).click(); await quieto(900); await foto('piezas'); await p.keyboard.press('Escape'); await quieto()
+  ok('sin errores en el editor', !errores.length, errores.splice(0).slice(0, 3).join(' | '))
+
+  // ---- hacerlo
+  if (!deprisa) {
+    await p.locator('.acciones button', { hasText: 'Hacer el vídeo' }).click()
+    let v; const t = Date.now(); do { await quieto(2000); v = await api('video/V001') } while (!(v.al_dia && v.revision) && Date.now() - t < 900000 && (await api('todo')).cola.trabajos.length)
+    ok('el vídeo final', v.al_dia && v.final, `${Math.round((Date.now() - t) / 1000)} s, nota ${v.revision?.nota}${v.revision?.mal?.length ? ' · ' + v.revision.mal.map((x) => x.que).join(' · ') : ''}`)
+    await ve('#/video/V001/publicar'); await p.waitForSelector('.nota-g'); await quieto(2500); await foto('publicar')
+    ok('con su portada y sus subtítulos', v.portada && (await (await fetch(U + 'api/subtitulos/V001')).text()).includes('-->'))
+    await p.locator('.red input[type=url]').first().fill('https://www.tiktok.com/@prueba/video/1'); await p.locator('.red button').first().click(); await quieto(900)
+    ok('apuntar dónde se ha publicado', Object.values((await api('video/V001')).redes).some((r) => r.estado === 'publicado'))
+  }
+
+  // ---- las demás páginas, en los dos idiomas y en estrecho
+  const paginas = ['inicio', 'videos', 'ideas', 'resultados', 'marca', 'ajustes', 'video/V001/guion', 'video/V001/clips', 'video/V001/editar', 'video/V001/publicar', 'nuevo/clips', 'nuevo/idea', 'nuevo/ia', 'nuevo/largo', 'nuevo/copia']
+  const ancho = () => p.evaluate(() => { const m = document.scrollingElement, sobra = m.scrollWidth - innerWidth; return sobra > 1 ? `${sobra} px` : '' })
+  for (const lang of ['es', 'en']) {
+    await api('ordenador', { idioma: lang }); await p.goto(U); await quieto(900); const raro = [], sale = []
+    for (const r of paginas) {
+      await p.setViewportSize({ width: 1500, height: 900 }); await ve('#/' + r); await quieto(500); await foto(`${lang}-${r.replace(/\W/g, '_')}`)
+      if (lang === 'en') raro.push(...(await p.evaluate(() => {
+        const t = []; const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); while (w.nextNode()) if (w.currentNode.parentElement.offsetParent && !w.currentNode.parentElement.closest('style,script,.charla,.titulo-v')) t.push(w.currentNode.data)
+        for (const x of document.querySelectorAll('[title],[placeholder],[aria-label]')) t.push(x.title, x.placeholder, x.getAttribute('aria-label'))
+        return t.filter((x) => x && /[ñ¿¡]|\b(el|la|los|las|que|con|para|una|del|sin|más|vídeos?|tu|todavía|aquí|cuando)\b/i.test(x)).map((x) => x.trim().slice(0, 80))
+      })).filter((x) => !/Una discusión|Canal de prueba|Robots hechos|Gente de|Español/.test(x)).map((x) => `${r}: ${x}`))
+      for (const w of [1024, 720]) { await p.setViewportSize({ width: w, height: 800 }); await quieto(200); const a = await ancho(); if (a) sale.push(`${r} a ${w}: ${a}`) }
+      if (lang === 'es') await foto(`estrecho-${r.replace(/\W/g, '_')}`)
+    }
+    ok(`páginas en ${lang}`, !errores.length, errores.splice(0).slice(0, 4).join(' | ')); ok(`nada se sale por un lado (${lang})`, !sale.length, sale.join(', '))
+    if (lang === 'en') ok('nada sin traducir', !raro.length, [...new Set(raro)].slice(0, 25).join(' | '))
+  }
+
+  // ---- lo que no se debe poder
+  const pide = (r, o = {}) => fetch(U + r, { method: 'POST', body: '{}', ...o }).then((x) => x.status)
+  ok('otra web no puede mandar', (await pide('api/para')) === 403 && (await pide('api/para', { headers: { 'X-VC': '1', Origin: 'https://otra.com' } })) === 403)
+  ok('no enseña lo que no toca', (await fetch(U + '_c/..%2f..%2f..%2fcasa%2fordenador.json')).status >= 400 && (await fetch(U + 'editor/..%2f.git/config')).status >= 400)
+} catch (e) { ok('la prueba llega al final', false, e.message.slice(0, 600) + '\n' + salida.slice(-1500)) } finally {
+  await b?.close(); s.kill(); await new Promise((r) => setTimeout(r, 800)); try { fs.rmSync(TMP, { recursive: true, force: true, maxRetries: 5 }) } catch { /* Windows a veces lo tiene cogido */ }
+}
+console.log(mal ? `${mal} mal` : 'Todo bien')
+process.exit(mal ? 1 : 0)

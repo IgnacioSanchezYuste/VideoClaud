@@ -238,6 +238,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if a.taller or a.canal or os.environ.get("VC_CANAL"):
         usa(a.taller, a.canal or os.environ.get("VC_CANAL"))
+    elif c := next((x for x in (Path.cwd(), *Path.cwd().parents) if (x / "canal.json").exists() and x.parent.name == "canales"), None):
+        usa(c.parent.parent, c.name)  # se está trabajando dentro de la carpeta de un canal
     try:
         return _haz(a) or 0
     except Fallo as e:

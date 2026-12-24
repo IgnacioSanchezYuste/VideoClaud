@@ -4,3 +4,10 @@
 *.opus binary
 *.woff2 binary
 *.webp binary
+*.glb binary
+*.mp4 binary
+*.jpg binary
+*.png binary
+*.ico binary
+*.gz binary
+editor/estudio/web/qr.js -diff linguist-vendored

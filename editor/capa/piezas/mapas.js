@@ -131,6 +131,8 @@ export default {
     for (const p of puntos) { const q = crea('lugar ' + (p.tipo || 'punto'), `<i></i><span class="tx">${rico(p.t)}</span>`); capa.append(q); if (p.icono) q.firstChild.append(await ctx.icono(p.icono)); letreros.push({ q, ll: p.ll, en: p.en, p }) }
     const ICONO = { barco: 'sailboat', avion: 'plane', coche: 'car', tren: 'train-front', pie: 'footprints', camion: 'truck', bici: 'bike', cohete: 'rocket' }
     for (const r of rutas) if (r.medio && r.medio !== 'flecha') { r.v = crea('vehiculo'); r.v.append(await ctx.icono(ICONO[r.medio] || r.medio)); capa.append(r.v) }
+    // Si un vehículo llega a un sitio, el letrero va debajo: si no, lo taparía
+    for (const l of letreros) if (l.p && !l.p.lado) l.baja = rutas.some((r) => r.v && geoDistance(r.pts.at(-1), l.ll) < 0.02)
     const plana = e.plana, cx = R.w / 2, cy = e.enPlano && H > W ? R.h * 0.44 : R.h * 0.48
 
     const camara = (t) => {
@@ -140,8 +142,8 @@ export default {
         const d = geoDistance(a.ce, p.ce), salto = lim(d / Math.max(0.05, (R.w / Math.min(a.s, p.s)) * 1.1) - 0.4, 0, 1.6) // si está lejos, se aleja por el camino
         a = { ce: k >= 1 ? p.ce : geoInterpolate(a.ce, p.ce)(k), s: Math.exp(mezcla(Math.log(a.s), Math.log(p.s), k) - Math.sin(Math.PI * k) * salto * 0.75) }
       }
-      const sig = rutas.find((r) => r.sigue && t >= r.en && t < r.en + r.dura + 0.01)
-      if (sig) { const q = cabeza(sig, curva.suave((t - sig.en) / sig.dura)), k = curva.suave(rampa(t, sig.en, sig.en + 0.8)); a = { ...a, ce: geoInterpolate(a.ce, q.ll)(k) } }
+      const sig = rutas.find((r) => r.sigue && t >= r.en && t < r.en + r.dura + 1.3) // va con el barco y, al llegar, vuelve a su sitio
+      if (sig) { const q = cabeza(sig, curva.suave(lim((t - sig.en) / sig.dura))), k = curva.suave(rampa(t, sig.en, sig.en + 0.8)) * (1 - curva.suave(rampa(t, sig.en + sig.dura, sig.en + sig.dura + 1.3))); a = { ...a, ce: geoInterpolate(a.ce, q.ll)(k) } }
       const der = (e.deriva ?? 1) * t; return { ce: [a.ce[0] + (der * 0.8 * R.w * 0.42) / a.s, a.ce[1]], s: a.s * (1 + 0.006 * der) }
     }
     const cabeza = (r, k) => { const l = r.largo.at(-1) * k; let i = r.largo.findIndex((x) => x >= l); if (i < 1) i = 1; const q = (l - r.largo[i - 1]) / (r.largo[i] - r.largo[i - 1] || 1), a = r.pts[i - 1], b = r.pts[i]; return { i, ll: geoInterpolate(a, b)(q) } }
@@ -199,7 +201,7 @@ export default {
         if (!p) continue
         if (l.centro) { l.ancho ??= l.q.offsetWidth; const sitio_ = lim((l.r * 1.5 * s) / l.ancho - 1, 0, 0.25) * 4; l.q.style.opacity = lim(k * 3) * sitio_ } // si no cabe en el país, no se pone
         if (l.centro) l.q.style.transform = `translate(${pon(p[0], 1)}px,${pon(p[1], 1)}px) translate(-50%,-50%) scale(${pon(0.8 + 0.2 * k, 3)})`
-        else { const iz = l.p.lado ? l.p.lado === 'izq' : p[0] > R.w * 0.6; l.q.classList.toggle('izq', iz); l.q.style.transform = `translate(${pon(p[0], 1)}px,${pon(p[1], 1)}px)`; l.q.firstChild.style.transform = `scale(${pon(k, 3)})`; l.q.lastChild.style.transform = `translateX(${pon((1 - lim(k)) * (iz ? 24 : -24), 1)}px)` }
+        else { const la = l.p.lado, iz = la ? la === 'izq' : p[0] > R.w * 0.6 && !l.baja; l.q.classList.toggle('izq', iz); if (l.baja || la === 'abajo' || la === 'arriba') { l.q.classList.add(la === 'arriba' ? 'arr' : 'aba'); l.ancho ??= l.q.lastChild.offsetWidth; l.q.lastChild.style.marginLeft = pon(lim(-l.ancho / 2, 24 - p[0], R.w - 24 - l.ancho - p[0]), 1) + 'px' } l.q.style.transform = `translate(${pon(p[0], 1)}px,${pon(p[1], 1)}px)`; l.q.firstChild.style.transform = `scale(${pon(k, 3)})`; l.q.lastChild.style.transform = `translateX(${pon((1 - lim(k)) * (iz ? 24 : -24), 1)}px)` }
       }
       n.style.opacity = f
       return pon(t, 3) + pon(f)

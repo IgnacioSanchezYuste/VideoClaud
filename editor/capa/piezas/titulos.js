@@ -12,6 +12,11 @@ export const entradas = {
   lado: (n, k) => { n.style.transform = `translateX(${pon((1 - k) * -0.7, 3)}em)`; n.style.opacity = lim(k * 2) },
   maquina: (n, k) => { n.style.opacity = k > 0 ? 1 : 0 },
   gira: (n, k) => { n.style.transform = `perspective(900px) rotateX(${pon((1 - k) * -92, 1)}deg)`; n.style.transformOrigin = '50% 100%'; n.style.opacity = k > 0.02 ? 1 : 0 },
+  glitch: (n, k, i = 0) => {
+    const a = 1 - lim(k), s = Math.sin((Math.floor(k * 8) + i * 3) * 12.9898) * 43758.5453, r = s - Math.floor(s) - 0.5
+    n.style.opacity = k <= 0 ? 0 : r < -0.34 && a > 0.2 ? 0.25 : 1; n.style.transform = a > 0.02 ? `translateX(${pon(r * a * 1.5, 3)}em) skewX(${pon(r * a * 60, 1)}deg)` : ''
+    n.style.textShadow = a > 0.02 ? `${pon(0.03 + a * 0.14, 3)}em 0 rgba(255,38,90,.85), ${pon(-0.03 - a * 0.14, 3)}em 0 rgba(20,220,255,.85)` : ''
+  },
   papel: (n, k) => { n.style.transform = `rotate(${pon((1 - k) * 14, 2)}deg) scale(${pon(1.35 - 0.35 * k, 3)})`; n.style.opacity = k > 0 ? 1 : 0 },
 }
 /** Hace entrar una lista de trozos uno detrás de otro. Devuelve la firma. */
@@ -34,8 +39,8 @@ export function cartel(d, texto, w, { max = 330, min = 44, alto = 1000 } = {}) {
 
 const titular = (e, ctx) => {
   const { n, d, w, h } = ctx.caja(e, 'titular' + (e.detras ? ' detras' : ''), { pos: e.detras ? 'arriba' : 'arriba', alinea: ctx.estilo.vars['--alinea'] || 'centro' })
-  const an = e.detras ? ctx.W * 0.98 : w
-  if (e.detras) Object.assign(n.style, { left: ctx.W * 0.01 + 'px', width: an + 'px', alignItems: 'center', textAlign: 'center' })
+  const an = e.detras ? ctx.W * 0.94 : w
+  if (e.detras) Object.assign(n.style, { left: ctx.W * 0.03 + 'px', width: an + 'px', alignItems: 'center', textAlign: 'center' })
   let encima
   if (e.sobre) { encima = crea('antetitulo tx', rico(e.sobre)); d.append(encima) }
   const cuerpo = crea('cuerpo'); d.append(cuerpo)
@@ -121,7 +126,7 @@ export default {
   fecha(e, ctx) {
     const { n, d } = ctx.caja(e, 'fecha', { pos: 'arriba', alinea: 'izq', html: `<div class="f tx">${rico(e.texto || e.fecha)}</div>${e.lugar ? `<div class="l tx">${rico(e.lugar)}</div>` : ''}` })
     let ws = []
-    return { n, d, texto: true, listo() { ws = parte(d, 'letra') }, pinta(t) { const f = ctx.fin(t, e), v = e.ya ? ws.length : Math.floor(ctx.tq(t) * (e.vel ?? 26)); ws.forEach((w, i) => { w.style.opacity = i < v ? 1 : 0 }); d.style.opacity = f; d.classList.toggle('cursor', v < ws.length + 12 && Math.floor(t * 4) % 2 === 0); return Math.min(v, ws.length) + pon(f) + d.className } }
+    return { n, d, texto: true, listo() { ws = parte(d, 'letra'); if (d.offsetWidth > n.clientWidth) d.style.fontSize = pon(n.clientWidth / d.offsetWidth * 0.99, 3) + 'em' }, pinta(t) { const f = ctx.fin(t, e), v = e.ya ? ws.length : Math.floor(ctx.tq(t) * (e.vel ?? 26)); ws.forEach((w, i) => { w.style.opacity = i < v ? 1 : 0 }); d.style.opacity = f; d.classList.toggle('cursor', v < ws.length + 12 && Math.floor(t * 4) % 2 === 0); return Math.min(v, ws.length) + pon(f) + d.className } }
   },
   /** Tarjeta de capítulo a pantalla completa. */
   capitulo(e, ctx) {

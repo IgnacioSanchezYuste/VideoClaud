@@ -20,3 +20,4 @@ em { font-style: normal; color: var(--acento) }
 .pa, .le { display: inline-block; will-change: transform }
 .pa { white-space: nowrap }
 b { font-weight: inherit }
+.pegado { pointer-events: none } .pegado > .el { pointer-events: auto }

@@ -4,3 +4,5 @@
 .estilo-escaparate .gancho .linea { font: 700 1em/1.18 Geist; letter-spacing: -.05em; background: none; color: inherit; text-shadow: var(--sombra-letra) } .estilo-escaparate .gancho em { color: var(--acento) }
 .estilo-escaparate .cifra, .estilo-escaparate .celda .dat { letter-spacing: -.07em } .estilo-escaparate .lista .mk { border-radius: 50% } .estilo-escaparate .en-escena .titular em, .estilo-escaparate .palabra em { background: linear-gradient(100deg, var(--acento), var(--acento2)); -webkit-background-clip: text; background-clip: text; color: transparent }
 .estilo-escaparate .sub { font: 600 52px/1.24 Geist; letter-spacing: -.035em } .estilo-escaparate .sub .clave { color: inherit; font-weight: 800 }
+.estilo-escaparate .tj { background: linear-gradient(160deg, #fff, color-mix(in srgb, var(--fondo) 42%, #fff)); box-shadow: inset 0 0 0 2px rgba(255,255,255,.85), var(--pz-sombra) }
+.estilo-escaparate.oscuro .tj { background: linear-gradient(158deg, #343842, #1a1c22 58%); box-shadow: inset 0 2px 0 rgba(255,255,255,.16), inset 0 0 0 2px rgba(255,255,255,.055), var(--pz-sombra) }

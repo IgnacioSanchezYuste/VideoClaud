@@ -9,7 +9,7 @@ import numpy as np
 
 from .comun import FPS, Fallo
 
-CLAVES = {"zoom", "x", "y", "movimiento", "modo", "sigue", "puntos", "mano", "giro", "golpes", "altura_cara"}
+CLAVES = {"zoom", "x", "y", "movimiento", "modo", "sigue", "puntos", "mano", "giro", "golpes", "altura_cara", "aire"}
 MOVIMIENTOS = ("", "golpe", "suave", "temblor", "empuje", "latido")
 
 
@@ -51,13 +51,16 @@ def _suaviza(x: np.ndarray, sigma: float) -> np.ndarray:
     return np.convolve(np.pad(x, n, mode="edge"), k / k.sum(), "valid")
 
 
-def sigue(pista: list, t: np.ndarray) -> np.ndarray | None:
-    """(x, y, alto) de la cara principal en cada fotograma, entre 0 y 1, sin tirones. `pista`: [[t, x, y, alto], …] del clip; `t`: su segundo en cada fotograma."""
+def sigue(pista: list, t: np.ndarray, pegado: bool = False) -> np.ndarray | None:
+    """(x, y, alto) de la cara principal en cada fotograma, entre 0 y 1, sin tirones. `pista`: [[t, x, y, alto], …] del clip; `t`: su segundo en cada fotograma.
+    `pegado`: con todos sus movimientos, para lo que va pegado a la cara; si no, como la llevaría un cámara."""
     p = np.array([q for q in pista if q[0] >= t.min() - 0.4], float)
     if len(p) == 0:
         return None
     p = p[p[:, 0] <= t.max() + 0.4] if (p[:, 0] <= t.max() + 0.4).any() else p[:1]
     sale = np.stack([np.interp(t, p[:, 0], p[:, i]) for i in (1, 2, 3)], 1)
+    if pegado:
+        return np.stack([_suaviza(sale[:, i], FPS * (0.09 if i < 2 else 0.4)) for i in range(3)], 1)
     sale[:, 2] = np.median(sale[:, 2])
     for i in (0, 1):
         s = sale[:, i]
@@ -66,6 +69,23 @@ def sigue(pista: list, t: np.ndarray) -> np.ndarray | None:
         else:
             sale[:, i] = _suaviza(s, FPS * 0.45)
     return sale
+
+
+def con_techo(cara: np.ndarray, alto: int, pon: int) -> np.ndarray:
+    return np.stack([cara[:, 0], (cara[:, 1] * alto + pon) / (alto + pon), cara[:, 2] * alto / (alto + pon)], 1)
+
+
+def techo(enc: dict, ancho: int, alto: int, cara: np.ndarray | None) -> tuple[list[str], int, np.ndarray | None]:
+    """Con `aire`, le pone más techo a la imagen: repite en espejo lo que hay por encima de la cabeza, estirado y borroso. Así cabe un título
+    detrás de alguien que se grabó pegado al borde de arriba. Devuelve los filtros, el alto nuevo y la cara recolocada."""
+    if not (pon := round(alto * min(0.35, max(0, enc.get("aire", 0))) / 2) * 2):
+        return [], alto, cara
+    libre = 0.3 if cara is None else float(np.min(cara[:, 1] - cara[:, 2] * 0.95))
+    tira = max(8, round(alto * min(pon / alto, max(0.02, libre)) / 2) * 2)
+    borra = max(2, alto / 90)
+    if cara is not None:
+        cara = con_techo(cara, alto, pon)
+    return [f"split[te][ti];[ti]crop=iw:{tira}:0:0,vflip,scale=iw:{pon}:flags=bicubic,gblur=sigma={borra:.1f}[ta];[ta][te]vstack"], alto + pon, cara
 
 
 def camino(enc: dict, nf: int, W: int, H: int, Ws: float, Hs: float, cara: np.ndarray | None) -> dict:
@@ -118,6 +138,9 @@ def camino(enc: dict, nf: int, W: int, H: int, Ws: float, Hs: float, cara: np.nd
 
 def filtros(enc: dict, nf: int, W: int, H: int, ancho: int, alto: int, cara: np.ndarray | None = None) -> list[str]:
     """Del original a una ventana W × H que se mueve."""
+    arriba, alto, cara = techo(enc, ancho, alto, cara)
+    if arriba:
+        return arriba + filtros({k: v for k, v in enc.items() if k != "aire"}, nf, W, H, ancho, alto, cara)
     esc = max(W / ancho, H / alto)
     Ws, Hs = ancho * esc, alto * esc
     c = camino(enc, nf, W, H, Ws, Hs, cara)

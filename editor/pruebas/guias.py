@@ -60,6 +60,9 @@ def material(clips: Path) -> None:
         d.text((70, 20), n, font=f, fill="#111" if i != 7 else "#fff")
         im.save(clips / n)
     (clips / "producto.glb").write_bytes(bote())
+    for x in (RAIZ / "editor/banco/muestras").iterdir():  # las guías de los estilos usan las muestras del programa
+        if not (clips / x.name).exists():
+            (clips / x.name).hardlink_to(x)
 
 
 def ejemplos(md: str) -> list[dict]:

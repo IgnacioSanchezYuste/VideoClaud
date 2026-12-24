@@ -1,0 +1,44 @@
+# Cómo está hecho
+
+```
+VideoClaud.cmd / .command   doble clic: instala lo que falte y abre la app
+vc, vc.cmd                  la misma herramienta desde la terminal; es lo que usa la IA
+editor/
+  nucleo/      el motor, en Python
+  capa/        lo que se dibuja encima del vídeo: una página web que se fotografía
+  vision/      caras, siluetas y recortes, con los modelos corriendo en un navegador sin ventana
+  estilos/     los 12 estilos: estilo.json, estilo.css, guia.md, sus piezas y su muestra
+  guias/       el manual del oficio que lee la IA (`vc guia`)
+  banco/       sonidos, instrumentos, iconos, mapas y material de muestra
+  estudio/     la app: servidor local, la IA, el piloto automático y la interfaz (web/)
+  pruebas/     comprobaciones que acaban en fotos que se miran
+```
+
+El programa y el trabajo van aparte. Los canales viven en `~/VideoClaud/canales/<canal>/`, así que actualizar o borrar el programa no toca ningún vídeo. Los modelos que se bajan van a `~/.videoclaud/modelos`.
+
+## De un montaje a un vídeo
+`montaje.json` es el vídeo entero: planos, piezas, música y subtítulos ([formato](../editor/guias/montaje.md)). Todo lo demás se calcula.
+
+1. **`montar.compone`** lo convierte en una línea de tiempo por fotogramas: cuánto dura cada plano, qué se dice y cuándo, dónde está la cara, qué hay que recortar.
+2. **La base**: ffmpeg hace cada plano por separado (corte, cámara, velocidad, color) y lo guarda. Al tocar un plano solo se rehace ese.
+3. **La capa**: `capa/capa.html` dibuja títulos, mapas, marcos, transiciones y personas recortadas en un navegador sin ventana. Cada fotograma tiene una firma con lo que se ve en él; los que no cambian no se vuelven a dibujar.
+4. **El sonido**: voces niveladas, música compuesta a medida (`musica.py`), efectos y mezcla, con el volumen que piden las redes.
+5. **`revisar`** mide el resultado y saca hojas de fotos. La IA las abre; la persona ve una nota y los fallos, si los hay.
+
+La vista previa de la app es **la misma página** que el paso 3 con el vídeo ligero debajo: por eso lo que se ve al editar es lo que sale.
+
+## Decisiones que conviene conocer
+- **El texto pasa por detrás de la persona de verdad**: se saca su silueta en cada fotograma. El título busca solo la altura a la que se lee y, si la cabeza toca el borde, se inventa techo por encima (`encuadre.aire`).
+- **La cámara es un cálculo por fotograma** (`camara.py`), no un filtro de zoom: no va a saltos y sabe seguir una cara. Lo mismo se usa para pegar piezas a ella (`"sigue": "cara"`).
+- **Las piezas son módulos sueltos**: `{ tipo(e, ctx) { return { n, d, pinta(t) } } }`. Se dibujan según el segundo, sin animaciones de CSS, para que cada fotograma salga siempre igual. Una hecha a medida es un archivo en la carpeta del vídeo.
+- **La música se compone** a partir de instrumentos grabados y sintetizadores propios: se sabe dónde cae cada golpe y por eso los cortes van con ella.
+- **Lo que se puede poner está escrito en un solo sitio**, `capa/piezas/catalogo.json`: de ahí salen los formularios de la app, la ayuda de `vc piezas` y los avisos cuando un campo está mal.
+
+## La IA
+La app lanza el Claude Code que la persona tiene instalado, con su cuenta, sin tocarlo y sin ver sus claves. Le da el encargo (`estudio/encargo.md`), la ficha del canal y la del vídeo, y solo le deja usar `vc` y los archivos de ese canal. Trabaja en segundo plano y la app cuenta lo que hace en palabras normales. Puede hacer preguntas con botones. No puede publicar.
+
+## La app
+`servidor.py` solo escucha en este ordenador y solo contesta a su propia página. Para el móvil abre otra puerta, con una llave en la dirección, que solo sirve para subir clips, leer el guion y aprobar. No guarda claves en los archivos del canal.
+
+## Otro programa con este motor
+Un repositorio puede llevar una copia de `editor/` y un `sitio.json` en la raíz que diga dónde están sus carpetas: entonces el taller es ese repositorio y hay un solo canal. Con una extensión (`"extension"` en `sitio.json`) añade órdenes, encargos, piezas y rutas a la app sin tocar el motor.

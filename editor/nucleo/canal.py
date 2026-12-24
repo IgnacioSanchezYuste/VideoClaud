@@ -14,7 +14,7 @@ import threading
 from pathlib import Path
 
 from . import comun, estilos
-from .comun import FORMATOS, Fallo, carpeta, carpetas, clips, codigo_de, escribe, huella, lee, limpia_nombre, nombra, sitio, usa
+from .comun import APP, FORMATOS, Fallo, carpeta, carpetas, clips, codigo_de, dos, escribe, huella, lee, limpia_nombre, nombra, sitio, usa
 
 _cerrojo = threading.RLock()
 REDES = {"tiktok": "TikTok", "instagram": "Instagram", "youtube": "YouTube", "facebook": "Facebook", "linkedin": "LinkedIn", "twitter": "X", "threads": "Threads", "pinterest": "Pinterest"}
@@ -44,6 +44,29 @@ def canales() -> list[dict]:
             for x in (sorted(d.iterdir()) if d.exists() else []) if x.is_dir() and not x.name.startswith(".")]
 
 
+def deja_notas(d: Path, nombre: str) -> None:
+    """Para quien abra la carpeta del canal con un agente sin pasar por la app: qué es esto y con qué se trabaja."""
+    vc = APP / ("vc.cmd" if os.name == "nt" else "vc")
+    t = dos(f"""# {nombre}
+
+Esta carpeta es un canal de VideoClaud. Los vídeos se hacen con su orden, `vc`: `"{vc}"`. Lánzala desde aquí.
+
+- Cómo se trabaja y qué no se hace nunca: `{APP / 'editor/estudio/encargo.md'}`. Léelo antes de empezar.
+- `vc contexto` cuenta de qué va el canal y qué le gusta a la persona; `vc guia`, las guías del oficio; `vc estilos`, los estilos.
+- Las carpetas `videos/`, `marca/`, `musica/` y `conocimiento/` son suyas. `publicar/` es lo terminado: no se publica sin su permiso.
+""", f"""# {nombre}
+
+This folder is a VideoClaud channel. Videos are made with its command, `vc`: `"{vc}"`. Run it from here.
+
+- How to work here and what is never done: `{APP / 'editor/estudio/encargo.md'}` (in Spanish). Read it before you start, and talk to the person in English.
+- `vc contexto` tells you what the channel is about and what this person likes; `vc guia` lists the craft guides; `vc estilos`, the styles.
+- `videos/`, `marca/`, `musica/` and `conocimiento/` belong to the person. `publicar/` holds finished work: nothing gets published without their approval.
+""")
+    if not (f := d / "AGENTS.md").exists() or f.read_text("utf-8") != t:
+        f.write_text(t, "utf-8")
+        (d / "CLAUDE.md").write_text("@AGENTS.md\n", "utf-8")
+
+
 def abre_canal(nombre: str, nuevo: bool = False) -> str:
     """Cambia de canal; con `nuevo`, lo crea."""
     s = sitio()
@@ -62,6 +85,7 @@ def abre_canal(nombre: str, nuevo: bool = False) -> str:
         raise Fallo(f"No existe el canal «{nombre}»")
     escribe(s.taller / "taller.json", {**lee(s.taller / "taller.json", {}), "canal": id_})
     usa(canal=id_)
+    deja_notas(d / id_, str(lee(d / id_ / "canal.json", {}).get("nombre") or id_))
     return id_
 
 

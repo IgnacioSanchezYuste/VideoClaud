@@ -40,6 +40,25 @@ function afina(m, g, w, h, r, eps) {
   return M
 }
 
+/** Quita las manchas: trozos sueltos que no llegan al 7 % de la persona (una barandilla, un bolso, algo del fondo). */
+function limpia(m, w, h) {
+  const q = 4, W = Math.ceil(w / q), H = Math.ceil(h / q), de = new Int32Array(W * H), area = [0], pila = []
+  const hay = (i) => { const a = i % W, b = (i - a) / W; return m[Math.min(h - 1, b * q + 2) * w + Math.min(w - 1, a * q + 2)] > 0.3 }
+  for (let i = 0; i < de.length; i++) {
+    if (de[i] || !hay(i)) continue
+    const n = area.push(0) - 1
+    for (de[i] = n, pila.push(i); pila.length;) {
+      const o = pila.pop(), a = o % W; area[n]++
+      for (const [s, bien] of [[o - 1, a > 0], [o + 1, a < W - 1], [o - W, o >= W], [o + W, o < W * (H - 1)]]) if (bien && !de[s] && hay(s)) { de[s] = n; pila.push(s) }
+    }
+  }
+  const tope = Math.max(...area) * 0.07
+  if (area.length < 2) return m
+  const vale = caja(Float32Array.from(de, (n) => +(area[n] >= tope && n > 0)), W, H, 2)
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (!vale[(y >> 2) * W + (x >> 2)]) m[y * w + x] = 0
+  return m
+}
+
 const c = document.createElement('canvas'), x = c.getContext('2d', { willReadFrequently: true })
 let antes = null
 /** Quién es persona y quién fondo, en gris. `modelo`: rapido o fino. Devuelve un JPEG en base64. */
@@ -51,7 +70,7 @@ window.persona = async (u, modelo, sigue) => {
   c.width = w; c.height = h; x.drawImage(i, 0, 0)
   const p = x.getImageData(0, 0, w, h), g = new Float32Array(w * h)
   for (let j = 0; j < g.length; j++) g[j] = (p.data[4 * j] * 0.3 + p.data[4 * j + 1] * 0.59 + p.data[4 * j + 2] * 0.11) / 255
-  let a = afina(m, g, w, h, Math.round(w / 60), 4e-4)
+  let a = afina(limpia(m, w, h), g, w, h, Math.round(w / 60), 4e-4)
   // Entre un fotograma y el siguiente el borde no puede temblar
   if (sigue && antes?.length === a.length) for (let j = 0; j < a.length; j++) { const d = Math.abs(a[j] - antes[j]); if (d < 0.35) a[j] += (antes[j] - a[j]) * 0.45 }
   antes = a

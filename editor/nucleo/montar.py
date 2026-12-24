@@ -474,6 +474,8 @@ def valida(e: dict, donde: str, propias: str = "") -> None:
         cuales = " o ".join(f"«{k}» ({piezas[k]['que']['es']})" for k in list(cerca)[:3])
         raise Fallo(f"{donde}: no existe la pieza «{tipo}»." + (f" ¿Será {cuales}?" if cerca else f" Hay: {', '.join(piezas)}"))
     libres = set(cat["_comunes"]) | {"tipo", "o", "al"}
+    if e.get("sigue", "cara") not in ("cara", False, None):
+        raise Fallo(f"{donde}: `sigue` solo puede ser «cara»")
     for k, x in e.items():
         if k in libres:
             continue
@@ -483,6 +485,8 @@ def valida(e: dict, donde: str, propias: str = "") -> None:
         clase, _, texto = d.partition(" ")
         if "|" in clase and isinstance(x, str) and x not in clase.split("|"):
             raise Fallo(f"{donde}: en «{e['tipo']}», «{k}» no puede ser «{x}».{_parecido(x, clase.split('|'))} Hay: {', '.join(clase.split('|'))}")
+        if clase.rstrip('!') == "c" and isinstance(x, str) and not re.fullmatch(r"#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})|acento2?|tinta|papel|fondo", x):
+            raise Fallo(f"{donde}: en «{e['tipo']}», «{k}» es un color como «#ff5a36» o uno del estilo: acento, acento2, tinta, papel, fondo. No «{x}»")
         dentro = re.search(r"\{([^}]*)\}", texto)
         if clase[0] == "L" and dentro:
             hay = {q.strip() for q in dentro[1].split(",")} | {"al_decir"}
@@ -490,6 +494,8 @@ def valida(e: dict, donde: str, propias: str = "") -> None:
                 if isinstance(y, dict) and (mal := next((q for q in y if q not in hay), None)):
                     raise Fallo(f"{donde}: en «{e['tipo']}», cada uno de «{k}» no tiene «{mal}».{_parecido(mal, hay)} Tiene: {', '.join(sorted(hay))}")
     for k, d in f["campos"].items():
+        if e.get("sigue") and k in ("x", "y"):  # el sitio lo pone la cara
+            continue
         otros = [q for q, z in f["campos"].items() if f"Igual que `{k}`" in z]
         if d.partition(" ")[0].endswith("!") and e.get(k) in (None, "", []) and not any(e.get(q) not in (None, "") for q in otros):
             raise Fallo(f"{donde}: a la pieza «{e['tipo']}» le falta «{k}»: {d.partition(' ')[2]}")
@@ -532,7 +538,8 @@ def compone(video: str, m: dict | None = None, formato: str | None = None) -> di
             t["tipo"] = est["transicion"].get(t["tipo"], t["tipo"])  # «normal», «fuerte» y «suave» son las del estilo
             if t["tipo"] not in TRANSICIONES and t["tipo"] != "corte":
                 raise Fallo(f"Plano {p['n']}: no existe la transición «{t['tipo']}». Hay: {', '.join(TRANSICIONES)}")
-            if i and t["tipo"] != "corte":
+            de = planos[i - 1].get("persona") if i else None  # de una persona recortada se sale a corte: al irse ya no hay a quién recortar
+            if i and t["tipo"] != "corte" and (de.get("fondo") if isinstance(de, dict) else de) != "fuera":
                 p["entra"] = t | {"nf": min(max(2, round(t.pop("dura", TRANSICIONES[t["tipo"]]) * FPS)), p["nf"])}
     total = planos[-1]["fin"]
     dichos = ext.dichos_de(codigo, m, planos, total) if hasattr(ext, "dichos_de") else []
@@ -544,7 +551,7 @@ def compone(video: str, m: dict | None = None, formato: str | None = None) -> di
     # Cada pieza recuerda dónde está escrita (`o`): así el Estudio cambia la que es
     sueltas = [dict(e, o=[-1, j]) for j, e in enumerate(m.get("elementos", []))] + [dict(e, plano=p["n"], o=[p["n"] - 1, j]) for p in planos for j, e in enumerate(p.get("piezas", []))]
     # Lo que el estilo lleva todo el rato (bandas de cine, visor…), salvo que se diga que no: "estilo": {"id": "cine", "siempre": false}
-    sueltas = [{"en": 0, "dura": total, **e, "o": None, "capa": -1} for e in est["siempre"]] + sueltas
+    sueltas = [{"en": 0, "dura": total, **e, "o": None, "encima": True} for e in est["siempre"]] + sueltas
     elementos, propias = [], "\n".join(f.read_text("utf-8") for f in [*_propios(dir_), *map(de_url, [*getattr(ext, "MODULOS", []), *est.get("modulos", [])])] if f)
     for e in sueltas:
         if o := e.get("o"):
@@ -602,6 +609,11 @@ def _compuestos(c: dict) -> None:
                     masc.append([x, y])
         p["masc"] = _junta(masc)
         p["cara"] = _cara(p, F["ancho"], F["alto"])
+        if p["cara"] and not per and _lleno(p.get("marco")) and any(e.get("detras") and e.get("texto") and e["en"] < p["fin"] - 0.3 and e["en"] + e["dura"] > p["en"] + 0.3 for e in c["elementos"]):
+            _con_techo(p, F["ancho"], F["alto"])
+    for e in c["elementos"]:
+        if e.get("sigue"):
+            _pega(e, planos, F["ancho"], F["alto"])
     for a, b in zip(planos, [*planos[1:], None]):
         a["sigue"] = b["entra"]["nf"] if b and b.get("entra") and a["clase"] == "toma" else 0
 
@@ -616,22 +628,58 @@ def _junta(tramos: list) -> list:
     return sale
 
 
-def _cara(p: dict, W: int, H: int) -> list | None:
-    """[x, y, alto] de la cara en el plano ya encuadrado, de 0 a 1. Sirve para no taparla y para centrar los marcos."""
+def _con_techo(p: dict, W: int, H: int) -> None:
+    """Un título detrás de alguien pegado al borde de arriba no tiene dónde ponerse: se le añade techo hasta que quepa."""
+    enc = p.get("encuadre", {})
+    if enc.get("sigue") != "cara" or "aire" in enc or "puntos" in enc or p["cara"][1] - p["cara"][2] * 0.95 < 0.01:
+        return
+    for aire in np.arange(0, 0.29, 0.02):
+        q = dict(p, encuadre={**enc, "aire": round(float(aire), 2)})
+        q["cara"] = _cara(q, W, H)
+        if not q["cara"] or q["cara"][1] >= min(0.33, enc.get("altura_cara", 1)):
+            break
+    if aire and q["cara"]:
+        p.update(encuadre=q["encuadre"], cara=q["cara"])
+
+
+def _en_pantalla(p: dict, W: int, H: int, pegado: bool = False) -> np.ndarray | None:
+    """(x, y, alto) de la cara en cada fotograma del plano ya encuadrado, de 0 a 1."""
     if "clip" not in p or p.get("abajo"):
         return None
     pista, enc, d = vision.pista(p["ruta"]), {k: x for k, x in p.get("encuadre", {}).items() if k not in ("modo", "sigue")}, medios.datos(p["ruta"])
-    q = camara.sigue(pista, fuente(p, np.arange(p["nf"]) / FPS))
+    ts = fuente(p, np.arange(p["nf"]) / FPS)
+    q = camara.sigue(pista, ts)
     dentro = [t for t, *_ in pista if p["de"] - 0.3 <= t <= max(p["a"], p["de"]) + 0.3]
     if q is None or len(dentro) < min(2, (p["a"] - p["de"]) * 2) or p.get("encuadre", {}).get("modo") == "encajar":
         return None
-    esc = max(W / d["ancho"], H / d["alto"])
-    Ws, Hs = d["ancho"] * esc, d["alto"] * esc
-    c = camara.camino(enc, p["nf"], W, H, Ws, Hs, q if p.get("encuadre", {}).get("sigue") else None)
-    x, y = (q[:, 0] * Ws - c["cx"]) * c["z"] / W + 0.5, (q[:, 1] * Hs - c["cy"]) * c["z"] / H + 0.5
-    if not 0 < np.median(x) < 1:
-        return None
-    return [round(float(np.median(x)), 3), round(float(np.median(y)), 3), round(float(np.median(q[:, 2]) * Hs * np.median(c["z"]) / H), 3)]
+    v = camara.sigue(pista, ts, True) if pegado else None
+    _, alto, q = camara.techo(enc, d["ancho"], d["alto"], q)
+    if v is None:
+        v = q
+    elif alto > d["alto"]:
+        v = camara.con_techo(v, d["alto"], alto - d["alto"])
+    esc = max(W / d["ancho"], H / alto)
+    Ws, Hs = d["ancho"] * esc, alto * esc
+    c = camara.camino({k: x for k, x in enc.items() if k != "aire"}, p["nf"], W, H, Ws, Hs, q if p.get("encuadre", {}).get("sigue") else None)
+    x, y = (v[:, 0] * Ws - c["cx"]) * c["z"] / W + 0.5, (v[:, 1] * Hs - c["cy"]) * c["z"] / H + 0.5
+    return np.stack([x, y, v[:, 2] * Hs * c["z"] / H], 1) if 0 < np.median(x) < 1 else None
+
+
+def _cara(p: dict, W: int, H: int) -> list | None:
+    """[x, y, alto] de la cara en el plano, para no taparla y para centrar los marcos."""
+    q = _en_pantalla(p, W, H)
+    return None if q is None else [round(float(x), 3) for x in np.median(q, 0)]
+
+
+def _pega(e: dict, planos: list[dict], W: int, H: int) -> None:
+    """Una pieza con `sigue: "cara"` lleva por dónde va la cara: [[segundo, x, y, alto], …], contado desde que sale la pieza."""
+    p = next((p for p in planos if e["en"] + min(e["dura"], 1) / 2 < p["fin"]), planos[-1])
+    q = _en_pantalla(p, W, H, True) if p["clase"] == "toma" else None
+    if q is None:
+        raise Fallo(f"Plano {p['n']}: la pieza «{e['tipo']}» no puede seguir a nadie: ahí no se ve ninguna cara. Quita `sigue` o cambia el encuadre")
+    en = max(e["en"], p["en"])
+    e.update(en=round(en, 3), dura=round(min(e["dura"] - (en - e["en"]), p["fin"] - en), 3))
+    e["pista"] = [[round(p["en"] + i / FPS - en, 3), *(round(float(x), 4) for x in q[i])] for i in sorted({*range(0, p["nf"], 3), p["nf"] - 1})]
 
 
 def datos_capa(c: dict, W: int, H: int) -> dict:
@@ -654,7 +702,7 @@ def datos_capa(c: dict, W: int, H: int) -> dict:
     return {"ancho": W, "alto": H, "W": F["ancho"], "H": F["alto"], "zona": F["zona"], "fps": FPS, "fotogramas": round(c["total"] * FPS), "hilos": vision.hilos(), "idioma": c["m"].get("idioma", c["marca"].get("idioma", "es")),
             "estilo": est, "marca": _archivos({k: v for k, v in c["marca"].items() if k in ("nombre", "usuario", "web", "logo", "color", "color2")}, c["codigo"], []), "modulos": [*ext, *map(url, propios)], "capas": capas(c),
             "mascara": [t for p in c["planos"] for t in p["masc"]], "planos": planos, "insertos": [{k: x[k] for k in ("k", "f0", "nf", "url") if k in x} for x in c["insertos"]],
-            "usa_base": _usa_base(c), "elementos": [dict(e, h=firma(e)) for e in c["elementos"]],
+            "usa_base": _usa_base(c), "elementos": [dict(e, firma_=firma(e)) for e in c["elementos"]],
             "subtitulos": {"grupos": c["grupos"], "y": round(y), "modo": cfg.get("modo", "palabras"), **({"ancho": cfg["ancho"]} if cfg.get("ancho") else {})}}
 
 
@@ -706,8 +754,17 @@ def _mascaras(c: dict, trozos: list, fino: bool, ya: bool = False) -> dict[int, 
                     acaba(tmp, x)
                 salen[p["n"]] = x
                 continue
+            foto_ = medios.es_foto(p["ruta"])
+            quieta = vision.silueta_parada(p["ruta"], p.get("de", 0)) if (not medios.transparente(p["ruta"]) if foto_ else p.get("congela")) and not p.get("abajo") and not sale.exists() else None
+            if quieta:  # la misma cámara, pero sobre la silueta
+                W, H = medios.datos(s)["ancho"], medios.datos(s)["alto"]
+                k, tmp, enc = min(1, 540 / min(W, H)), a_medias(sale), p.get("encuadre", {})
+                enc = enc if not foto_ or enc.get("modo") == "encajar" else {q: x for q, x in enc.items() if q != "modo"}
+                ffmpeg("-loop", 1, "-framerate", FPS, "-t", p["nf"] / FPS + 0.2, "-i", quieta, "-vf", f"{_ventana(p['ruta'], p, W, H, enc, p['nf'])},scale={round(W * k / 2) * 2}:{round(H * k / 2) * 2},format=yuv420p",
+                       "-frames:v", p["nf"], "-r", FPS, "-g", 15, "-c:v", "libx264", "-preset", "veryfast", "-crf", 12, "-video_track_timescale", 30000, tmp)
+                acaba(tmp, sale)
             salen[p["n"]] = vision.mascara(s, t, sale, fino)
-            escribe(sale.with_suffix(".json"), {"es": _es_mascara(p, fino), "de": p["de"], "a": p["a"]})
+            escribe(sale.with_suffix(".json"), {"es": _es_mascara(p, fino), "de": p.get("de", 0), "a": p.get("a", 0)})
     return salen
 
 
@@ -736,7 +793,7 @@ def _ocupacion(c: dict, mask: dict[int, Path]) -> None:
 
 
 def _nombre_mascara(p: dict, clave_: str, fino: bool) -> str:
-    return f"m_{clave_}_{huella(1, [(a - p['f0'], b - p['f0']) for a, b in p['masc']], fino)}.mp4"
+    return f"m_{clave_}_{huella(4, [(a - p['f0'], b - p['f0']) for a, b in p['masc']], fino)}.mp4"
 
 
 def _es_mascara(p: dict, fino: bool) -> str:

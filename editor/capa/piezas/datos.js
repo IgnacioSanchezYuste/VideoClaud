@@ -192,7 +192,24 @@ export default {
     const p = e.forma === 'punto' ? '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="currentColor"/></svg>' : '<svg viewBox="0 0 24 34" fill="currentColor"><circle cx="12" cy="6" r="5"/><path d="M12 12.5c-5 0-8 2.6-8 7v6c0 1.5 1 2.5 2.4 2.5H7l.6 4.4c.1.9.8 1.6 1.7 1.6h5.4c.9 0 1.6-.7 1.7-1.6L17 28h.6c1.400 0 2.400-1 2.400-2.500v-6c0-4.400-3-7-8-7z"/></svg>'
     d.innerHTML = `<div class="g">${`<div class="u" style="width:${pon(an, 1)}px;height:${pon(an * (e.forma === 'punto' ? 1 : 1.4), 1)}px">${p}</div>`.repeat(de)}</div>${e.texto ? `<div class="que">${rico(e.texto)}</div>` : ''}`
     const us = [...d.querySelectorAll('.u')], a = e.valor ?? e.a, q = d.querySelector('.que')
-    return { n, d, texto: true, pinta(t) { const f = ctx.fin(t, e), i0 = Math.min(0.05, 0.6 / de); let r = ''; us.forEach((u, i) => { const k = ctx.entra(t - i * i0), si = i < a, c = si ? (ctx.entra(t - 0.55 - i * Math.min(0.16, 0.9 / a))) : 0; u.style.transform = `scale(${pon(k * (1 + 0.16 * Math.sin(lim(c) * Math.PI)), 3)})`; u.classList.toggle('si', c > 0.3); r += pon(k) + pon(c) }); if (q) q.style.opacity = rampa(t, 0.6, 0.85); d.style.opacity = f; return r + pon(f) + (q?.style.opacity || '') } }
+    // Con `caen`, los demás se van al suelo, y los que cuentan se juntan en el centro, más grandes
+    const cae = e.caen ? (typeof e.caen === 'number' ? e.caen : Math.min(1.1, e.dura * 0.38)) : null, az = us.map(() => [ctx.r(), ctx.r(), ctx.r()]); let va = []
+    if (cae !== null) n.classList.add('caen')
+    return { n, d, texto: true, listo() {
+      if (cae === null) return
+      const g = d.querySelector('.g'), c2 = Math.min(a, Math.ceil(Math.sqrt(a * 2.1))), f2 = Math.ceil(a / c2), { offsetWidth: uw, offsetHeight: uh } = us[0], s = Math.min(3.4, (g.offsetWidth * 0.94) / c2 / (uw * 1.16), (g.offsetHeight * 0.86) / f2 / (uh * 1.12)), cw = uw * 1.16 * s, ch = uh * 1.12 * s
+      va = us.slice(0, a).map((u, i) => { const fila = Math.floor(i / c2), en = fila === f2 - 1 ? a - fila * c2 : c2; return [g.offsetLeft + g.offsetWidth / 2 + ((i % c2) - (en - 1) / 2) * cw - u.offsetLeft - uw / 2, g.offsetTop + g.offsetHeight * 0.98 - (f2 - fila - 0.5) * ch - u.offsetTop - uh / 2, s] })
+    }, pinta(t) {
+      const f = ctx.fin(t, e), i0 = Math.min(0.05, 0.6 / de), en = cae ?? 0.55; let r = ''
+      us.forEach((u, i) => {
+        const k = ctx.entra(t - i * i0), si = i < a, c = si ? ctx.entra(t - en - i * Math.min(0.16, (cae !== null ? 0.4 : 0.9) / a)) : 0
+        let x = 0, y = 0, g = 0, z = k * (1 + (cae !== null ? 0.28 : 0.16) * Math.sin(lim(c) * Math.PI))
+        if (cae !== null && !si) { const q = Math.max(0, ctx.tq(t) - en - az[i][0] * 0.6); y = 2900 * q * q - 260 * q * (q < 0.4 ? 1 : 0.4 / q); x = (az[i][1] - 0.5) * 300 * q; g = (az[i][2] - 0.5) * 520 * q; u.style.visibility = y > ctx.H ? 'hidden' : '' }
+        if (va[i]) { const q = curva.suave5(rampa(ctx.tq(t), en + 0.62 + (i / a) * 0.2, en + 1.2 + (i / a) * 0.2)); x = va[i][0] * q; y = va[i][1] * q; z *= mezcla(1, va[i][2], q) }
+        u.style.transform = `translate(${pon(x, 1)}px,${pon(y, 1)}px) rotate(${pon(g, 1)}deg) scale(${pon(z, 3)})`; u.classList.toggle('si', c > 0.3); r += pon(z, 3) + pon(c) + pon(y, 0)
+      })
+      if (q) q.style.opacity = rampa(t, en + 0.05 + (cae !== null ? 0.6 : 0), en + 0.3 + (cae !== null ? 0.6 : 0)); d.style.opacity = f; return r + pon(f) + (q?.style.opacity || '')
+    } }
   },
   /** Un porcentaje en un anillo. */
   anillo(e, ctx) {

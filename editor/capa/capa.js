@@ -37,8 +37,8 @@ window.preparar = async (datos, video) => {
   raiz.className = `estilo-${estilo.id} f${W > H ? 'h' : W === H ? 'c' : 'v'} ${estilo.clase || ''}`
   raiz.style.cssText = `width:${W}px;height:${H}px;transform:scale(${ancho / W})`
   for (const k in estilo.vars) raiz.style.setProperty(k, estilo.vars[k])
-  const capaPlanos = crea('capa planos'), detras = crea('capa detras'), delante = crea('capa delante'), velo = crea('capa velo')
-  raiz.append(capaPlanos, detras, delante, velo)
+  const capaPlanos = crea('capa planos'), detras = crea('capa detras'), delante = crea('capa delante'), velo = crea('capa velo'), encima = crea('capa encima')
+  raiz.append(capaPlanos, detras, delante, velo, encima)
 
   const F = video ? new Pila(video, datos.capas, datos.insertos) : new Cuadros()
   const mov = { tipo: 'muelle', f: 2.6, z: 0.62, paso: 0.05, fps: 0, sale: 0.16, ...estilo.mov }
@@ -62,13 +62,15 @@ window.preparar = async (datos, video) => {
       if (e.enPlano || p?.clase === 'escena') { // sin vídeo detrás se puede ser más grande; se respeta el sitio de los subtítulos
         R.escena = true
         if (W < H) { R.x = Math.max(56, (W - 940) / 2); R.w = W - 2 * R.x }
-        const y = datos.subtitulos?.grupos?.length && !e.sin_subtitulos ? datos.subtitulos.y - 50 : zona.abajo
+        const y = !e.sin_subtitulos && datos.subtitulos?.grupos?.some((g) => g.en < e.en + e.dura - 0.1 && g.fin > e.en + 0.1) ? datos.subtitulos.y - 50 : zona.abajo
         if (y > zona.arriba + H * 0.3) R.h = y - zona.arriba
       }
       return R
     },
     /** Lo que mide una pieza en un hueco de ese ancho: todo va en `em`, así que esto es su escala. */
     unidad: (w, e = {}) => 40 * lim(w / 900, 0.5, 1.3) * (e.escala ?? 1),
+    /** Un color como se escriba: `#ff5a36`, `#f53` o uno del estilo (acento, acento2, tinta, papel, fondo). */
+    color: (c) => (/^#\w{3}$/.test(c) ? '#' + [...c.slice(1)].map((x) => x + x).join('') : estilo.vars['--' + c] || c),
     /** Los textos sueltos van más grandes cuando no hay vídeo detrás. */
     grande: (e) => (W < H && ctx.hueco(e).escena ? 1.24 : 1),
     /** Una foto o un clip dentro de una pieza. Ocupa el hueco que le des y recorta lo que sobre. */
@@ -128,20 +130,42 @@ window.preparar = async (datos, video) => {
   const enPanel = (e, p) => e.panel !== false && e.pos === undefined && !e.detras && !e.enPlano && p?.m?.panel
   // Lo que hay detrás del vídeo cuando no llena la pantalla: el fondo del estilo, o el que diga el marco
   const telonDe = (p) => ({ tipo: 'fondo', ...(p.m.fondo ? (typeof p.m.fondo === 'object' ? p.m.fondo : /^#/.test(p.m.fondo) ? { fondo: 'liso', color: p.m.fondo } : { fondo: p.m.fondo }) : {}), ...(p.m.tono ? { tono: p.m.tono } : {}), en: p.en, dura: p.nf / fps, enPlano: true })
-  const sobreTelon = (e, p) => p?.clase === 'toma' && (enPanel(e, p) || (p.persona?.fondo === 'fuera' && p.m.tipo === 'lleno'))
+  // El vídeo va en una tarjeta y la pieza cae fuera: arriba o abajo, encima del papel
+  const alLado = (e, m) => {
+    if (m.tipo === 'lleno' || e.detras || e.ancho === undefined && Array.isArray(e.pos)) return false
+    const y = typeof e.pos === 'number' ? e.pos : Array.isArray(e.pos) ? e.pos[1] : e.pos === 'abajo' ? zona.abajo - 120 : zona.arriba
+    return y < m.y - 120 || y >= m.y + m.h
+  }
+  const sobreTelon = (e, p) => p?.clase === 'toma' && (enPanel(e, p) || (p.persona?.fondo === 'fuera' && p.m.tipo === 'lleno') || alLado(e, p.m))
   const tonoDe = (e) => { if (e.tono || e.enPlano) return tonoFondo(e); const p = planoDe(e); return p?.clase === 'escena' ? tonoFondo(p.e) : sobreTelon(e, p) ? tonoFondo(telonDe(p)) : null }
   const monta = async (e, i, dentro) => {
     if (!tipos[e.tipo]) throw Error(`No existe la pieza «${e.tipo}». Hay: ${Object.keys(tipos).sort().join(', ')}`)
     e.ya = e.en <= 0.05 && e.ya !== false
-    let v
+    for (const k of ['color', 'color2', 'color3']) if (typeof e[k] === 'string') e[k] = ctx.color(e[k])
+    let v, pegado
+    if (e.pista) pegado = pega(e)
     try { v = await tipos[e.tipo](e, { ...ctx, r: N.azar(`${e.tipo}${i}${e.semilla ?? ''}`), semilla: (e.semilla ?? 0) + (typeof i === 'number' ? i : 500 + +i.slice(1)) * 17 + 3 }) } catch (x) { throw Error(`La pieza «${e.tipo}» del segundo ${pon(e.en)} falla: ${x.message}`) }
     v.n.classList.add('el'); v.n.dataset.i = i // la vista previa de la app sabe así qué se ha tocado
     if (e.enPlano || planoDe(e)?.clase === 'escena' || sobreTelon(e, planoDe(e))) v.n.classList.add('en-escena')
     const T = tonoDe(e); if (T) v.n.classList.add('tono', 'tono-' + T)
     if (e.enPlano) v.luz ??= luz(ctx.vars(e)['--fondo'])
     if (e.clase) v.n.classList.add(...e.clase.split(' '))
-    dentro.append(v.n)
+    if (pegado) { const pinta = v.pinta; pegado.n.append(v.n); dentro.append(pegado.n); v.pinta = (t) => pinta(t) + pegado.mueve(t) } else dentro.append(v.n)
     return { ...v, e }
+  }
+  /** Lo que va pegado a la cara: dónde se pone al salir y cómo se mueve con ella. */
+  const pega = (e) => {
+    const p = planoDe(e), q = p.m.tipo === 'lleno' ? null : encaje(p.m, W, H, p.cara), n = crea('capa pegado')
+    const ps = e.pista.map(([t, x, y, h]) => (q ? [t, p.m.x + q.x + x * W * q.s, p.m.y + q.y + y * H * q.s, h * H * q.s] : [t, x * W, y * H, h * H]))
+    const en = (t) => { let i = ps.findIndex((x) => x[0] >= t); if (i < 0) i = ps.length - 1; if (i < 1) return ps[0].slice(1); const [a, b] = [ps[i - 1], ps[i]], k = lim((t - a[0]) / (b[0] - a[0] || 1)); return [1, 2, 3].map((j) => N.mezcla(a[j], b[j], k)) }
+    const [x0, y0, h0] = en(0), solo = { marca: { x: x0, y: y0, w: h0 * 1.02, h: h0 * 1.24 }, pegatina: { x: x0, y: y0 - h0 * 1.15 }, estallido: { x: x0, y: y0 } }[e.tipo]
+    if (solo) for (const [k, v] of Object.entries(solo)) e[k] ??= Math.round(v)
+    else if (e.pos === undefined && !e.detras) { // al lado que tenga más sitio; si no cabe, encima
+      const iz = x0 - h0 * 0.72 - zona.izq, de = Math.min(W - 60, zona.der + 60) - x0 - h0 * 0.72, a = Math.max(iz, de)
+      if (a > 250) Object.assign(e, { pos: [Math.round(iz > de ? zona.izq : x0 + h0 * 0.72), Math.round(y0 - h0 * 0.3)], ancho: Math.round(a), alinea: iz > de ? 'der' : 'izq' })
+      else Object.assign(e, { pos: [Math.round(lim(x0 - 330, 60, W - 720)), Math.round(y0 - h0 * 1.35 > zona.arriba ? y0 - h0 * 1.35 : y0 + h0 * 0.74)], ancho: 660, alinea: 'centro' })
+    }
+    return { n, mueve(t) { const [x, y, h] = en(t), s = solo ? h / h0 : 1; n.style.transformOrigin = `${x0}px ${y0}px`; n.style.transform = `translate(${pon(x - x0, 1)}px,${pon(y - y0 + (q ? 0 : p.m.y), 1)}px) scale(${pon(s, 4)})`; return `~${pon(x, 1)},${pon(y, 1)},${pon(s, 3)}` } }
   }
   const toma = (p) => {
     const n = crea('plano toma'), telon = crea('telon'), cuadro = crea('cuadro'), c = N.lienzo(ancho, alto)
@@ -151,7 +175,7 @@ window.preparar = async (datos, video) => {
   for (const [i, p] of planos.entries()) {
     if (p.clase === 'escena') {
       p.nodo = crea('plano escena'); capaPlanos.append(p.nodo)
-      const e = { ...p.e, en: p.en, dura: p.nf / fps, enPlano: true, h: p.h }
+      const e = { ...p.e, en: p.en, dura: p.nf / fps, enPlano: true }
       p.vivo = await monta(e, 'p' + i, p.nodo)
       if (!p.vivo.cubre) { // la pieza no llena la pantalla: detrás va el fondo del estilo
         p.fondo = await monta({ tipo: 'fondo', en: e.en, dura: e.dura, enPlano: true, ...(typeof e.fondo === 'string' ? { fondo: e.fondo } : e.fondo || {}), ...(e.tono ? { tono: e.tono } : {}), semilla: i * 5 }, 'p' + i, p.nodo)
@@ -164,14 +188,14 @@ window.preparar = async (datos, video) => {
     if (p.nodo) p.nodo.style.zIndex = i
   }
   const hayMascara = datos.mascara?.length
-  const persona = hayMascara ? new Persona(ancho, alto) : null, marcoPersona = crea('persona')
-  if (persona) { marcoPersona.append(persona.n); detras.after(marcoPersona) }
+  const persona = hayMascara ? new Persona(ancho, alto) : null, marcoPersona = crea('persona'), capaPersona = crea('capa')
+  if (persona) { marcoPersona.append(persona.n); capaPersona.append(marcoPersona); detras.after(capaPersona) }
   const enMascara = (i) => datos.mascara?.some(([a, b]) => i >= a && i < b)
 
   // Las piezas sueltas
   const orden = datos.elementos.map((e, i) => [e, i]).sort((a, b) => (a[0].capa ?? 0) - (b[0].capa ?? 0))
   const vivos = []
-  for (const [e, i] of orden) vivos.push(await monta({ ...e }, i, e.detras ? detras : delante))
+  for (const [e, i] of orden) vivos.push(await monta({ ...e }, i, e.detras ? detras : e.encima ? encima : delante))
   const sub = datos.subtitulos?.grupos?.length ? subtitulos(datos.subtitulos, ctx) : null
   if (sub) delante.append(sub.n)
   raiz.offsetWidth // que el navegador vea qué letras hacen falta
@@ -201,6 +225,30 @@ window.preparar = async (datos, video) => {
     return s.filter((x) => x.length)
   }
   const letrasDe = (n) => palabrasDe(n).flat()
+  /** La cabeza, sacada de la silueta, cuando no se ha visto la cara (de perfil, de espaldas). En px. */
+  const cabeza = (m) => {
+    const filas = m.length / COLS, hay = (j, i) => +m[j * COLS + i] >= 5
+    for (let j = 0; j < filas; j++) {
+      let r = null
+      for (let i = 0, a = -1; i <= COLS; i++) if (i < COLS && hay(j, i)) { if (a < 0) a = i } else if (a >= 0) { if (!r || i - a > r[1] - r[0]) r = [a, i]; a = -1 }
+      if (!r || r[1] - r[0] < 2) continue
+      let [a, b] = r
+      for (let k = j; k < Math.min(filas, j + 6); k++) { while (a > 0 && hay(k, a - 1)) a--; while (b < COLS && hay(k, b)) b++ }
+      const w = Math.min(b - a, 13) * W / COLS, x = (a + b) / 2 * W / COLS
+      return [x - w / 2, j * H / filas, x + w / 2, j * H / filas + w * 1.35]
+    }
+    return null
+  }
+  // Una persona recortada sobre un fondo dibujado se puede poner donde se quiera: baja lo justo para que el título le asome por detrás
+  for (const p of planos) {
+    if (p.clase !== 'toma' || p.persona?.fondo !== 'fuera' || p.m.tipo !== 'lleno') continue
+    const suyos = vivos.filter((v) => v.e.detras && v.e.ocupa && planoDe(v.e) === p), v = suyos.find((v) => v.e.texto && typeof v.e.pos !== 'number' && !Array.isArray(v.e.pos)), c = v && cabeza(v.e.ocupa), ys = v ? letrasDe(v.n) : []
+    const baja = p.persona.baja ?? (c && ys.length ? N.lim((zona.arriba + (Math.max(...ys.map((l) => l[3])) - Math.min(...ys.map((l) => l[1]))) * 0.78 - c[1]) / H, 0, 0.36) : 0)
+    if (!baja) continue
+    p.m = { ...p.m, y: baja * H }
+    if (p.cara) p.cara = [p.cara[0], p.cara[1] + baja, p.cara[2]]
+    for (const v of suyos) { const f = Math.round(baja * v.e.ocupa.length / COLS); v.e.ocupa = '0'.repeat(f * COLS) + v.e.ocupa.slice(0, -f * COLS || undefined) }
+  }
   const busca = (v) => {
     const m = v.e.ocupa, filas = m.length / COLS, cara = planoDe(v.e)?.cara, fijo = Array.isArray(v.e.pos) || typeof v.e.pos === 'number'
     const ls = renglones(v.n).map(palabrasDe), todas = ls.flat(2); if (!todas.length) return null
@@ -210,7 +258,7 @@ window.preparar = async (datos, video) => {
       for (let j = Math.floor(b / H * filas); j <= Math.floor((d - 1) / H * filas); j++) for (let i = Math.floor(a / W * COLS); i <= Math.floor((c - 1) / W * COLS); i++, n++) s += +(m[j * COLS + i] && i >= 0 && i < COLS ? m[j * COLS + i] : 0)
       return n ? s / n / 9 : 0
     }
-    const cr = cara && [cara[0] * W - cara[2] * H * 0.42, (cara[1] - cara[2] * 0.55) * H, cara[0] * W + cara[2] * H * 0.42, (cara[1] + cara[2] * 0.55) * H]
+    const cr = cara ? [cara[0] * W - cara[2] * H * 0.42, (cara[1] - cara[2] * 0.55) * H, cara[0] * W + cara[2] * H * 0.42, (cara[1] + cara[2] * 0.55) * H] : cabeza(m)
     const enCara = (r) => (cr ? Math.max(0, Math.min(r[2], cr[2]) - Math.max(r[0], cr[0])) * Math.max(0, Math.min(r[3], cr[3]) - Math.max(r[1], cr[1])) / ((cr[2] - cr[0]) * (cr[3] - cr[1])) : 0)
     const ys = datos.subtitulos?.grupos?.some((g) => g.en < v.e.en + v.e.dura - 0.1 && g.fin > v.e.en + 0.1) ? datos.subtitulos.y : null // que no pise los subtítulos
     let mejor = null
@@ -259,7 +307,7 @@ window.preparar = async (datos, video) => {
   // ---- Lo que se pinta en cada fotograma
   const marcoEn = (p, t) => {
     const antes = planos[planos.indexOf(p) - 1]
-    if (!antes || p.entra || antes.clase === 'escena' || JSON.stringify(antes.marco) === JSON.stringify(p.marco)) return [p.m, 'q']
+    if (!antes || p.entra || antes.clase === 'escena' || (antes.m.tipo === 'lleno' && p.m.tipo === 'lleno' && antes.m.z === p.m.z) || JSON.stringify(antes.marco) === JSON.stringify(p.marco)) return [p.m, 'q']
     const k = mov.tipo === 'seco' ? 1 : muelle(ctx.tq(t - p.en) + 1 / fps, 1.9, 0.78)
     return [entre(antes.m, p.m, k), pon(k, 4)]
   }
@@ -339,7 +387,9 @@ window.preparar = async (datos, video) => {
     }
     // La persona, por encima de lo que lleve `detras`
     if (persona) {
-      const ve = enMascara(i) && !tr && p.clase !== 'escena'
+      const ve = enMascara(i) && p.clase !== 'escena'
+      reposo(capaPersona); capaPersona.style.zIndex = ''
+      if (ve && tr) for (const k of ['transform', 'filter', 'clipPath', 'opacity', 'transformOrigin']) capaPersona.style[k] = p.nodo.style[k] // entra con su plano
       marcoPersona.style.display = ve ? '' : 'none'
       if (ve) {
         const pe = p.persona || {}
@@ -362,7 +412,7 @@ window.preparar = async (datos, video) => {
       const l = t - v.e.en, ve = l >= -1e-6 && l < v.e.dura - 1e-6 && (!v.e.donde || (v.e.donde === 'video') === (p.clase !== 'escena' && p.m.tipo === 'lleno'))
       v.n.style.display = ve ? '' : 'none'
       if (!ve) continue
-      firmas.push(`${v.e.h}:${v.pinta(Math.max(0, l))}`)
+      firmas.push(`${v.e.firma_}:${v.pinta(Math.max(0, l))}`)
       if (v.texto && l > 0.3) {
         const nombre = `${v.e.tipo} «${N.llano(v.e.texto || v.e.dice || v.e.hasta || v.e.titulo || '').slice(0, 30)}»`
         mide(nombre, v.n, v.e.detras) // lo que va detrás de la persona ocupa todo el ancho a propósito
