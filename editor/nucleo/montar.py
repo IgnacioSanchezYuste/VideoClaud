@@ -18,7 +18,7 @@ from .texto import transcribe
 
 VERSION = 8  # súbela si cambia cómo se hacen los planos: invalida la caché
 CLAVES_PLANO = {"narra", "espera", "respira", "pulsos", "piezas", "clip", "imagen", "escena", "de", "a", "dura", "velocidad", "encuadre", "abajo", "audio", "voz", "quien", "subtitulos", "limpiar", "look", "estabilizar",
-                "antes", "cola", "motivo", "fondo", "entra", "marco", "persona", "congela", "igualar", "tapa"}
+                "antes", "cola", "motivo", "fondo", "entra", "marco", "persona", "congela", "igualar", "tapa", "reves"}
 CLAVES = {"id", "titulo", "estilo", "formato", "planos", "elementos", "voces", "narracion", "sonidos", "musica", "subtitulos", "notas", "objetivo_s", "portada", "efectos", "version", "idioma", "look", "variantes", "persona_fina"}
 # Lo que dura cada transición, en segundos
 TRANSICIONES = {"fundido": 0.5, "negro": 0.6, "blanco": 0.4, "desenfoque": 0.45, "latigo": 0.36, "zoom": 0.45, "golpe": 0.4, "empuja": 0.45, "lamina": 0.55, "papel": 0.6, "brocha": 0.6, "tinta": 0.7,
@@ -28,6 +28,40 @@ USAN_BASE = {"lupa"}  # piezas que enseñan el propio vídeo
 
 
 # ---------------------------------------------------------------- tiempos
+def recorre(v, t) -> np.ndarray:
+    """Cuántos segundos de clip han pasado en el segundo `t` del plano. `v`: un número, o [[segundo, velocidad], …] si cambia por el camino."""
+    t = np.asarray(t, float)
+    if not isinstance(v, list):
+        return t * v
+    x, y = np.array(sorted(v), float).T
+    if x[0] > 0:
+        x, y = np.r_[0, x], np.r_[y[0], y]
+    hasta = np.r_[0, np.cumsum(np.diff(x) * (y[1:] + y[:-1]) / 2)]
+    i = np.clip(np.searchsorted(x, t, "right") - 1, 0, len(x) - 1)
+    j, d = np.minimum(i + 1, len(x) - 1), t - x[i]
+    return hasta[i] + y[i] * d + np.where(j > i, (y[j] - y[i]) / np.maximum(x[j] - x[i], 1e-6), 0) * d * d / 2
+
+
+def _rampa(p: dict, quedan: float) -> float:
+    """Lo que dura un plano cuya velocidad cambia: lo que diga `dura`, o lo que tarde en llegar a `a`. Deja la velocidad media en `velocidad`."""
+    v = p["velocidad"]
+    if not (len(v) > 1 and all(isinstance(x, list) and len(x) == 2 and 0.05 <= x[1] <= 20 for x in v)):
+        raise Fallo(f'Plano {p["n"]}: la velocidad que cambia se escribe [[segundo, velocidad], …], por ejemplo [[0, 1], [0.8, 0.25], [2, 1]]')
+    t = np.arange(0, 60 * FPS) / FPS
+    s = recorre(v, t)
+    dura = p["dura"] if "dura" in p else float(t[np.searchsorted(s, (p["a"] if "a" in p else p["de"] + quedan) - p["de"])]) if "a" in p else max(x[0] for x in v)
+    dura = min(dura, float(t[max(0, np.searchsorted(s, quedan) - 1)]))
+    p["rampa_"], p["a"] = v, round(p["de"] + float(recorre(v, dura)), 4)
+    p["velocidad"] = round((p["a"] - p["de"]) / dura, 5)
+    return dura
+
+
+def fuente(p: dict, t) -> np.ndarray:
+    """Qué segundo del clip se ve en el segundo `t` del plano."""
+    s = recorre(p.get("rampa_") or p.get("velocidad", 1), t) if not p.get("congela") else np.zeros_like(np.asarray(t, float))
+    return p["a"] - s if p.get("reves") else p["de"] + s
+
+
 def linea(video: str, m: dict) -> list[dict]:
     """Cada plano con su sitio en el vídeo final, en fotogramas enteros."""
     propias = getattr(extension(), "CLAVES", set())
@@ -50,6 +84,8 @@ def linea(video: str, m: dict) -> list[dict]:
             if p.get("congela"):
                 dura = p.get("dura") or 1.5
                 p["a"] = de
+            elif isinstance(v, list):
+                dura = _rampa(p, d["dura"] - de)
             else:
                 a = p.setdefault("a", de + p["dura"] * v if "dura" in p else d["dura"])
                 if a > d["dura"] + 0.05:
@@ -57,6 +93,10 @@ def linea(video: str, m: dict) -> list[dict]:
                 if a <= de:
                     raise Fallo(f"Plano {i}: «a» tiene que ser mayor que «de»")
                 dura = (a - de) / v
+            if p.get("reves") and dura > 8:
+                raise Fallo(f"Plano {i}: hacia atrás, 8 segundos como mucho")
+            if (p.get("reves") or isinstance(v, list)) and p.get("audio") is not False:
+                p["audio"] = False  # la voz a trompicones no se entiende
         elif "imagen" in p or "escena" in p:
             if "imagen" in p:
                 p["ruta"] = busca(video, p["imagen"])
@@ -76,7 +116,7 @@ def _tapa(codigo: str, p: dict) -> None:
     """Un plano tapado: se sigue oyendo a quien habla, pero se ve otra cosa. `oye` guarda de dónde sale el sonido."""
     t = p.pop("tapa")
     t = dict(t) if isinstance(t, dict) else {"clip": t}
-    if sobra := set(t) - {"clip", "imagen", "de", "velocidad", "encuadre", "look", "estabilizar", "fondo", "marco", "igualar", "congela"}:
+    if sobra := set(t) - {"clip", "imagen", "de", "velocidad", "encuadre", "look", "estabilizar", "fondo", "marco", "igualar", "congela", "reves"}:
         raise Fallo(f"Plano {p['n']}: en «tapa» no conozco {', '.join(sorted(sobra))}")
     nombre = t.pop("clip", None) or t.get("imagen")
     if not nombre or "clip" not in p:
@@ -92,7 +132,9 @@ def _tapa(codigo: str, p: dict) -> None:
     p.pop("imagen", None)
     d, v = medios.datos(ruta)["dura"], t.get("velocidad", 1)
     p |= {"clip": nombre, "de": t.get("de", 0.0)}
-    largo = p["nf"] / FPS * v
+    largo = float(recorre(v, p["nf"] / FPS))
+    if isinstance(v, list):
+        p |= {"rampa_": v, "velocidad": round(largo / (p["nf"] / FPS), 5)}
     if p["de"] + largo > d + 0.05:
         p["de"] = max(0.0, d - largo)  # si no llega, se coge antes; y si es más corto que el plano, se para en el último
     p["a"] = min(d, p["de"] + largo)
@@ -166,7 +208,7 @@ def _ventana(ruta: Path, p: dict, W: int, H: int, enc: dict, nf: int) -> str:
     if s := enc.pop("sigue", None):
         if s != "cara":
             raise Fallo(f"Plano {p['n']}: «sigue» solo sabe seguir la «cara»")
-        cara = camara.sigue(vision.pista(ruta), p.get("de", 0), 0 if p.get("congela") else p.get("velocidad", 1), nf)
+        cara = camara.sigue(vision.pista(ruta), fuente(p, np.arange(nf) / FPS))
         if cara is None and d["ancho"] / d["alto"] > W / H:
             aviso(f"Plano {p['n']}: no veo ninguna cara que seguir en {ruta.name}")
     return ",".join(camara.filtros(enc, nf, W, H, d["ancho"], d["alto"], cara))
@@ -178,15 +220,29 @@ def _entrada(ruta: Path, p: dict, W: int, H: int, enc: dict, estab: Path | None,
         pasos.append("zscale=t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p")
     if estab:
         pasos.append(f"vidstabtransform=input={estab.name}:smoothing=18:zoom=3:optzoom=1")
-    pasos += [f"setpts=(PTS-STARTPTS)/{p.get('velocidad', 1)}", f"fps={FPS}"]
     if p.get("congela"):
-        pasos = [*pasos[:-2], "trim=end_frame=1", "loop=loop=-1:size=1", f"setpts=N/{FPS}/TB", f"fps={FPS}"]
+        pasos += ["trim=end_frame=1", "loop=loop=-1:size=1", f"setpts=N/{FPS}/TB", f"fps={FPS}"]
+        return ",".join([*pasos, _ventana(ruta, p, W, H, enc, nf)])
+    if p.get("reves"):
+        pasos += [f"trim=end={p['a'] - p['de']:.4f}", f"fps={max(FPS, min(60, round(d['fps'])))}", "reverse"]
+    v = p.get("rampa_") or p.get("velocidad", 1)
+    if isinstance(v, list):  # del segundo del clip al del plano, en rectas tan cortas que no se notan
+        t = np.arange(0, nf + 2) / FPS
+        s = recorre(v, t)
+        ms = np.interp(np.linspace(0, s[-1], 601), s, t * 1000)
+        pasos.append("setpts='(" + camara.tramos(ms, 2).replace("on", f"((PTS-STARTPTS)*TB*{600 / s[-1]:.5f})") + ")/1000/TB'")
+        lenta = min(x[1] for x in v)
+    else:
+        pasos.append(f"setpts=(PTS-STARTPTS)/{v}")
+        lenta = v
+    # A cámara lenta no hay fotogramas para todos: se funden los de al lado, que repetirlos da tirones
+    pasos.append(f"framerate=fps={FPS}:interp_start=0:interp_end=255:scene=100" if d["fps"] * lenta < 0.8 * FPS else f"fps={FPS}")
     return ",".join([*pasos, _ventana(ruta, p, W, H, enc, nf)])
 
 
 def clave(p: dict, W: int, H: int, sigue: int = 0) -> str:
     ab = p.get("abajo")
-    que = {k: p.get(k) for k in ("de", "a", "velocidad", "encuadre", "look", "estabilizar", "fondo", "abajo", "congela", "igualar")}
+    que = {k: p.get(k) for k in ("de", "a", "velocidad", "encuadre", "look", "estabilizar", "fondo", "abajo", "congela", "igualar")} | {k: p[k] for k in ("rampa_", "reves") if p.get(k)}
     return huella(VERSION, color.VERSION, que, p["nf"], sigue, W, H, huella_archivo(p["ruta"]) if "ruta" in p else "", huella_archivo(ab["ruta"]) if ab else "")
 
 
@@ -220,7 +276,7 @@ def plano(p: dict, W: int, H: int, cache: Path, sigue: int = 0) -> tuple[Path, P
     else:
         d, v = medios.datos(p["ruta"]), p.get("velocidad", 1)
         lee_ = lambda q, de, a: ["-ss", f"{de:.4f}", "-t", f"{a - de + 0.12:.4f}", "-i", q]
-        hasta = p["a"] + sigue / FPS * v if not p.get("congela") else p["de"] + 0.1
+        hasta = p["de"] + 0.1 if p.get("congela") else p["a"] if p.get("reves") else p["de"] + float(recorre(p.get("rampa_") or v, todo / FPS))
         estab = None
         if p.get("estabilizar"):
             estab = tmp.with_suffix(".trf")
@@ -553,8 +609,7 @@ def _cara(p: dict, W: int, H: int) -> list | None:
     if "clip" not in p or p.get("abajo"):
         return None
     pista, enc, d = vision.pista(p["ruta"]), {k: x for k, x in p.get("encuadre", {}).items() if k not in ("modo", "sigue")}, medios.datos(p["ruta"])
-    v = 0 if p.get("congela") else p.get("velocidad", 1)
-    q = camara.sigue(pista, p["de"], v, p["nf"])
+    q = camara.sigue(pista, fuente(p, np.arange(p["nf"]) / FPS))
     dentro = [t for t, *_ in pista if p["de"] - 0.3 <= t <= max(p["a"], p["de"]) + 0.3]
     if q is None or len(dentro) < min(2, (p["a"] - p["de"]) * 2) or p.get("encuadre", {}).get("modo") == "encajar":
         return None

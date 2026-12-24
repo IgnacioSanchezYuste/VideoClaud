@@ -51,13 +51,12 @@ def _suaviza(x: np.ndarray, sigma: float) -> np.ndarray:
     return np.convolve(np.pad(x, n, mode="edge"), k / k.sum(), "valid")
 
 
-def sigue(pista: list, de: float, v: float, nf: int) -> np.ndarray | None:
-    """(x, y, alto) de la cara principal en cada fotograma, entre 0 y 1, sin tirones. `pista`: [[t, x, y, alto], …] del clip."""
-    p = np.array([q for q in pista if q[0] >= de - 0.4], float)
+def sigue(pista: list, t: np.ndarray) -> np.ndarray | None:
+    """(x, y, alto) de la cara principal en cada fotograma, entre 0 y 1, sin tirones. `pista`: [[t, x, y, alto], …] del clip; `t`: su segundo en cada fotograma."""
+    p = np.array([q for q in pista if q[0] >= t.min() - 0.4], float)
     if len(p) == 0:
         return None
-    t = de + np.arange(nf) * v / FPS
-    p = p[p[:, 0] <= t[-1] + 0.4] if (p[:, 0] <= t[-1] + 0.4).any() else p[:1]
+    p = p[p[:, 0] <= t.max() + 0.4] if (p[:, 0] <= t.max() + 0.4).any() else p[:1]
     sale = np.stack([np.interp(t, p[:, 0], p[:, i]) for i in (1, 2, 3)], 1)
     sale[:, 2] = np.median(sale[:, 2])
     for i in (0, 1):

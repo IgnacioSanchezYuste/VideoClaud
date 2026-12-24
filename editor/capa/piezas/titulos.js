@@ -26,6 +26,7 @@ export function revela(ws, t, ctx, { modo = ctx.mov.texto || 'salta', paso, ya, 
 export function cartel(d, texto, w, { max = 330, min = 44, alto = 1000 } = {}) {
   const ls = String(texto).split('\n').map((l) => { const n = crea('linea', rico(l)); d.append(n); return n })
   for (const l of ls) { l.style.width = 'max-content'; l.style.fontSize = '100px'; l.style.fontSize = Math.floor(lim((w / l.offsetWidth) * 100, min, max)) + 'px' }
+  for (const l of ls.slice(1)) if (/[ÁÉÍÓÚÀÈÒÂÊÎÔÛÃÕÑÜÖÄ]/.test(getComputedStyle(l).textTransform === 'uppercase' ? l.textContent.toUpperCase() : l.textContent)) l.style.marginTop = '.13em' // que la tilde no pise el renglón de arriba
   const h = d.offsetHeight
   if (h > alto) for (const l of ls) l.style.fontSize = Math.floor(parseFloat(l.style.fontSize) * (alto / h)) + 'px'
   return ls

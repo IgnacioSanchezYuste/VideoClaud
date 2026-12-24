@@ -1,0 +1,100 @@
+# El archivo del montaje
+
+`videos/V001 …/montaje.json` es el vídeo entero. Guárdalo pronto y cámbialo poco a poco: la persona lo ve al momento. Un campo mal escrito no se ignora, te dice cuál es: pasa `vc comprobar V001` después de cada cambio gordo.
+
+```json montaje
+{
+  "titulo": "El error de la luz",
+  "estilo": "impacto",
+  "formato": "9:16",
+  "idioma": "es",
+  "planos": [
+    {"clip": "yo.mp4", "de": 0.4, "a": 2.6, "encuadre": {"sigue": "cara", "zoom": [1.0, 1.08]}, "motivo": "gancho",
+     "piezas": [{"tipo": "titular", "texto": "TU LUZ\n*TE HUNDE*", "en": 0, "detras": true}]},
+    {"clip": "yo.mp4", "de": 3.1, "a": 5.4, "entra": "normal", "encuadre": {"sigue": "cara", "zoom": 1.25}},
+    {"escena": {"tipo": "dato", "valor": 73, "despues": "%", "texto": "se va antes del segundo 3"}, "dura": 2.2}
+  ],
+  "musica": {"genero": "trap", "partes": [{"en": 3.0, "pasa": "calla", "dura": 0.5}]},
+  "subtitulos": {"resaltar": ["luz", "hunde"]}
+}
+```
+
+## Arriba del todo
+| campo | qué es |
+|---|---|
+| `estilo` | `"impacto"` o `{"id": "impacto", "paleta": "acido", "color_marca": false, "acento": "#ff5a36"}`. `vc estilos` los enseña |
+| `formato` | `9:16`, `4:5`, `1:1`, `16:9`. `variantes: ["1:1"]` lo entrega además en otros |
+| `idioma` | `es`, `en`… el de lo que se dice |
+| `planos` | lo que se ve, en orden. Un plano dura lo que diga él; no hay huecos |
+| `elementos` | piezas sueltas por encima, con el segundo del vídeo o al decir algo |
+| `voces` | voz grabada aparte: `{"archivo": "voz.wav", "plano": 2, "de": 0, "a": 4}` |
+| `narracion` | cómo se leen los `narra`: `{"voz": "nora", "velocidad": 1.05, "pausa": 0.25}` o `{"archivo": "mi_voz.wav"}` si la ha grabado la persona (se reparte sola) |
+| `musica` | `{"genero": "trap"}`, `{"archivo": "tema.mp3", "de": 12}` o `false`. Ver `vc guia sonido` |
+| `sonidos` | efectos puestos a mano: `{"sonido": "boom-hit-soft", "al_decir": "nunca", "vol": -6}`. Los de cortes y piezas los pone el estilo |
+| `efectos` | `false` quita los que pone el estilo; un número los sube o baja en dB |
+| `subtitulos` | `false` o `{"resaltar": ["palabra"], "corrige": {"clod": "Claude"}, "modo": "salta"}` |
+| `portada` | `{"en": 3.2, "texto": "DOS O TRES\n*PALABRAS*", "detras": true}` |
+| `look` | color de todos los planos; si no, el del estilo |
+| `persona_fina` | `true`: recorta mejor el pelo. Tarda más; solo si la silueta se nota |
+
+## Un plano
+De qué sale, uno de los tres:
+- `"clip": "yo.mp4", "de": 3.1, "a": 5.4`: ese trozo. Con `dura` en vez de `a`, desde `de` y lo que dure.
+- `"imagen": "foto.jpg", "dura": 2`: una foto. Ponle siempre movimiento en `encuadre`.
+- `"escena": {"tipo": "mapa", …}, "dura": 4`: una pantalla dibujada entera; vale cualquier pieza. `"fondo"` y `"tono"` dentro cambian lo de detrás.
+
+Lo demás:
+| campo | qué hace |
+|---|---|
+| `narra` | lo que dice la voz en ese plano. El plano dura lo que se tarda en decirlo. Una frase puede repartirse en varios planos seguidos |
+| `espera`, `respira` | segundos de silencio antes y después de lo que se narra |
+| `pulsos` | dura tantos golpes de la música: `1`, `2`, `4`. Para montajes al ritmo |
+| `velocidad` | `0.5` a cámara lenta, `2` acelerado. Si cambia por el camino, `[[segundo, velocidad], …]`: `[[0, 1], [0.8, 0.25], [1.8, 0.25], [2, 1]]` frena justo en el gesto. Así va sin su sonido |
+| `congela`, `reves` | `"congela": true` con `dura` para el tiempo en `de`; `"reves": true` lo pasa hacia atrás (8 s como mucho) |
+| `encuadre` | la cámara; justo debajo |
+| `entra` | cómo llega: `"normal"`, `"fuerte"` o `"suave"` (las del estilo), o `{"tipo": "papel", "dura": 0.5}`. Sin nada, corte seco: es lo normal |
+| `tapa` | se sigue oyendo este plano, pero se ve otra cosa: `{"clip": "mesa.mp4", "de": 2}` o `{"imagen": "foto.jpg", "encuadre": {"zoom": [1, 1.1]}}` |
+| `marco` | el vídeo deja sitio a los gráficos: `abajo arriba tarjeta lado burbuja esquina foto cine pantalla fuera`. Con opciones: `{"tipo": "tarjeta", "salta": true, "fondo": "papel"}`; con `salta`, la cabeza se sale de la tarjeta |
+| `persona` | la persona, separada del fondo: `"gris"`, `"desenfoque"`, `"oscuro"`, `"color"`, `"fuera"` (la recorta sobre un fondo dibujado) o `{"fondo": "fuera", "borde": 14, "color": "#ffffff"}` |
+| `abajo` | pantalla partida: `{"clip": "otro.mp4", "de": 0, "encuadre": {…}}` va en la mitad de abajo |
+| `audio` | `false` lo calla; un número sube o baja su sonido en dB (`-6`) |
+| `antes`, `cola` | el sonido empieza antes o acaba después que la imagen, en segundos: `"antes": 0.2` engancha dos planos |
+| `look`, `igualar`, `estabilizar` | color de ese plano; `igualar: true` corrige una toma oscura o verdosa; `estabilizar: true` quita el temblor |
+| `quien` | quién habla (1, 2 o un nombre): en entrevistas cambia el color del subtítulo |
+| `subtitulos` | `false` en ese plano |
+| `piezas` | las que van con ese plano; `en` cuenta desde que empieza |
+| `motivo` | para qué está ese plano, en tres palabras. Si no sabes ponerlo, sobra |
+
+### La cámara: `encuadre`
+| | |
+|---|---|
+| `zoom` | `1.2`, o `[1, 1.12]` para que se acerque durante el plano |
+| `sigue` | `"cara"`: la cara siempre en su sitio aunque se mueva. `altura_cara` (0.36) la sube o la baja |
+| `x`, `y` | qué parte se ve, de 0 a 1 (0.5 es el centro) |
+| `movimiento` | `empuje` (arranca deprisa y se posa), `golpe` (de golpe y se queda), `suave`, `temblor` (un impacto), `latido` |
+| `golpes` | `[1.2, 1.8]`: un empujón en cada uno de esos segundos del plano |
+| `puntos` | `[[0, 1, 0.5, 0.5], [1.5, 1.9, 0.7, 0.3]]`: segundo, zoom, x, y. Recorre una foto o una pantalla |
+| `mano` | `1`: cámara en mano. Da vida a planos muy quietos |
+| `giro` | grados, o `[-1, 1.5]` |
+| `modo` | `"encajar"`: se ve entero, con el fondo borroso. Último recurso: mejor recorta |
+
+## Una pieza
+`vc piezas` las enseña todas y `vc piezas dato` los campos de una, con un ejemplo. Todas admiten:
+- **Cuándo**: `en` (segundo del vídeo, o del plano si va en `piezas`), `dura`, y lo mejor: `"al_decir": "la palabra"`, que la clava a la voz aunque cambies el montaje (`"casa#2"`: la segunda vez que se dice). `hasta_decir` la quita.
+- **Dónde**: `pos` (`arriba centro abajo`, una altura en px, o `[x, y]`), `ancho`, `alinea`, `escala`, `detras` (detrás de la persona).
+- **Cómo**: `tono` (`acento acento2 papel oscuro`), `ya` (sin entrada), `queda` (sin salida), `sonido` (otro efecto, o `false`), `sin_subtitulos` (los quita mientras está; en las que ya dicen lo mismo va solo).
+
+En los puntos de una lista también vale `al_decir`: cada uno sale al nombrarlo.
+
+```json pieza
+{"tipo": "lista", "titulo": "Lo que cambia", "puntos": [{"t": "La luz", "al_decir": "la luz"}, {"t": "El fondo", "al_decir": "el fondo"}]}
+```
+
+El lienzo mide 1080 × 1920 en vertical. La zona donde las redes no ponen botones va de 60 a 960 a lo ancho y de 220 a 1540 a lo alto; las piezas ya se colocan solas ahí.
+
+## Cambiarlo sin romperlo
+Lo que cuelga de un plano se mueve con él si lo haces con `vc tocar`:
+- `vc tocar V001 '{"que": "corta", "t": 3.2}'`
+- `vc tocar V001 '{"que": "tramos", "rangos": [[4.1, 5.0], [7.2, 7.9]]}'` quita esos trozos y junta lo demás
+- `vc tocar V001 '{"que": "mueve", "i": 4, "a": 1}'` (el primero es el 0)
+- `vc limpiar V001` quita silencios, muletillas y repeticiones (`--prueba` solo las enseña)

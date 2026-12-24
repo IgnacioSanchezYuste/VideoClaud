@@ -86,13 +86,27 @@ class Mesa:
             d = ws[k]["en"] - v["en"] if k < len(ws) else d
         oye = v.get("oye") or v
         if "clip" in p and not p.get("congela"):
-            x = round(oye["de"] + d * oye.get("velocidad", 1), 3)
-            if not p.get("narra"):
+            x = round(float(self.montar.fuente(oye, d)), 3)
+            r = p.get("velocidad") if isinstance(p.get("velocidad"), list) else None
+            if r:  # cada mitad con su parte de la rampa
+                y = [float(self.montar.recorre(r, d + e) - self.montar.recorre(r, d - e)) / 0.02 for e in (0.01,)][0]
+                p["velocidad"], q["velocidad"] = [*[z for z in r if z[0] < d - 0.02], [round(d, 3), round(y, 3)]], [[0, round(y, 3)], *[[round(z[0] - d, 3), z[1]] for z in r if z[0] > d + 0.02]]
+                for z in (p, q):
+                    if len(z["velocidad"]) == 1:
+                        z["velocidad"] = z["velocidad"][0][1]
+                p["dura"], q["dura"] = round(d, 3), round(v["fin"] - v["en"] - d, 3)
+                p.pop("a", None), q.pop("a", None)
+            elif not p.get("narra"):
                 p["a"], q["a"] = x, round(oye["a"], 3)
                 p.pop("dura", None), q.pop("dura", None)
-            q["de"] = x
+            if p.get("reves"):  # la primera mitad es el final del trozo
+                p["de"], q["de"] = x, round(oye["de"], 3)
+                if not r:
+                    p["a"], q["a"] = round(oye["a"], 3), x
+            else:
+                q["de"] = x
             if isinstance(q.get("tapa"), dict) and "imagen" not in q["tapa"]:
-                q["tapa"]["de"] = round(v["de"] + d * v.get("velocidad", 1), 3)
+                q["tapa"]["de"] = round(float(self.montar.fuente(v, d)), 3)
         elif not p.get("narra"):
             p["dura"], q["dura"] = round(d, 3), round(v["fin"] - v["en"] - d, 3)
             p.pop("pulsos", None), q.pop("pulsos", None)
@@ -256,6 +270,14 @@ class Mesa:
                 p["respira"] = round(max(0.0, p.get("respira", 0) + dura - (v["fin"] - v["en"])), 3)
                 if p["respira"] < 0.04:
                     p.pop("respira")
+        elif isinstance(p.get("velocidad"), list):
+            media, D = v["velocidad"], v["fin"] - v["en"]
+            corre = ((de if de is not None else oye["de"]) - oye["de"]) / media
+            p["dura"] = round(max(0.1, dura if dura is not None else D + ((a if a is not None else oye["a"]) - oye["a"]) / media - corre), 3)
+            if de is not None:
+                p["de"] = round(max(0.0, de), 3)
+                p["velocidad"] = [[round(max(0.0, x - corre), 3), y] for x, y in p["velocidad"]]
+            p.pop("a", None)
         elif "clip" in p and not p.get("congela"):
             tope = self.montar.medios.datos(oye["ruta"])["dura"]
             x = max(0.0, min(oye["a"] - 0.1, de)) if de is not None else oye["de"]

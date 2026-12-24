@@ -5,17 +5,21 @@ import { crea, curva, lim, limpio, llano, mezcla, muelle, pon, rampa, rico, svg 
 const teclea = (n, texto, t, { en = 0, vel = 18, cursor = true } = {}) => { const v = Math.floor(lim((t - en) * vel, 0, texto.length)); n.textContent = texto.slice(0, v); n.classList.toggle('teclea', cursor && t >= en && (v < texto.length || Math.floor(t * 2.2) % 2 === 0)); return v }
 /** Recorre una captura larga y se acerca a donde se le diga. pasos: [{en, y, x, zoom}] con x e y de 0 a 1. */
 function viaje(m, e, ctx) {
-  const ps = (e.pasos || (e.desplaza ? [{ en: 0, y: 0 }, { en: e.dura * 0.25, y: e.desplaza === true ? 1 : e.desplaza, dura: e.dura * 0.6 }] : [])).map((p) => ({ x: 0.5, zoom: 1, dura: 0.7, ...p }))
-  return (t, an, al) => {
+  const ps = (e.pasos || (e.desplaza ? [{ en: 0, y: 0 }, { en: e.dura * 0.25, y: e.desplaza === true ? 1 : e.desplaza, dura: e.dura * 0.6 }] : [])).map((p) => ({ x: 0.5, y: 0, zoom: 1, dura: 0.7, ...p }))
+  if (ps.length && (ps[0].en ?? 0) > 0) ps.unshift({ en: 0, x: 0.5, y: 0, zoom: 1 }) // hasta el primer paso se ve entera
+  const va = (t, an, al) => {
     if (!m.im || !ps.length) return ''
     const h0 = (an * m.h) / m.w; let a = ps[0]
     for (const p of ps.slice(1)) { const k = curva.suave5((t - p.en) / p.dura); if (k <= 0) break; a = { x: mezcla(a.x, p.x, k), y: mezcla(a.y, p.y, k), zoom: mezcla(a.zoom, p.zoom, k) } }
     const z = a.zoom, x = -a.x * (an * z - an), y = z > 1.01 ? lim(al / 2 - a.y * h0 * z, Math.min(0, al - h0 * z), 0) : -a.y * Math.max(0, h0 - al)
     Object.assign(m.im.style, { inset: 'auto', left: 0, top: 0, height: h0 + 'px', width: an + 'px', objectFit: 'fill', transformOrigin: '0 0', transform: `translate(${pon(x, 1)}px,${pon(y, 1)}px) scale(${pon(z, 4)})` })
+    va.donde = (a, b) => [x + a * an * z, y + b * h0 * z] // de la captura a la pantalla
     return pon(x, 1) + pon(y, 1) + pon(z, 4)
   }
+  return va
 }
-const toques = (e, n) => (e.toques || []).map((q) => { const o = crea('toque'); o.style.left = q.x * 100 + '%'; o.style.top = q.y * 100 + '%'; n.append(o); return (t) => { const k = rampa(t, q.en, q.en + 0.45); o.style.opacity = k > 0 && k < 1 ? 1 - k : 0; o.style.transform = `translate(-50%,-50%) scale(${pon(0.3 + 1.2 * curva.sale(k), 3)})`; return pon(k) } })
+/** Dedos que tocan: x e y van sobre la captura, aunque la cámara se haya movido. */
+const toques = (e, n, via) => (e.toques || []).map((q) => { const o = crea('toque'); o.style.left = q.x * 100 + '%'; o.style.top = q.y * 100 + '%'; n.append(o); return (t) => { if (via?.donde) { const [a, b] = via.donde(q.x, q.y); o.style.left = a + 'px'; o.style.top = b + 'px' } const k = rampa(t, q.en, q.en + 0.45); o.style.opacity = k > 0 && k < 1 ? 1 - k : 0; o.style.transform = `translate(-50%,-50%) scale(${pon(0.3 + 1.2 * curva.sale(k), 3)})`; return pon(k) } })
 const barra = '<svg viewBox="0 0 120 26" fill="currentColor"><rect x="0" y="14" width="6" height="10" rx="2"/><rect x="9" y="10" width="6" height="14" rx="2"/><rect x="18" y="6" width="6" height="18" rx="2"/><rect x="27" y="2" width="6" height="22" rx="2"/><path d="M55 6c6 0 11 2 15 6l-3 3a17 17 0 0 0-24 0l-3-3c4-4 9-6 15-6zm0 9c3 0 6 1 8 3l-8 8-8-8c2-2 5-3 8-3z"/><rect x="82" y="4" width="32" height="18" rx="5" fill="none" stroke="currentColor" stroke-width="2.500"/><rect x="85" y="7" width="22" height="12" rx="3"/><rect x="115" y="9" width="3" height="8" rx="1.500"/></svg>'
 
 export default {
@@ -24,7 +28,7 @@ export default {
     const { n, d, w, h } = ctx.caja(e, 'telefono', { pos: 'centro' }), al = Math.min(h, e.alto ?? h * (ctx.movil ? 0.92 : 1), w * 2.1), an = al * 0.475, m = ctx.medio(e), via = viaje(m, e, ctx)
     d.style.cssText = `width:${an}px;height:${al}px;font-size:${an / 10}px`
     const p = crea('pant'), chapa = e.barra === false ? null : crea('estado', `<b>${limpio(e.hora || '9:41')}</b><span class="isla"></span>${barra}`); p.append(m.n); if (chapa) p.append(chapa); if (e.barra_clara) chapa?.classList.add('clara')
-    d.append(crea('bis'), p, crea('brillo')); const ts = toques(e, p), [gx, gy] = e.gira || [-8, 14]
+    d.append(crea('bis'), p, crea('brillo')); const ts = toques(e, p, via), [gx, gy] = e.gira || [-8, 14]
     return {
       n, d, fondo: true, espera: m.espera,
       pinta(t) {
@@ -38,7 +42,7 @@ export default {
   navegador(e, ctx) {
     const { n, d, w, h } = ctx.caja(e, 'navegador', { pos: 'centro' }), an = Math.min(w, 1500), al = Math.min(h * 0.9, e.alto ?? an * (ctx.movil ? 1.05 : 0.62)), m = ctx.medio(e), via = viaje(m, e, ctx), u = limpio(e.url || '')
     d.style.cssText = `width:${an}px;height:${al}px;font-size:${Math.min(40, an / 24)}px`; d.innerHTML = `<div class="cabe"><i></i><i></i><i></i><div class="dir"><span class="tx"></span></div></div><div class="pag"></div>`
-    const p = d.querySelector('.pag'), s = d.querySelector('.dir span'); p.append(m.n); const ts = toques(e, p), carga = e.escribe === false ? 0 : 0.25 + u.length / 24
+    const p = d.querySelector('.pag'), s = d.querySelector('.dir span'); p.append(m.n); const ts = toques(e, p, via), carga = e.escribe === false ? 0 : 0.25 + u.length / 24
     return {
       n, d, fondo: true, espera: m.espera,
       pinta(t) { const a = ctx.aparece(d, e, t, { desde: 0.88, sube: 80 }), v = e.escribe === false ? ((s.textContent = u), 1) : teclea(s, u, t, { en: 0.2, vel: 24 }), c = carga ? rampa(t, carga, carga + 0.25) : 1; m.n.style.opacity = c; return a + v + pon(c) + s.className + via(t, p.clientWidth, p.clientHeight) + m.pinta(t, e.en) + ts.map((q) => q(t)).join() },

@@ -109,13 +109,14 @@ export default {
       if (x === 'mundo') return { ce: [e.gira ?? 10, 22], s: Math.min(R.w, R.h) * 0.44 }
       if (x?.centro) return { ce: await sitio(x.centro), s: escalaDe(x.ancho ?? 20) }
       if (x?.ancho && x.lugar) return { ce: await sitio(x.lugar), s: escalaDe(x.ancho) }
+      if (Array.isArray(x) && x.length === 3 && x.every((y) => typeof y === 'number')) return { ce: x.slice(0, 2), s: escalaDe(x[2]) }
       const l = Array.isArray(x) && typeof x[0] !== 'number' ? x : [x], gs = []
-      for (const y of l) { const k = String(y).toUpperCase(); if (typeof y === 'string' && y.length === 2 && iso[k]) gs.push(...mayor(iso[k])); else gs.push({ type: 'Point', coordinates: await sitio(y) }) }
+      for (const y of l) { let id; if (typeof y === 'string') try { id = idDe(y) } catch {} if (id) gs.push(...mayor(id)); else gs.push({ type: 'Point', coordinates: await sitio(y) }) }
       const v = encuadra(gs); if (gs.every((q) => q.type === 'Point') && gs.length === 1) v.s = escalaDe(12); return v
     }
     const todo = [...paises.flatMap((p) => mayor(p.id)), ...puntos.map((p) => ({ type: 'Point', coordinates: p.ll })), ...rutas.map((r) => ({ type: 'LineString', coordinates: r.pts }))]
     const auto = todo.length ? encuadra(todo) : await vista('mundo'), pasos = []
-    if (e.camara) for (const x of e.camara) pasos.push({ en: x.en ?? 0, mueve: x.mueve ?? 1.6, ...(await vista(x.vista ?? x)) })
+    if (e.camara) { if (e.vista !== undefined) pasos.push(await vista(e.vista)); for (const x of e.camara) pasos.push({ en: x.en ?? 0, mueve: x.mueve ?? 1.6, ...(await vista(x.vista ?? x)) }) }
     else { const hasta = e.hasta !== undefined ? await vista(e.hasta) : auto; pasos.push(e.vista !== undefined ? await vista(e.vista) : { ce: [hasta.ce[0] - 24, hasta.ce[1] * 0.6], s: Math.min(R.w, R.h) * 0.44 }); pasos.push({ en: e.vuela ?? 0.15, mueve: e.mueve ?? 1.9, ...hasta }) }
     pasos[0].en = -9
     const fino = Math.max(...pasos.map((p) => p.s)) > R.w * 2.4 ? await mundo('10m') : base

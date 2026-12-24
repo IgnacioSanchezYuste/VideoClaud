@@ -405,7 +405,7 @@ def prepara(codigo: str, m: dict, por_defecto: str | None = None) -> dict:
             p, d = planos[i], max(2, f[n + 1] - f[n]) / FPS
             if n == len(g["ix"]) - 1:
                 d = max(d, p.get("dura", 0))
-            if "clip" in p and "a" in p and not p.get("congela"):  # el trozo elegido se acelera o se frena para caber
+            if "clip" in p and "a" in p and not p.get("congela") and not isinstance(p.get("velocidad"), list):  # el trozo elegido se acelera o se frena para caber
                 q = (p["a"] - p.get("de", 0.0)) / d
                 if not 0.3 <= q <= 4:
                     raise Fallo(f"Plano {i + 1}: la frase dura {d:.1f} s y el trozo de {p['clip']} {p['a'] - p.get('de', 0):.1f} s. Quita «a» para que se ajuste solo, o elige otro trozo")

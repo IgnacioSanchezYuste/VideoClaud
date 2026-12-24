@@ -229,7 +229,7 @@ def busca(video: str, nombre: str) -> Path:
     for f in hay:
         if f.name == nombre or f.stem == nombre:
             return f
-    for base in (carpeta(video), sitio().raiz, sitio().musica, APP):
+    for base in (carpeta(video), carpeta(video) / "clips", sitio().raiz, sitio().raiz / "marca", sitio().musica, APP):
         directo = base / nombre
         if directo.is_file() and directo.resolve().is_relative_to(base.resolve()):
             return directo

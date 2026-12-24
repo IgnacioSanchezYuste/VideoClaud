@@ -212,6 +212,7 @@ window.preparar = async (datos, video) => {
     }
     const cr = cara && [cara[0] * W - cara[2] * H * 0.42, (cara[1] - cara[2] * 0.55) * H, cara[0] * W + cara[2] * H * 0.42, (cara[1] + cara[2] * 0.55) * H]
     const enCara = (r) => (cr ? Math.max(0, Math.min(r[2], cr[2]) - Math.max(r[0], cr[0])) * Math.max(0, Math.min(r[3], cr[3]) - Math.max(r[1], cr[1])) / ((cr[2] - cr[0]) * (cr[3] - cr[1])) : 0)
+    const ys = datos.subtitulos?.grupos?.some((g) => g.en < v.e.en + v.e.dura - 0.1 && g.fin > v.e.en + 0.1) ? datos.subtitulos.y : null // que no pise los subtítulos
     let mejor = null
     for (const s of fijo ? [1] : [1, 0.88, 0.76, 0.64]) for (let y = fijo ? y0 : zona.arriba; y <= (fijo ? y0 : Math.min(H * 0.72, zona.abajo) - alto_ * s); y += 24) {
       const pon_ = (c) => [cx + (c[0] - cx) * s, y + (c[1] - y0) * s, cx + (c[2] - cx) * s, y + (c[3] - y0) * s]
@@ -219,6 +220,7 @@ window.preparar = async (datos, video) => {
       const sale = ls.map((ps) => {
         if (!ps.length) return false
         let van = 0, mal = false
+        if (ys !== null) { const a = y + (Math.min(...ps.flat().map((c) => c[1])) - y0) * s, b = y + (Math.max(...ps.flat().map((c) => c[3])) - y0) * s; if (b > ys - 85 && a < ys + 85) coste += 0.9 }
         for (const l of ps) { // se lee si a ninguna palabra le faltan demasiadas letras; en las muy cortas, ninguna
           const ks = l.map((c) => tapa(pon_(c))), t = ks.filter((k) => k > (l.length <= 3 ? 0.28 : 0.5)).length / l.length + (l.length > 3 && ks[0] > 0.5 ? 0.12 : 0)
           juega ||= ks.some((k) => k > 0.12)

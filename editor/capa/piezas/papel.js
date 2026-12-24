@@ -51,11 +51,12 @@ export default {
         alto = d.offsetHeight; ems = [...d.querySelectorAll('.cu em, h1 em')]
         const b = d.getBoundingClientRect(), k = b.width / an, rs = ems.flatMap((x) => [...x.getClientRects()]).map((r) => [(r.left - b.left) / k, (r.top - b.top) / k, (r.right - b.left) / k, (r.bottom - b.top) / k])
         if (rs.length) foco = [Math.min(...rs.map((r) => r[0])), Math.min(...rs.map((r) => r[1])), Math.max(...rs.map((r) => r[2])), Math.max(...rs.map((r) => r[3]))]
+        if (foco && foco[2] - foco[0] > an * 0.5) { const q = ems[0].closest('p, h1').getBoundingClientRect(); foco[0] = (q.left - b.left) / k; foco[2] = (q.right - b.left) / k } // casi la línea entera: que no se corte ninguna palabra
       },
       pinta(t) {
-        const f = ctx.fin(t, e), k = e.ya ? 1 : ctx.entra(t, 0, 0.8), v = e.quieto || !foco ? 0 : curva.suave5(rampa(t, 0.45, 1.25)), g = e.giro ?? -2.4, cx = R.x + R.w / 2, cy = R.y + R.h / 2
+        const f = ctx.fin(t, e), k = e.ya ? 1 : ctx.entra(t, 0, 0.8), v = e.quieto || !foco ? 0 : curva.suave5(rampa(t, 0.45, 1.25)), g = e.giro ?? -2.4, cy = R.y + R.h / 2
         const s0 = Math.min(1, (R.h * 1.08) / alto) * (e.escala ?? 1), s1 = foco ? Math.min(2.3, W / (an * 0.6), (W * 0.86) / Math.max(420, foco[2] - foco[0]), (R.h * 0.62) / (foco[3] - foco[1])) : s0, s = mezcla(s0, s1, v) * (1 + 0.02 * lim(t / e.dura)), gi = mezcla(g, g * 0.35, v)
-        const fx = mezcla(an / 2, foco ? (foco[0] + foco[2]) / 2 : 0, v), fy = mezcla(alto / 2, foco ? (foco[1] + foco[3]) / 2 : 0, v)
+        const cx = mezcla(R.x + R.w / 2, R.escena ? W / 2 : R.x + R.w / 2, v), fx = mezcla(an / 2, foco ? (foco[0] + foco[2]) / 2 : 0, v), fy = mezcla(alto / 2, foco ? (foco[1] + foco[3]) / 2 : 0, v)
         d.style.transform = `translate(${pon(cx, 1)}px,${pon(cy + (1 - k) * H * 0.9, 1)}px) rotate(${pon(gi + (1 - k) * 9, 3)}deg) scale(${pon(s, 4)}) translate(${pon(-fx, 1)}px,${pon(-fy, 1)}px)`; n.style.opacity = f
         let r = ''; ems.forEach((x, i) => { const m = e.ya && e.quieto ? 1 : curva.suave(rampa(t, 0.85 + i * 0.45, 1.35 + i * 0.45)); x.style.setProperty('--m', pon(m * 100, 1) + '%'); r += pon(m) })
         return pon(k, 3) + pon(s, 4) + pon(f) + r + pon(fy, 1)
