@@ -85,8 +85,9 @@ def revisa(video: str, rapido: bool = False) -> dict:
     total, planos, est = l["total"], l["planos"], estilos.resuelve(m.get("estilo"), lee(sitio().raiz / "marca.json", {}))
     F, ritmo = FORMATOS[l.get("formato", "9:16")], est["ritmo"] or {}
     limpio = lambda s: re.sub(r"\s+", " ", s.replace("*", ""))
-    no = lambda es, en, t=None, **k: mal.append({"que": limpio(dos(es, en)), "t": t, **k})
-    quizas = lambda es, en, t=None, **k: ojo.append({"que": limpio(dos(es, en)), "t": t, **k})
+    # En los dos idiomas: el de la app se puede cambiar después
+    no = lambda es, en, t=None, **k: mal.append({"que": limpio(dos(es, en)), "es": limpio(es), "en": limpio(en), "t": t, **k})
+    quizas = lambda es, en, t=None, **k: ojo.append({"que": limpio(dos(es, en)), "es": limpio(es), "en": limpio(en), "t": t, **k})
 
     # ---- El archivo
     if abs(d["dura"] - total) > 0.12:

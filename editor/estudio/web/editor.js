@@ -62,8 +62,9 @@ export class Editor {
     if (e.source !== this.marco.contentWindow || !e.data?.previa) return
     const m = e.data
     if (m.que === 'lista') { this.puesta = true; this.manda_() }
+    else if (m.que === 'preparada') this.cargando(false)
     else if (m.que === 't') this.va(m.t, m.anda)
-    else if (m.que === 'mal') avisa(m.error, { mal: true })
+    else if (m.que === 'mal') { this.cargando(false); avisa(m.error, { mal: true }) }
     else if (m.que === 'tecla') this.teclas({ key: m.key, shiftKey: m.shift, ctrlKey: m.ctrl, target: document.body, preventDefault() {} })
     else if (m.que === 'toca') {
       if (m.i === null) { this.dale(); return }
@@ -78,9 +79,12 @@ export class Editor {
       this.toca([{ que: 'cambia', ruta: this.ruta(x.o), cambios: { pos: m.pos, ancho: m.ancho, alinea: m.alinea } }], { sel: this.sel })
     }
   }
+  /** Un mapa o un 3D tardan un momento en dibujarse: que no parezca que se ha roto */
+  cargando(si) { clearTimeout(this.tCarga); if (si) this.tCarga = setTimeout(() => this.pantalla.classList.add('cargando'), 450); else this.pantalla.classList.remove('cargando') }
   /** Le pasa lo que tiene que enseñar */
   manda_() {
     if (!this.puesta || !this.vista) return
+    this.cargando(true)
     const c = this.vista.capa, k = Math.min(1, 640 / Math.min(c.W, c.H))
     this.di('prepara', { datos: { ...c, ancho: Math.round(c.W * k), alto: Math.round(c.H * k) }, archivo: this.vista.archivo, t: this.t, anda: false })
     this.di('elige', { i: this.nElegido() })
@@ -114,12 +118,24 @@ export class Editor {
       if (!this.ajustado) { this.ajustado = true; this.px = Math.max(14, Math.min(110, ((this.cinta.clientWidth || 900) - 40) / v.total)); this.lupa.value = this.px }
       this.encaja(); if (cambia) this.manda_()
       this.pinta(); if (!this.dentro.contains(document.activeElement) || !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) this.pintaLado()
-      this.alTraer?.(v)
+      this.alTraer?.(v); this.dibuja(turno, true)
     } catch (e) {
       if (turno !== this.turno || !this.vivo) return
       this.pega.hidden = false
       this.pega.replaceChildren(h('div', icono('aviso', 34), h('p', e.message), this.d.versiones.length > 1 && boton(T('Volver a la versión anterior', 'Go back to the previous version'), () => intenta(() => pide('version/' + this.id, { n: this.d.versiones.at(-2).n })), { clase: 'principal' })))
     } finally { if (turno === this.turno) this.nodo.classList.remove('pensando') }
+  }
+  /** Los planos dibujados asoman en la línea de tiempo. Lo que no está hecho se pinta cuando el ordenador queda libre. */
+  async dibuja(turno, ya) {
+    clearTimeout(this.pinceles)
+    if (!this.vista?.planos.some((p) => p.escena)) return
+    if (!ya && (this.anda || document.hidden)) { this.pinceles = setTimeout(() => this.dibuja(turno), 2000); return }
+    const r = await pide(`dibujos/${this.id}${ya ? '?ya=1' : ''}`).catch(() => null)
+    if (!r || !this.vivo || turno !== this.turno) return
+    this.fotos ||= new Map()
+    const una = (u) => { if (!this.fotos.has(u)) { const i = new Image(); i.onload = () => { clearTimeout(this.repinta_); this.repinta_ = setTimeout(() => this.vivo && this.pinta(), 60) }; i.src = u; this.fotos.set(u, i) } return this.fotos.get(u) }
+    this.dib = Object.fromEntries(Object.entries(r.planos).map(([n, l]) => [n, l.map(([t, u]) => [t, una(u)])]))
+    if (r.faltan) this.pinceles = setTimeout(() => this.dibuja(turno), ya ? 2500 : 300)
   }
   async afina(turno) {
     try {
@@ -206,6 +222,8 @@ export class Editor {
       const x0 = p.en * px, x1 = p.fin * px
       g.save(); g.beginPath(); g.rect(x0, 0, x1 - x0 - 1.5, al); g.clip()
       if (p.clase === 'escena' || p.escena) { g.fillStyle = v.capa.estilo?.vars?.['--fondo'] || '#26262c'; g.fillRect(x0, 0, x1 - x0, al) }
+      const ds = p.escena ? (this.dib?.[p.n] || []).filter(([, im]) => im.complete && im.naturalWidth) : []
+      ds.forEach(([t, im], k) => { const w = al * im.width / im.height, a = k ? (ds[k - 1][0] + t) / 2 * px : x0, b = k < ds.length - 1 ? (t + ds[k + 1][0]) / 2 * px : x1; g.save(); g.beginPath(); g.rect(a, 0, b - a, al); g.clip(); for (let x = a; x < b; x += w) g.drawImage(im, x, 0, w, al); g.restore() })
       if (listo && !p.escena) for (let x = x0; x < x1; x += v.tira_w) { const n = Math.min(v.tira_n - 1, Math.floor((x / px) * 2 + 0.3)); g.drawImage(this.tira, (n % 100) * v.tira_w, Math.floor(n / 100) * 64, v.tira_w, 64, x, 0, v.tira_w, al) }
       g.restore()
     }

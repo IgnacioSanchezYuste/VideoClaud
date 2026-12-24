@@ -1027,7 +1027,7 @@ def mitad(F: dict) -> tuple[int, int]:
     return F["ancho"] // 2, round(F["alto"] / 4) * 2
 
 
-def foto(video: str, tiempos: list[float], ancho: int = 540, m: dict | None = None) -> list[Path]:
+def foto(video: str, tiempos: list[float], ancho: int = 540, m: dict | None = None, donde: str = "fotos") -> list[Path]:
     """Fotogramas sueltos ya montados, sin renderizar el vídeo: para mirar cómo queda algo en unos segundos."""
     from PIL import Image
     c = compone(video, m)
@@ -1040,7 +1040,7 @@ def foto(video: str, tiempos: list[float], ancho: int = 540, m: dict | None = No
     base = _une([s for s, _ in trozos], obra / f"base_{W}.mp4")
     fs = sorted({min(round(c["total"] * FPS) - 1, max(0, round(t * FPS))) for t in tiempos})
     capa, r = pinta(c, W, H, trozos, base, solo=fs)
-    d = obra / "fotos"
+    d = obra / donde
     shutil.rmtree(d, ignore_errors=True)
     vision.cuadros(base, [[f, f + 1] for f in fs], d)
     salen = []

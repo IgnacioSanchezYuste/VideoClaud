@@ -24,9 +24,10 @@ addEventListener('resize', () => { encaja(); sucio = true })
 video.addEventListener('seeked', () => (sucio = true))
 video.addEventListener('ended', () => (sucio = true))
 
+let quiere = {} // adónde ir y si darle al play, si se pide mientras se prepara
 async function prepara(m) {
   const mio = ++turno, t = m.t ?? video.currentTime, iba = !video.paused
-  lista = false
+  lista = false; quiere = {}
   if (video.dataset.src !== m.archivo) {
     video.dataset.src = m.archivo; video.src = m.archivo
     await espera(video, 'loadeddata')
@@ -40,9 +41,9 @@ async function prepara(m) {
   const z = datos.zona
   zonas.replaceChildren(...[[0, 0, datos.W, z.arriba], [0, z.abajo, datos.W, datos.H - z.abajo], [0, z.arriba, z.izq, z.abajo - z.arriba], [z.der, z.arriba, datos.W - z.der, z.abajo - z.arriba]].map(([x, y, w, h]) => { const i = document.createElement('i'); Object.assign(i.style, { left: x * esc + 'px', top: y * esc + 'px', width: w * esc + 'px', height: h * esc + 'px' }); return i }))
   encaja()
-  video.currentTime = Math.min(t, datos.fotogramas / datos.fps - 0.04)
+  video.currentTime = Math.min(quiere.t ?? t, datos.fotogramas / datos.fps - 0.04)
   lista = true; sucio = true; ultimo = -1
-  if (iba || m.anda) video.play().catch(() => {})
+  if (quiere.anda ?? (iba || m.anda)) video.play().catch(() => {})
   dice('preparada', { total: datos.fotogramas / datos.fps })
 }
 
@@ -99,6 +100,7 @@ addEventListener('message', (e) => {
   if (e.source !== parent || !e.data?.previa) return
   const m = e.data
   if (m.que === 'prepara') prepara(m).catch((x) => dice('mal', { error: x.message }))
+  else if (!lista && ['ir', 'play', 'pausa'].includes(m.que)) quiere = m.que === 'ir' ? { ...quiere, t: m.t } : { ...quiere, anda: m.que === 'play' }
   else if (m.que === 'ir') { video.currentTime = Math.max(0, Math.min(m.t, (datos?.fotogramas || 1) / 30 - 0.02)); sucio = true }
   else if (m.que === 'play') video.play().catch((x) => dice('mal', { error: x.message }))
   else if (m.que === 'pausa') { video.pause(); sucio = true }

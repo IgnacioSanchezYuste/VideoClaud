@@ -1,4 +1,5 @@
 // La página de un vídeo: guion, clips, editar y publicar
+import { sale, clave, publica } from '/web/calendario.js'
 import { $, T, L, h, icono, boton, pide, sube, avisa, intenta, estado, elige, campo, ventana, pregunta, suelta, soloDeImagen, estiloDe, trabaja, seg, dura, n1, cuando, REDES, ESTADOS, GRUPOS } from '/web/comun.js'
 import { RITMOS, sinIA } from '/web/asistente.js'
 import { Editor } from '/web/editor.js'
@@ -169,8 +170,9 @@ function editar(c) {
 function proxima() {
   const [hh, mm] = (estado.perfil['auto.hora'] || '20:00').split(':'), f = new Date(); f.setHours(+hh, +mm, 0, 0)
   if (f - Date.now() < 30 * 60000) f.setDate(f.getDate() + 1)
-  const ocupa = new Set(estado.tablero.flatMap((v) => Object.values(v.redes || {}).filter((r) => r.estado === 'programado').map((r) => new Date(r.cuando).toDateString())))
-  while (ocupa.has(f.toDateString())) f.setDate(f.getDate() + 1)
+  // El día que se le puso en el calendario; si no, el primero libre en el que se suele publicar
+  const ocupa = new Set(estado.tablero.filter((v) => v.id !== d.id).map((v) => sale(v)?.dia)), hay = (estado.perfil.dias || []).length > 0
+  if (d.dia && d.dia >= clave(f)) { const [a, m, x] = d.dia.split('-'); f.setFullYear(+a, +m - 1, +x) } else for (let i = 0; i < 60 && (ocupa.has(clave(f)) || (hay && !publica(f))); i++) f.setDate(f.getDate() + 1)
   return new Date(f - f.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
 }
 const visto = new Set()

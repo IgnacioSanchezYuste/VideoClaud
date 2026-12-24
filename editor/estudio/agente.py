@@ -266,7 +266,7 @@ class Cola:
             self.guarda()
             self.avisa("cola", self.foto())
             self.avisa("tablero", {"videos": [t["video"]] if t["video"] else []})
-            self.avisa("hecho", {"tipo": t["tipo"], "video": t["video"], "bien": t["estado"] == "hecho"})
+            self.avisa("hecho", {"tipo": t["tipo"], "hace": t["hace"], "video": t["video"], "bien": t["estado"] == "hecho"})
             if t["_fin"]:
                 try:
                     t["_fin"](t["estado"] == "hecho")

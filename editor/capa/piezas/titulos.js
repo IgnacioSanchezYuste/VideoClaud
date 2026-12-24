@@ -27,8 +27,31 @@ export function revela(ws, t, ctx, { modo = ctx.mov.texto || 'salta', paso, ya, 
   ws.forEach((w, i) => { const k = ya ? ctx.entra(t + 0.14) : ctx.entra(t - retraso - i * (paso ?? ctx.mov.paso)); f(w, k, i); firma += pon(k, 2) + ',' })
   return firma
 }
-/** Cada renglón tan grande como quepa a lo ancho: el bloque queda como un cartel. */
-export function cartel(d, texto, w, { max = 330, min = 44, alto = 1000 } = {}) {
+/** Parte un texto en `k` renglones lo más parejos posible, sin romper lo que va marcado (*así*). */
+export function enRenglones(texto, k) {
+  const ps = String(texto).trim().split(/\s+/), l = ps.map((p) => llano(p).length), n = ps.length
+  if (k <= 1 || n < k) return [ps.join(' ')]
+  const suma = (a, b) => l.slice(a, b).reduce((x, y) => x + y, b - a - 1), ideal = suma(0, n) / k, mejor = Array.from({ length: k + 1 }, () => Array(n + 1).fill(null)); mejor[0][0] = [0, 0]
+  for (let r = 1; r <= k; r++) for (let b = r; b <= n; b++) for (let a = r - 1; a < b; a++) if (mejor[r - 1][a]) { const c = mejor[r - 1][a][0] + (suma(a, b) - ideal) ** 2 + (l[b - 1] < 3 && b < n ? ideal : 0); if (!mejor[r][b] || c < mejor[r][b][0]) mejor[r][b] = [c, a] }
+  const cortes = []; for (let r = k, b = n; r; b = mejor[r][b][1], r--) cortes.unshift([mejor[r][b][1], b])
+  let abre = ''
+  return cortes.map(([a, b]) => {
+    const t = ps.slice(a, b).join(' '), antes = abre
+    for (const c of t) if ('*~'.includes(c)) abre = abre.includes(c) ? abre.replace(c, '') : abre + c
+    return antes + t + [...abre].reverse().join('')
+  })
+}
+/** Cada renglón tan grande como quepa a lo ancho: el bloque queda como un cartel. Si no trae renglones, se parte en los que lo hagan más grande sin comerse la pantalla. */
+export function cartel(d, texto, w, { max = 330, min = 44, alto = 1000, come = 0.5 } = {}) {
+  if (!String(texto).includes('\n') && /\S\s+\S/.test(texto)) {
+    const mide = (ls) => { const ns = ls.map((l) => { const n = crea('linea', rico(l)); n.style.cssText = 'width:max-content;font-size:100px'; d.append(n); return n }), r = ns.map((n) => [Math.min(max, (w / n.offsetWidth) * 100), n.offsetHeight / 100]); ns.forEach((n) => n.remove()); return r }
+    let mejor = null
+    for (let k = 1; k <= Math.min(5, texto.trim().split(/\s+/).length); k++) {
+      const ls = enRenglones(texto, k), r = mide(ls), h = r.reduce((s, [t, a]) => s + t * a, 0), z = Math.min(1, alto / h), v = Math.min(...r.map(([t]) => t)) * z * (1 - 0.06 * (k - 1)) * (1 - come * Math.min(1, h / alto))
+      if (!mejor || v > mejor.v) mejor = { v, ls }
+    }
+    texto = mejor.ls.join('\n')
+  }
   const ls = String(texto).split('\n').map((l) => { const n = crea('linea', rico(l)); d.append(n); return n })
   for (const l of ls) { l.style.width = 'max-content'; l.style.fontSize = '100px'; l.style.fontSize = Math.floor(lim((w / l.offsetWidth) * 100, min, max)) + 'px' }
   for (const l of ls.slice(1)) if (/[ÁÉÍÓÚÀÈÒÂÊÎÔÛÃÕÑÜÖÄ]/.test(getComputedStyle(l).textTransform === 'uppercase' ? l.textContent.toUpperCase() : l.textContent)) l.style.marginTop = '.13em' // que la tilde no pise el renglón de arriba
@@ -54,7 +77,7 @@ const titular = (e, ctx) => {
   return {
     n, d, texto: true,
     listo() {
-      if (enCartel) ls = cartel(cuerpo, e.texto, an, { max: e.tam ?? (e.detras ? 520 : 300), alto: e.alto ?? Math.min(h, ctx.H * (e.detras ? 0.42 : 0.36)) })
+      if (enCartel) ls = cartel(cuerpo, e.texto, an, { max: e.tam ?? (e.detras ? 520 : 300), alto: e.alto ?? Math.min(h, ctx.H * (e.detras ? 0.42 : 0.36)), come: e.detras ? 0.25 : 0.5 })
       else { cuerpo.style.width = '100%'; ajusta(cuerpo, an, Math.min(h, e.alto ?? ctx.H * 0.34), e.tam ?? parseFloat(ctx.estilo.vars['--tam-titular'] || 128) * ctx.grande(e), 40) }
       ws = parte(cuerpo, e.entrada === 'maquina' ? 'letra' : 'palabra'); listo()
     },

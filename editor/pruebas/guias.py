@@ -5,7 +5,6 @@
 from __future__ import annotations
 
 import json
-import re
 import shutil
 import struct
 import sys
@@ -17,6 +16,7 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(RAIZ / "editor"))
 from nucleo import canal, comun, montar, texto  # noqa: E402
+from nucleo.guias import ejemplos  # noqa: E402
 
 SALIDA = Path(__file__).parent / "salida"
 
@@ -65,21 +65,6 @@ def material(clips: Path) -> None:
             (clips / x.name).hardlink_to(x)
 
 
-def ejemplos(md: str) -> list[dict]:
-    """[{clase, linea, texto, escenas}] de una guía."""
-    salen, escenas = [], {}
-    for x in re.finditer(r"^```(\S+)(?: ([^\n]*))?\n(.*?)^```", md, re.S | re.M):
-        n = md[: x.start()].count("\n") + 2
-        if x[1] == "js":
-            escenas[Path(x[2]).name] = x[3]
-        elif x[1] == "json":
-            try:
-                salen.append({"clase": x[2] or "", "linea": n, "json": json.loads(x[3]), "escenas": dict(escenas)})
-            except ValueError as e:
-                salen.append({"clase": "mal", "linea": n, "json": str(e), "escenas": {}})
-    return salen
-
-
 def montaje(e: dict, estilo: str) -> dict:
     j = e["json"]
     if e["clase"] == "laminas":
@@ -121,6 +106,7 @@ def prueba(k: int, guia: str, e: dict, taller: Path, estilo: str) -> tuple[str, 
             a, _, n = q.partition("#")
             for i in range(int(n or 1)):
                 HABLA.setdefault(v, []).append(a)
+        DESDE[v] = max(0.6, min((p.get("de", 0) for p in m["planos"] if "clip" in p and isinstance(p.get("de", 0), (int, float))), default=0) + 0.1)  # que lo que se dice caiga dentro de lo que se ve
         c = montar.compone(v, m)
         t, n = c["total"], 6 if c["total"] > 5 else 4
         fotos = montar.foto(v, [p["fin"] - 0.1 for p in c["planos"]] if e["clase"] == "laminas" else [round(t * (i + 0.7) / (n + 0.2), 2) for i in range(n)], 270, m)
@@ -130,6 +116,7 @@ def prueba(k: int, guia: str, e: dict, taller: Path, estilo: str) -> tuple[str, 
 
 
 HABLA: dict[str, list[str]] = {}
+DESDE: dict[str, float] = {}
 
 
 def main() -> None:
@@ -154,7 +141,8 @@ def main() -> None:
         v = next((x for x in HABLA if x in str(p)), None)
         ws = [w for q in HABLA.get(v, []) for w in q.split()] if v and any(x in str(p) for x in ("yo.mp4", "puente")) else []
         base = [] if any(x in str(p) for x in ("mesa", "andando")) else "esto es lo que se dice en el clip de prueba para que salgan los subtítulos".split()
-        return [{"t": w, "en": round(0.6 + i * 0.32, 2), "fin": round(0.85 + i * 0.32, 2)} for i, w in enumerate((ws + base)[:28])]
+        de = DESDE.get(v, 0.6)
+        return [{"t": w, "en": round(de + i * 0.32, 2), "fin": round(de + 0.25 + i * 0.32, 2)} for i, w in enumerate((ws + base)[:28])]
     for mod in list(sys.modules.values()):
         if getattr(mod, "transcribe", None) is real:
             mod.transcribe = transcribe

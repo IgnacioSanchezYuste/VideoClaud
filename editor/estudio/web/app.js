@@ -110,6 +110,23 @@ async function anda() {
 }
 export const repinta = () => { const q = location.hash.slice(2).split('/')[0]; if (!['video', 'nuevo', 'ajustes', 'marca', 'bienvenida'].includes(q) && !$('dialog[open], .entrevista')) anda() } // a media entrevista no se toca nada: se perdería por dónde iba
 
+// ---------------------------------------------------------------- avisar cuando algo acaba y no se está mirando
+const LISTO = () => ({ editar: T('El montaje está listo', 'The edit is ready'), ia: T('El vídeo está montado', 'The video is edited'), pulir: T('Le he dado otra vuelta', "I've taken it further"), direcciones: T('Tienes tres maneras de contarlo', 'Three ways to tell it are ready'), guion: T('El guion está escrito', 'The script is ready'), largo: T('Los cortos están sacados', 'Your shorts are ready'), notas: T('Tus notas están hechas', 'Your notes are done'), entregar: T('El vídeo está hecho', 'Your video is ready'), carrusel: T('El carrusel está listo', 'The carousel is ready'), ideas: T('Tienes ideas nuevas', 'You have new ideas'), nicho: T('He estudiado tu tema', "I've studied your niche"), referencia: T('El estilo está aprendido', 'The style is ready'), ganchos: T('Tienes otros tres principios', 'Three other openings are ready'), traducir: T('La traducción está lista', 'The translation is ready') })
+function avisaFuera(texto, donde) {
+  if (!document.hidden) return
+  document.title = '● ' + texto
+  if (window.Notification?.permission !== 'granted') return
+  const n = new Notification(estado.producto.nombre, { body: texto, tag: donde })
+  n.onclick = () => { focus(); location.hash = donde; n.close() }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && estado.producto) document.title = estado.producto.nombre })
+/** La primera vez que algo va a tardar, se ofrece a avisar. Una sola vez. */
+function ofreceAvisar() {
+  if (window.Notification?.permission !== 'default' || localStorage.avisos || !estado.cola.trabajos.some((t) => ['editar', 'ia', 'largo', 'entregar', 'direcciones', 'nicho'].includes(t.hace))) return
+  localStorage.avisos = 'preguntado'
+  setTimeout(() => avisa(T('Tardo unos minutos. ¿Te aviso cuando acabe?', 'This takes a few minutes. Shall I let you know when it is done?'), { accion: T('Avísame', 'Notify me'), hacer: () => Notification.requestPermission() }), 1500)
+}
+
 function escucha() {
   const e = new EventSource('/api/eventos')
   let cortado = false
@@ -118,8 +135,9 @@ function escucha() {
   e.onmessage = async (x) => {
     const { tipo, datos } = JSON.parse(x.data)
     if (tipo === 'charla') { const i = estado.charla.findIndex((m) => m.id === datos.id); i < 0 ? estado.charla.push(datos) : (estado.charla[i] = datos); mensaje(datos) }
-    else if (tipo === 'cola') { estado.cola = datos; cola(); dispatchEvent(new CustomEvent('vc:cola')) }
-    else if (tipo === 'preguntas') { estado.preguntas = datos; preguntas() }
+    else if (tipo === 'cola') { estado.cola = datos; cola(); dispatchEvent(new CustomEvent('vc:cola')); ofreceAvisar() }
+    else if (tipo === 'preguntas') { if (datos.length > estado.preguntas.length) avisaFuera(T('Tengo una pregunta para ti', 'I have a question for you'), location.hash); estado.preguntas = datos; preguntas() }
+    else if (tipo === 'hecho') { if (datos.bien && LISTO()[datos.hace]) avisaFuera(LISTO()[datos.hace] + (datos.video ? ` · ${estado.tablero.find((v) => v.id === datos.video)?.titulo || datos.video}` : ''), datos.video ? `#/video/${datos.video}` : '#/inicio'); llega(tipo, datos) }
     else if (tipo === 'avance') avance(datos)
     else if (tipo === 'tablero') { clearTimeout(escucha.r); escucha.r = setTimeout(async () => { try { Object.assign(estado, await pide('tablero')) } catch { return } repinta(); llega('tablero', datos) }, 150) }
     else if (tipo === 'canal') { await carga(); repinta() }

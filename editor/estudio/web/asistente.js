@@ -58,9 +58,10 @@ const suyo = (id) => estado.tablero.find((v) => v.id === id)
 /** La galería de estilos y, si ya tiene vídeos montados, hacer otro con el mismo formato que uno de ellos. */
 function comoUnoSuyo(d) {
   const hay = estado.tablero.filter((v) => v.montaje && v.id !== d.video && !v.version_de), van = [...hay.filter((v) => v.final), ...hay.filter((v) => !v.final)].slice(0, 12)
+  let pinta = () => {}
   const g = galeria(d.serie ? 'serie' : d.estilo || 'auto', (v) => { d.estilo = v; d.serie = ''; pinta() }, { auto: true, prefiere: estado.perfil?.estilos || [] })
   if (!van.length) return g
-  const fila = h('div.suyos'), pinta = () => fila.replaceChildren(...van.map((v) => h('button' + (d.serie === v.id ? '.si' : ''), { type: 'button', title: v.titulo, 'aria-pressed': String(d.serie === v.id), onclick: () => { d.serie = d.serie === v.id ? '' : v.id; d.estilo = 'auto'; g.pon(d.serie ? 'serie' : 'auto'); pinta() } }, v.portada || v.mini ? h('img', { src: v.portada || v.mini, alt: '', loading: 'lazy' }) : h('div.nada', icono('montar', 22)), h('small', v.titulo))))
+  const fila = h('div.suyos'); pinta = () => fila.replaceChildren(...van.map((v) => h('button' + (d.serie === v.id ? '.si' : ''), { type: 'button', title: v.titulo, 'aria-pressed': String(d.serie === v.id), onclick: () => { d.serie = d.serie === v.id ? '' : v.id; d.estilo = 'auto'; g.pon(d.serie ? 'serie' : 'auto'); pinta() } }, v.portada || v.mini ? h('img', { src: v.portada || v.mini, alt: '', loading: 'lazy' }) : h('div.nada', icono('montar', 22)), h('small', v.titulo))))
   pinta()
   return h('div.seccion', h('div', h('b', T('Como uno tuyo', 'Like one of yours')), h('p.suave-t', T('Mismo estilo, arranque, música y cierre, con otra historia: así se hace una serie.', 'Same style, opening, music and ending with a new story: that is how you build a series.'))), fila, h('b', T('O con un estilo', 'Or pick a style')), g)
 }

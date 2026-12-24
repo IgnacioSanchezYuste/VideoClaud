@@ -2,6 +2,7 @@
 del móvil va aparte, con su llave, y solo sirve para ver qué grabar y subir clips."""
 from __future__ import annotations
 
+import datetime as dt
 import hmac
 import json
 import mimetypes
@@ -20,12 +21,12 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from nucleo import archivo, canal, comun, efectos, entrega, estilos, generos, guias, largo, marcaweb, montar, musica, redes, referencia, texto, voz
+from nucleo import archivo, canal, comun, efectos, ejemplo, entrega, estilos, generos, guias, largo, marcaweb, montar, musica, redes, referencia, texto, version, voz
 from nucleo.comun import APP, FORMATOS, Fallo, ajustes_ordenador, calla, carpeta, carpetas, clips, codigo_de, de_url, di, dos, escribe, extension, lector, lee, sitio, url
 
 from . import agente, piloto as mod_piloto, tablero
 
-PRODUCTO = lee(APP / "editor/producto.json", {"nombre": "VideoClaud", "version": "1"})
+PRODUCTO = version.esta()
 PUERTO = int(os.environ.get("VC_PUERTO") or 4848)
 WEB = Path(__file__).parent / "web"
 VALE = comun.VIDEO | comun.FOTO | comun.AUDIO
@@ -184,7 +185,7 @@ def muestra_de(e: dict) -> dict:
     d = next((x for x in e["carpetas"] if (x / "muestra.mp4").exists()), None)
     v = d and next((x for x in ((d / "muestra.en.mp4",) if ajustes_ordenador().get("idioma") == "en" else ()) if x.exists()), d / "muestra.mp4")
     return {"id": e["id"], "nombre": e["nombre"], "lema": e["lema"], "grupo": e.get("grupo", "propio"), "paletas": e["paletas"], "fuentes": e.get("fuentes", {}), "musica": (e.get("musica") or {}).get("genero"), "voz": e.get("voz"), "propio": not any(x.is_relative_to(APP / "editor/estilos") for x in e["carpetas"][-1:]),
-            "video": tablero.web(v) if d else None, "foto": tablero.web(d / "muestra.jpg") if d and (d / "muestra.jpg").exists() else None}
+            "video": tablero.web(v) if d else None, "foto": tablero.web(d / "muestra.jpg") if d and (d / "muestra.jpg").exists() else None, "ejemplo": (APP / "editor/estilos" / e["id"] / "guia.md").exists()}
 
 
 # ---------------------------------------------------------------- las direcciones
@@ -214,6 +215,32 @@ def _todo(p):
 def marca_() -> dict:
     m = canal.marca()
     return {**m, **{k: tablero.web(sitio().raiz / m[k]) if m.get(k) and (sitio().raiz / m[k]).exists() else None for k in ("logo", "logo_claro") if m.get(k)}}
+
+
+@ruta("GET", "/api/version")
+def _version(p):
+    return {"version": PRODUCTO["version"], "nueva": version.nueva(p.q.get("ya") == "1")}
+
+
+@ruta("POST", "/api/actualiza")
+def _actualiza(p):
+    """Pone la versión nueva y se vuelve a abrir. La página espera y se recarga sola."""
+    if E_.cola.foto()["trabajos"]:
+        raise Fallo(dos("Hay algo en marcha. Espera a que acabe y actualiza después.", "Something is still running. Wait for it to finish, then update."))
+    r = version.pon()
+    threading.Timer(0.8, _reabre).start()
+    return r
+
+
+def _reabre() -> None:
+    lanza, mas = APP / ("VideoClaud.cmd" if os.name == "nt" else "VideoClaud.command"), ["--callado", *(["--puerto", str(PUERTO)] if PUERTO != 4848 else [])]
+    if os.name == "nt":
+        subprocess.Popen(f'start "" "{lanza}" {" ".join(mas)}', shell=True, cwd=APP)
+    elif sys.platform == "darwin" and PUERTO == 4848:
+        subprocess.Popen(["open", str(lanza)])
+    else:
+        subprocess.Popen([str(lanza), *mas], cwd=APP, start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    os._exit(0)
 
 
 @ruta("GET", "/api/tablero")
@@ -299,6 +326,11 @@ def _video(p, v):
 @ruta("GET", "/api/vista/{v}")
 def _vista(p, v):
     return tablero.vista(codigo_de(v), ya=p.q.get("ya") == "1")
+
+
+@ruta("GET", "/api/dibujos/{v}")
+def _dibujos(p, v):
+    return tablero.dibujos(codigo_de(v), p.q.get("ya") != "1")
 
 
 @ruta("GET", "/api/limpieza/{v}")
@@ -484,10 +516,20 @@ def _nuevo(p):
     return {"id": c}
 
 
+@ruta("POST", "/api/ejemplo")
+def _ejemplo(p):
+    """El vídeo de muestra de un estilo, ya montado, como uno más del canal."""
+    c = ejemplo.crea(p.d["estilo"])
+    E_.versiones.mira(c, "programa")
+    return {"id": c}
+
+
 @ruta("POST", "/api/ficha/{v}")
 def _ficha(p, v):
     c = codigo_de(v)
     k = {x: p.d[x] for x in ("titulo", "tipo", "estado") if x in p.d}
+    if "dia" in p.d:  # el día en el que se quiere que salga
+        k["dia"] = dt.date.fromisoformat(p.d["dia"]).isoformat() if p.d["dia"] else None
     if "voces" in p.d:
         k["voces"] = {str(int(a)): " ".join(str(b).split())[:80] for a, b in p.d["voces"].items() if str(b).strip()} or None
     if "encargo" in p.d:

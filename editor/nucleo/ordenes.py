@@ -197,6 +197,7 @@ def main(argv: list[str] | None = None) -> int:
     si, num = {"action": "store_true"}, {"type": float}
     orden("app", "abre la app", ("--callado", si), ("--puerto", {"type": int}), video=False)
     orden("preparar", "comprueba (e instala) lo que hace falta", video=False)
+    orden("actualiza", "pone la última versión del programa", video=False)
     orden("estado", "en qué punto está cada vídeo", video=False)
     orden("contexto", "lo que hay que saber antes de editar: canal, marca, gustos y encargo", ("video", {"nargs": "?"}), video=False)
     orden("guia", "las guías del oficio: editar, jugadas, ganchos, guion… (sin nada, la lista)", ("tema", {"nargs": "?"}), ("detalle", {"nargs": "?"}), video=False)
@@ -263,6 +264,10 @@ def _haz(a) -> int | None:
     if o == "app":
         from estudio import servidor
         servidor.abre(a.callado, a.puerto)
+    elif o == "actualiza":
+        from . import version
+        r = version.pon()
+        di(f"✓ {r['version']}", *(f"\n  - {x}" for x in r["novedades"]), dos("\nCierra la app y ábrela otra vez.", "\nClose the app and open it again."))
     elif o == "preparar":
         return preparar()
     elif o == "estado":

@@ -1,5 +1,6 @@
 import { $, T, L, h, icono, boton, pide, estado, avisa, intenta, elige, campo, galeria, suelta, sube, ventana, pregunta, trabaja, n1, corto, cuando, pesa, REDES, ESTADOS, estiloDe, videoDe } from '/web/comun.js'
 import { marcaDe, ordenador, sinIA } from '/web/asistente.js'
+import { calendario, sale, elDia, deClave, clave } from '/web/calendario.js'
 
 const cabeza = (t, sub, ...mas) => h('header', h('div', h('h1', t), sub && h('p.suave-t', { style: { marginTop: '8px', fontSize: '16px' } }, sub)), mas)
 const seccion = (t, dentro, ...mas) => h('section.seccion', h('header', h('h2', t), mas), dentro)
@@ -18,31 +19,55 @@ export function inicio(hoja) {
   const l = estado.tablero, tuyo = []
   for (const v of l) {
     if (trabaja(v.id)) continue
-    const va = (icono_, t, que, tab, bot) => tuyo.push(h('div.tarea', icono(icono_, 22), h('div', h('b', t), h('p', `${v.id} · ${v.titulo}`)), boton(bot, () => (location.hash = `#/video/${v.id}/${tab}`), { clase: 'principal' })))
+    const s = sale(v), lejos = s && !s.fijo ? Math.round((deClave(s.dia) - deClave(clave(new Date()))) / 864e5) : 99
+    const para = lejos < 0 ? T(' · tenía que haber salido ya', ' · it should be out by now') : lejos === 0 ? T(' · sale hoy', ' · goes out today') : lejos < 7 ? T(` · sale el ${elDia(deClave(s.dia), { weekday: 'long' })}`, ` · goes out on ${elDia(deClave(s.dia), { weekday: 'long' })}`) : ''
+    const va = (icono_, t, que, tab, bot) => tuyo.push(h('div.tarea', icono(icono_, 22), h('div', h('b', t), h('p', `${v.id} · ${v.titulo}${para}`)), boton(bot, () => (location.hash = `#/video/${v.id}/${tab}`), { clase: 'principal' })))
     if (v.propuestas) va('pregunta', T('Elige cómo lo contamos', 'Choose how we tell it'), '', '', T('Verlas', 'See them'))
     else if (v.estado === 'guion' && v.planos > v.hechos) va('camara', T(`Te faltan ${v.planos - v.hechos} planos por grabar`, `${v.planos - v.hechos} shots left to film`), '', 'clips', T('Grabar', 'Film'))
     else if (v.estado === 'listo') va('cohete', T('Listo para publicar', 'Ready to publish'), '', 'publicar', T('Verlo', 'Watch it'))
   }
   const hora = new Date().getHours(), hola = hora < 6 ? T('Trabajando tarde', 'Up late') : hora < 13 ? T('Buenos días', 'Good morning') : hora < 21 ? T('Buenas tardes', 'Good afternoon') : T('Buenas noches', 'Good evening')
-  const ideas_ = h('div', { hidden: true })
+  const ideas_ = h('div', { hidden: true }), hueco = h('div', { hidden: true })
   pagina(hoja, cabeza(T('¿Qué hacemos hoy?', 'What are we making today?'), `${hola}, ${estado.perfil.nombre}.`),
     h('div.puertas', PUERTAS().map(([k, t, s, i]) => h('button', { type: 'button', onclick: () => (location.hash = '#/nuevo/' + k) }, icono(i, 28), h('b', t), h('small', s)))),
-    estado.problema && h('div.tarea', icono('aviso', 22), h('div', h('p', estado.problema))),
+    hueco, estado.problema && h('div.tarea', icono('aviso', 22), h('div', h('p', estado.problema))),
     estado.ia && !estado.ia.dentro && h('div.tarea', icono('ia', 22), h('div', h('b', T('Conecta la IA', 'Connect the AI')), h('p', T('Entra con tu cuenta de Claude para que edite sola. Sin ella puedes montar a mano.', 'Sign in with your Claude account so it can edit on its own. Without it you can edit by hand.'))), boton(T('Conectar', 'Connect'), sinIA, { clase: 'principal' })),
-    tuyo.length && seccion(T('Te toca a ti', 'Your turn'), h('div.seccion', tuyo.slice(0, 5))), ideas_,
+    tuyo.length > 0 && seccion(T('Te toca a ti', 'Your turn'), h('div.seccion', tuyo.slice(0, 5))), ideas_,
+    l.length < 2 && !estado.ocultaEjemplos && ejemplos(),
     l.length ? seccion(T('Tus vídeos', 'Your videos'), h('div.videos', [...l].reverse().filter((v) => v.estado !== 'descartado').slice(0, 10).map(tarjeta)), l.length > 10 && h('a', { href: '#/videos' }, T('Verlos todos', 'See them all'))) : '',
     estado.piloto.length ? seccion(T('Lo que hago por mi cuenta', 'What I do on my own'), h('div.fichitas', estado.piloto.map((p) => h('span', p.que)))) : '')
+  pide('version').then((x) => { if (x.nueva) hueco.replaceWith(novedad(x.nueva)) }).catch(() => {})
   pide('ideas').then((x) => { const v = x.filter((i) => !i.hecha && !i.no).slice(0, 3); if (v.length) ideas_.replaceWith(seccion(T('Ideas para ti', 'Ideas for you'), h('div.rejilla', v.map((i) => idea(i, x, hoja))), h('a', { href: '#/ideas' }, T('Todas', 'All')))) }).catch(() => {})
+}
+
+/** Pone la versión nueva: el programa se cierra, se vuelve a abrir solo y la página se recarga */
+async function actualiza(v) {
+  if (!(await pregunta(T(`¿Pongo la versión ${v.version}?`, `Install version ${v.version}?`), T('La app se cierra y se vuelve a abrir sola. Tus vídeos no se tocan.', 'The app closes and opens again by itself. Your videos are not touched.'), T('Actualizar', 'Update')))) return
+  const d = ventana(T('Actualizando…', 'Updating…'), h('p', T('Un momento. Si se abre otra ventana, es la app de vuelta.', 'One moment. If another window opens, it is the app coming back.')))
+  const r = await intenta(() => pide('actualiza', {})); if (!r) return d.cierra()
+  if (r.instala) d.querySelector('p').textContent = T('Está bajando las piezas nuevas. Puede tardar unos minutos: lo ves en la ventana que se ha abierto.', 'Downloading new parts. It can take a few minutes: you can follow it in the window that opened.')
+  const mira = async () => { const x = await fetch('/api/version').then((q) => q.json()).catch(() => null); x?.version === r.version ? location.reload() : setTimeout(mira, 1200) }
+  setTimeout(mira, 2500)
+}
+const novedad = (v) => h('div.tarea', icono('cohete', 22), h('div', h('b', T(`Hay una versión nueva: ${v.version}`, `New version available: ${v.version}`)), v.novedades.length > 0 && h('p', v.novedades.join(' · '))), boton(T('Actualizar', 'Update'), () => actualiza(v), { clase: 'principal' }))
+/** Abre la muestra de un estilo como si fuera un vídeo tuyo */
+const abreEjemplo = (id) => intenta(async () => { const r = await pide('ejemplo', { estilo: id }); location.hash = `#/video/${r.id}/editar` })
+function ejemplos() {
+  const l = ['impacto', 'atlas', 'escaparate', 'charla'].map(estiloDe).filter((e) => e?.video), g = { camara: T('Hablando a cámara', 'Talking to camera'), documental: T('Historia documental', 'Documentary story'), producto: T('Producto y marca', 'Product and brand') }
+  return l.length > 0 && seccion(T('¿Vemos antes cómo funciona?', 'Want to see how it works first?'), [h('p.suave-t', T('Abre uno de estos, ya montado, y tócalo todo: textos, planos, estilo, música. No se rompe nada.', "Open one of these, already edited, and play with it all: text, shots, style, music. You can't break anything.")),
+    h('div.videos', l.map((e) => { const v = h('video', { src: e.video, poster: e.foto, muted: true, loop: true, playsInline: true, preload: 'none' }); return h('a.video', { href: '#', onclick: (x) => { x.preventDefault(); abreEjemplo(e.id) }, onpointerenter: () => v.play().catch(() => {}), onpointerleave: () => v.pause() }, h('div.foto', v), h('div', h('b', L(e.nombre)), h('small', g[e.grupo] || ''))) }))])
 }
 
 // ---------------------------------------------------------------- vídeos
 export function videos(hoja) {
   const E = ESTADOS(); let filtro = videos.filtro || ''
+  const vista = elige([['', T('Todos', 'All'), 'montar'], ['calendario', T('Calendario', 'Calendar'), 'calendario']], localStorage.vistaVideos || '', (v) => { localStorage.vistaVideos = v; videos(hoja) })
+  if (localStorage.vistaVideos === 'calendario') return pagina(hoja, cabeza(T('Vídeos', 'Videos'), null, vista, boton(T('Nuevo', 'New'), () => (location.hash = '#/inicio'), { clase: 'principal', ic: 'mas' })), calendario(() => videos(hoja)))
   const lista = h('div.videos'), busca = h('input', { placeholder: T('Buscar…', 'Search…'), style: { width: '230px' }, oninput: () => pinta() })
   const pinta = () => { const l = [...estado.tablero].reverse().filter((v) => (filtro ? v.estado === filtro : v.estado !== 'descartado') && (v.titulo + v.id).toLowerCase().includes(busca.value.toLowerCase())); lista.replaceChildren(...l.map(tarjeta)); vacio.hidden = !!l.length }
   const vacio = h('div.vacio', icono('montar', 40), h('p', T('Aquí no hay nada todavía.', 'Nothing here yet.')), boton(T('Hacer un vídeo', 'Make a video'), () => (location.hash = '#/inicio'), { clase: 'principal', ic: 'mas' }))
   const cuenta = (e) => estado.tablero.filter((v) => v.estado === e).length
-  pagina(hoja, cabeza(T('Vídeos', 'Videos'), null, busca, boton(T('Nuevo', 'New'), () => (location.hash = '#/inicio'), { clase: 'principal', ic: 'mas' })),
+  pagina(hoja, cabeza(T('Vídeos', 'Videos'), null, vista, busca, boton(T('Nuevo', 'New'), () => (location.hash = '#/inicio'), { clase: 'principal', ic: 'mas' })),
     elige([['', T('Todos', 'All')], ...Object.entries(E).filter(([k]) => cuenta(k)).map(([k, t]) => [k, `${t} · ${cuenta(k)}`])], filtro, (v) => { filtro = videos.filtro = v; pinta() }), lista, vacio)
   pinta()
 }
@@ -92,7 +117,7 @@ export async function marca(hoja) {
 function estilo(id, hoja) {
   const e = estiloDe(id), nombre = h('input', { placeholder: T('Nombre de tu estilo', 'Name of your style') }), pal = structuredClone(Object.values(e.paletas)[0] || {})
   const cols = h('div.botones', ['fondo', 'tinta', 'acento', 'acento2'].map((k) => campo({ fondo: T('Fondo', 'Background'), tinta: T('Letra', 'Text'), acento: T('Destaca', 'Accent'), acento2: T('Segundo', 'Second') }[k], h('input', { type: 'color', value: pal[k] || '#ffffff', style: { width: '64px', height: '42px', padding: '3px' }, onchange: (x) => (pal[k] = x.target.value) }))))
-  const d = ventana(L(e.nombre), h('div.dos', e.video ? h('video', { src: e.video, autoplay: true, loop: true, controls: true, playsInline: true, style: { maxHeight: '58vh', borderRadius: '14px' } }) : h('p', L(e.lema)), h('div.seccion', h('p', L(e.lema)), h('h3', T('Hazlo tuyo', 'Make it yours')), h('small', T('Los mismos movimientos, con tus colores. Se guarda en tu galería.', 'Same motion, your colours. Saved to your gallery.')), nombre, cols, boton(T('Guardar como mío', 'Save as mine'), (x) => intenta(async () => { estado.estilos = (await pide('estilopropio', { nombre: nombre.value, parte_de: id, paletas: { mia: pal } })).estilos; d.cierra(); avisa(T('Ya está en tu galería', "It's in your gallery")); marca(hoja) }, x.currentTarget), { clase: 'principal' }))))
+  const d = ventana(L(e.nombre), h('div.dos', e.video ? h('video', { src: e.video, autoplay: true, loop: true, controls: true, playsInline: true, style: { maxHeight: '58vh', borderRadius: '14px' } }) : h('p', L(e.lema)), h('div.seccion', h('p', L(e.lema)), e.video && e.ejemplo && boton(T('Abrir este vídeo en el editor', 'Open this video in the editor'), () => { d.cierra(); abreEjemplo(id) }, { ic: 'montar', titulo: T('Para ver cómo está hecho y tocarlo', "To see how it's made and play with it") }), h('h3', T('Hazlo tuyo', 'Make it yours')), h('small', T('Los mismos movimientos, con tus colores. Se guarda en tu galería.', 'Same motion, your colours. Saved to your gallery.')), nombre, cols, boton(T('Guardar como mío', 'Save as mine'), (x) => intenta(async () => { estado.estilos = (await pide('estilopropio', { nombre: nombre.value, parte_de: id, paletas: { mia: pal } })).estilos; d.cierra(); avisa(T('Ya está en tu galería', "It's in your gallery")); marca(hoja) }, x.currentTarget), { clase: 'principal' }))))
 }
 
 // ---------------------------------------------------------------- ajustes
@@ -105,13 +130,14 @@ export async function ajustes(hoja) {
   pagina(hoja, cabeza(T('Ajustes', 'Settings')),
     seccion(T('La app', 'The app'), h('div.caja', campo(T('Idioma', 'Language'), elige([['es', 'Español'], ['en', 'English']], estado.idioma, (v) => intenta(async () => { await pide('ordenador', { idioma: v }); location.reload() }))),
       campo(T('Modelo de IA', 'AI model'), elige([['', T('El de tu plan', "Your plan's default")], ['opus', T('Opus: el que mejor edita', 'Opus: best editor')], ['sonnet', T('Sonnet: más rápido', 'Sonnet: faster')], ['haiku', T('Haiku: el que menos gasta', 'Haiku: lightest')]], o.modelo, (v) => pon({ modelo: v }))),
-      h('label.si-no', h('input', { type: 'checkbox', checked: o.arranque, onchange: (e) => pon({ arranque: e.target.checked }) }), T('Abrirla al encender el ordenador', 'Open it when the computer starts')))),
+      h('label.si-no', h('input', { type: 'checkbox', checked: o.arranque, onchange: (e) => pon({ arranque: e.target.checked }) }), T('Abrirla al encender el ordenador', 'Open it when the computer starts')),
+      window.Notification && (Notification.permission === 'granted' ? h('p.suave-t', T('Te aviso cuando algo acaba y no lo estás mirando.', "I'll let you know when something finishes while you're away.")) : Notification.permission === 'denied' ? h('p.suave-t', T('Los avisos están bloqueados en el navegador: se cambian en el candado de la barra de direcciones.', 'Notifications are blocked in the browser: change it from the padlock in the address bar.')) : h('div.botones', boton(T('Avisarme cuando algo acabe', 'Notify me when something finishes'), async () => { await Notification.requestPermission(); ajustes(hoja) }, { ic: 'campana' }))))),
     seccion(T('Lo que hago por mi cuenta', 'What I do on my own'), h('div.caja', si(T('Enseñarte tres maneras de contarlo antes de montar', 'Show you three ways to tell it before editing'), 'auto.preguntar'), si(T('Montar un vídeo en cuanto tenga todos sus clips', 'Edit a video as soon as it has all its clips'), 'auto.montar'), si(T('Traerte ideas cada semana', 'Bring you ideas every week'), 'auto.ideas'), si(T('Recoger tus estadísticas', 'Collect your stats'), 'auto.numeros', T('Con las redes conectadas', 'With your accounts connected')), si(T('Guardar una copia en GitHub', 'Back up to GitHub'), 'auto.copia', T('Guiones, montajes y números; los vídeos no', 'Scripts, edits and numbers; not the videos')),
       p['auto.copia'] && campo(T('Repositorio privado para la copia', 'Private repository for the backup'), h('input', { value: o.copia, placeholder: 'https://github.com/usuario/mi-canal', onchange: (e) => pon({ copia: e.target.value }) })))),
     seccion(T('Redes', 'Accounts'), h('div.caja', clave('zernio', 'Zernio', 'https://zernio.com', T('Publica, programa y recoge estadísticas de todas tus redes desde aquí. Sin ella puedes publicar a mano.', 'Publish, schedule and collect stats for all your accounts from here. Without it you can publish by hand.')))),
     seccion(T('Imágenes libres', 'Free footage'), h('div.caja', h('p.suave-t', T('Openverse y Wikimedia Commons funcionan sin clave. Con estas dos, gratis, hay mucho más vídeo.', 'Openverse and Wikimedia Commons work without a key. These two, free, add a lot more video.')), clave('pexels', 'Pexels', 'https://www.pexels.com/api/', ''), clave('pixabay', 'Pixabay', 'https://pixabay.com/api/docs/', ''))),
     seccion(T('Este ordenador', 'This computer'), h('div.caja', ordenador(), h('div.botones', boton(T('Abrir la carpeta del canal', 'Open the channel folder'), () => intenta(() => pide('abrir', { ruta: '.' })), { ic: 'carpeta' }), h('small', o.carpeta)),
       h('div.botones', boton(T('Liberar espacio', 'Free up space'), (e) => intenta(async () => { const r = await pide('libera', { papelera: true }); avisa(T(`Liberados ${pesa(r.bytes)}`, `Freed ${pesa(r.bytes)}`)); ajustes(hoja) }, e.currentTarget), { ic: 'escoba' }), h('small', T(`Lo intermedio ocupa ${pesa(o.ocupa.cache)} y la papelera ${pesa(o.ocupa.papelera)}. Quedan ${pesa(o.ocupa.libre)} libres. No se pierde nada tuyo.`, `Working files take ${pesa(o.ocupa.cache)} and the bin ${pesa(o.ocupa.papelera)}. ${pesa(o.ocupa.libre)} free. Nothing of yours is lost.`))))),
-    h('small', `${estado.producto.nombre} ${estado.producto.version}`))
+    h('div.botones', h('small', `${estado.producto.nombre} ${estado.producto.version}`), !estado.propio && estado.producto.repo && boton(T('Buscar una versión nueva', 'Check for a new version'), (e) => intenta(async () => { const x = await pide('version?ya=1'); x.nueva ? actualiza(x.nueva) : avisa(T('Tienes la última', "You're up to date")) }, e.currentTarget), { clase: 'suave' })))
 }
 export { pregunta, cuando, $ }

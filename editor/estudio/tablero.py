@@ -43,7 +43,7 @@ def tablero() -> list[dict]:
         hechos = {de_que_plano(x) for x in mios} - {None}
         final = s.publicar / d.name / f"{c}.mp4"
         portada = next((p for p in (final.with_name("portada.jpg"), s.obra(c) / "asoma.jpg") if p.exists()), None)
-        salen.append({"id": c, "titulo": f["titulo"], "tipo": f["tipo"], "estado": canal.estado(c, pub), "creado": f.get("creado", ""), "version_de": f.get("version_de"), "que": f.get("que"), "clips": len(mios),
+        salen.append({"id": c, "titulo": f["titulo"], "tipo": f["tipo"], "estado": canal.estado(c, pub), "creado": f.get("creado", ""), "version_de": f.get("version_de"), "que": f.get("que"), "dia": f.get("dia"), "clips": len(mios),
                       "mini": f"/api/mini?ruta={quote(url(se_ven[0]))}" if se_ven and not portada else None, "planos": len(g.get("planos", [])), "hechos": len([i for i in range(1, len(g.get("planos", [])) + 1) if i in hechos]), "montaje": (d / "montaje.json").exists(),
                       "propuestas": (d / "propuestas.json").exists() and not f["encargo"].get("propuesta"), "portada": web(portada) if portada else None, "final": web(final), "estilo": f["encargo"].get("estilo"), "formato": f["encargo"].get("formato"),
                       "redes": pub.get(c, {}).get("redes", {}), "notas": len([n for n in lee(d / "notas.json", []) if not n.get("hecha")])})
@@ -206,6 +206,37 @@ def vista(c: str, m: dict | None = None, ya: bool = False) -> dict:
             escribe(onda, [round(float(k), 2) for k in np.clip(x, 0, 1)])
     s, d = sitio(), carpeta(c)
     return {**v, "tira": web(tira), "tira_n": n, "tira_w": w, "onda": lee(onda), "final": web(s.publicar / d.name / f"{codigo_de(c)}.mp4"), "al_dia": entrega.al_dia(c)}
+
+
+def dibujos(c: str, haz: bool = True, de_una: int = 5) -> dict:
+    """Los planos dibujados (mapas, cifras, 3D) no salen en la tira de los clips. Se pintan aparte, unos pocos cada vez y solo los que cambian:
+    {planos: {número: [[segundo, imagen], …]}, faltan}. El primero sirve además de foto del vídeo en las tarjetas."""
+    from PIL import Image
+    m = montar.compone(c)
+    d, salen, faltan = sitio().obra(c) / "dibujos", {}, []
+    for p in m["planos"]:
+        if not p.get("escena"):
+            continue
+        dura = p["fin"] - p["en"]
+        n = max(1, min(6, round(dura / 1.4)))
+        f = huella(montar.VERSION, m["formato"], m.get("idioma"), m["estilo"], m["marca"], p["escena"], dura, [{**e, "en": e["en"] - p["en"]} for e in m["elementos"] if e["en"] < p["fin"] and e["en"] + e["dura"] > p["en"]])[:14]
+        salen[p["n"]] = [[round(p["en"] + dura * (k + 0.66) / n, 2), d / f"{f}_{n}{k}.jpg"] for k in range(n)]
+        faltan += [x for x in salen[p["n"]] if not x[1].exists()]
+    if faltan and haz:
+        van, faltan = sorted(faltan)[:de_una], sorted(faltan)[de_una:]
+        d.mkdir(parents=True, exist_ok=True)
+        with pesado:
+            for (_, s), x in zip(van, montar.foto(c, [t for t, _ in van], donde="dibujos_")):
+                im = Image.open(x)
+                if s == next(iter(salen.values()))[0][1] and m["planos"][0].get("escena"):
+                    im.resize((360, round(im.height * 360 / im.width))).save(sitio().obra(c) / "asoma.jpg", quality=86)
+                im.resize((round(im.width * 128 / im.height), 128), Image.LANCZOS).save(s, quality=84)
+        if not faltan:
+            usa = {x for l in salen.values() for _, x in l}
+            for f in d.glob("*.jpg"):
+                if f not in usa and time.time() - f.stat().st_mtime > 3600:  # los de antes se guardan un rato, por si se deshace
+                    f.unlink(missing_ok=True)
+    return {"planos": {n: [[t, web(x)] for t, x in l if x.exists()] for n, l in salen.items()}, "faltan": len(faltan)}
 
 
 # ---------------------------------------------------------------- versiones del montaje
@@ -375,6 +406,8 @@ def video(c: str, versiones: Versiones) -> dict:
     if r:
         r["hojas"] = [web(Path(h)) for h in r.get("hojas", []) if Path(h).exists() and Path(h).is_relative_to(s.trabajo)]
         r["vale"] = r.get("de") == (huella(m) if m else None)
+        for x in [*r.get("mal", []), *r.get("ojo", [])]:
+            x["que"] = x.get(dos("es", "en")) or x["que"]
     return {**canal.ficha(c), "carpeta": d.name, "estado": canal.estado(c), "guion": canal.guion(c), "propuestas": lee(d / "propuestas.json", []), "clips": lista_clips(c), "juntos": charla.resumen(c, False), "montaje": m, "version": huella(m) if m else None,
             "versiones": [{k: v[k] for k in ("n", "id", "cuando", "quien", "cambios")} for v in l[-30:]], "textos": entrega.textos(c), "notas": lee(d / "notas.json", []), "redes": lee(s.raiz / "datos/publicados.json", {}).get(c, {}).get("redes", {}),
             "final": web(final), "otros": [{"nombre": n, "url": web(final.with_name(n))} for n in otros], "portada": web(final.with_name("portada.jpg")), "carrusel": {**{k: x for k, x in lee(d / "carrusel.json", {}).items() if k in ("formato", "texto")}, "laminas": [web(p) for p in sorted((final.parent / "carrusel").glob("*.jpg"))]}, "revision": r, "al_dia": entrega.al_dia(c), "hermanos": [f["id"] for x in carpetas() for f in [canal.ficha(x.name)] if f.get("version_de") == c]}

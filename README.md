@@ -27,9 +27,12 @@ Hace falta una cuenta de Claude (suscripción o clave de API): la IA que edita e
 - **Vídeos sin grabar nada:** guion, voz, mapas y archivo libre.
 - **De un directo o un pódcast, varios cortos**, con su gancho y su título.
 - **Graba desde el ordenador o el móvil**, con el guion en pantalla.
-- **Se revisa solo** antes de darte nada: cortes, subtítulos, sonido, zonas tapadas por los botones de cada red.
-- **Entrega todo:** vertical, cuadrado y horizontal, portada, subtítulos, textos para cada red y una carpeta para seguir en Premiere, DaVinci o Final Cut.
-- **Publica y aprende**, si quieres: programa en tus redes, recoge las cifras y te dice qué repetir.
+- **Series:** «otro como este» repite el estilo, el ritmo y el arranque de un vídeo tuyo con otra historia.
+- **Se revisa solo** antes de darte nada: cortes, subtítulos, sonido, zonas tapadas por los botones de cada red. Y tapa con un pitido la palabra que marques.
+- **Entrega todo:** vertical, cuadrado y horizontal, portada, subtítulos, textos para cada red, un carrusel de fotos, el sonido en MP3 y una carpeta para seguir en Premiere, DaVinci o Final Cut.
+- **Publica y aprende**, si quieres: calendario, programación en tus redes, y las cifras convertidas en qué repetir.
+
+¿Quieres verlo antes de grabar nada? En la pantalla de inicio hay vídeos de ejemplo ya montados: ábrelos y tócalo todo.
 
 ## Lo que no hace
 Nunca publica sin que lo apruebes. No clona voces ni cambia caras. No inventa datos ni reseñas. Tus vídeos y tu voz no salen de tu ordenador: a la IA le llegan el texto de lo que se dice y algunos fotogramas.
@@ -75,9 +78,12 @@ You need a Claude account (subscription or API key): the AI that edits is the Cl
 - **Videos without filming:** script, voice, maps and free archive footage.
 - **One stream or podcast, several shorts**, each with its hook and title.
 - **Record from your computer or phone**, with the script on screen.
-- **Checks its own work** before handing it over: cuts, captions, sound, areas hidden by each network's buttons.
-- **Delivers everything:** vertical, square and horizontal, cover, captions, texts for each network and a folder to carry on in Premiere, DaVinci or Final Cut.
-- **Publishes and learns**, if you want: schedules to your accounts, collects the numbers and tells you what to repeat.
+- **Series:** "another like this one" reuses the style, pace and opening of one of your videos with a new story.
+- **Checks its own work** before handing it over: cuts, captions, sound, areas hidden by each network's buttons. It bleeps any word you mark, too.
+- **Delivers everything:** vertical, square and horizontal, cover, captions, texts for each network, a photo carousel, the audio as MP3 and a folder to carry on in Premiere, DaVinci or Final Cut.
+- **Publishes and learns**, if you want: a calendar, scheduling to your accounts, and numbers turned into what to repeat.
+
+Want to see it before filming anything? The home screen has example videos, already edited: open them and play with everything.
 
 ### What it won't do
 It never publishes without your approval. It doesn't clone voices or swap faces. It doesn't make up data or reviews. Your videos and your voice stay on your computer: the AI receives the text of what is said and some still frames.

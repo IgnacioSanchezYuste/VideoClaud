@@ -1,7 +1,9 @@
 """Las guías del oficio: lo que lee la IA antes de cada encargo. Un canal puede añadir las suyas en `conocimiento/guias/`."""
 from __future__ import annotations
 
+import json
 import re
+from pathlib import Path
 
 from .comun import APP, Fallo, lee, sitio
 
@@ -44,6 +46,21 @@ def _archivos() -> dict:
     salen = {f.stem: [f] for f in DE.glob("*.md")}
     for f in sorted((sitio().raiz / "conocimiento/guias").glob("*.md")):
         salen.setdefault(f.stem, []).append(f)
+    return salen
+
+
+def ejemplos(md: str) -> list[dict]:
+    """[{clase, linea, texto, escenas}] de una guía: los bloques de código que se pueden montar tal cual."""
+    salen, escenas = [], {}
+    for x in re.finditer(r"^```(\S+)(?: ([^\n]*))?\n(.*?)^```", md, re.S | re.M):
+        n = md[: x.start()].count("\n") + 2
+        if x[1] == "js":
+            escenas[Path(x[2]).name] = x[3]
+        elif x[1] == "json":
+            try:
+                salen.append({"clase": x[2] or "", "linea": n, "json": json.loads(x[3]), "escenas": dict(escenas)})
+            except ValueError as e:
+                salen.append({"clase": "mal", "linea": n, "json": str(e), "escenas": {}})
     return salen
 
 

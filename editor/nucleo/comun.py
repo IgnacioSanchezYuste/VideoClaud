@@ -35,6 +35,30 @@ FORMATOS = {
 }
 
 
+def _caminos() -> None:
+    """Un programa recién instalado no está en el PATH de las ventanas que ya estaban abiertas en Windows, ni en el de lo que se abre con doble
+    clic en un Mac. Sin esto, la primera vez no se encuentra ffmpeg aunque se acabe de instalar."""
+    hay, mas, llano = os.environ.get("PATH", "").split(os.pathsep), [str(Path.home() / ".local/bin")], lambda x: os.path.normcase(x.strip().rstrip("\\/"))
+    if os.name == "nt":
+        import winreg
+        for raiz, clave in ((winreg.HKEY_CURRENT_USER, "Environment"), (winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment")):
+            try:
+                with winreg.OpenKey(raiz, clave) as k:
+                    mas += os.path.expandvars(str(winreg.QueryValueEx(k, "Path")[0])).split(os.pathsep)
+            except OSError:
+                pass
+        mas.append(os.path.join(os.environ.get("LOCALAPPDATA", ""), r"Microsoft\WinGet\Links"))
+    elif sys.platform == "darwin":
+        mas += ["/opt/homebrew/bin", "/usr/local/bin"]
+    ya = {llano(x) for x in hay}
+    nuevos = [x for x in dict.fromkeys(mas) if x.strip() and llano(x) not in ya and os.path.isdir(x)]
+    if nuevos:
+        os.environ["PATH"] = os.pathsep.join([*hay, *nuevos])
+
+
+_caminos()
+
+
 def modelos() -> Path:
     """Donde se bajan los modelos de IA: una vez por ordenador, para todos los canales."""
     return Path(os.environ.get("VC_MODELOS") or sitio().propio.get("modelos") or CASA / "modelos").expanduser()

@@ -312,6 +312,11 @@ window.preparar = async (datos, video) => {
   for (const v of [...vivos]) {
     const q = v.e.detras && v.e.ocupa && v.e.texto ? busca(v) : null
     if (!q) continue
+    if (q.coste > 0.55 && !Array.isArray(v.e.pos) && typeof v.e.pos !== 'number') { // detrás no luce: poca pared libre o demasiada cabeza. Va delante, y el bucle de abajo le busca sitio
+      const o = await monta({ ...v.e, detras: false }, +v.n.dataset.i, delante)
+      if (mio !== turno) return false
+      o.listo?.(); v.n.remove(); vivos[vivos.indexOf(v)] = o; continue
+    }
     const mueve = (x) => {
       if (q.s < 1) x.d.style.zoom = (parseFloat(x.d.style.zoom) || 1) * q.s
       const ys = renglones(x.n).flatMap(letrasDe).map((c) => c[1])
@@ -354,7 +359,7 @@ window.preparar = async (datos, video) => {
   }
 
   // ---- Un texto al que no se le ha dicho dónde ir no tapa ni una cara, ni los subtítulos, ni otro texto: busca el sitio libre más
-  // cercano al suyo y, si no lo hay, se encoge un poco
+  // cercano al suyo y, si no lo hay, se encoge un poco. Con los subtítulos deja aire; si es un título, bajan ellos y se leen después
   const cajaDe = (n) => { const r = n.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map((v) => v * W / ancho) }
   const comun_ = (a, b) => Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]))
   for (const v of vivos) {
@@ -362,14 +367,21 @@ window.preparar = async (datos, video) => {
     if (!v.texto || !v.d || e.detras || e.pos !== undefined || e.pista || p?.clase !== 'toma' || p.m.tipo !== 'lleno' || p.persona?.fondo === 'fuera' || !v.n.classList.contains('caja')) continue
     const q = cajaDe(v.d), alto_ = q[3] - q[1]; if (alto_ < 4 || (q[2] - q[0]) * alto_ > W * H * 0.5) continue
     const caras = planos.filter((x) => x.en < e.en + e.dura - 0.25 && x.en + x.nf / fps > e.en + 0.25).flatMap((x) => (x.caras || []).map(([x_, y, h]) => [x_ * W - h * H * 0.42, (y - h * 0.62) * H, x_ * W + h * H * 0.42, (y + h * 0.58) * H]))
-    const quita = caras.map((c) => [c, 3]), ys = conSub(e) ? ySub(p) : null
-    if (ys !== null) quita.push([[zona.izq, ys - 20, zona.der, ys + 150], 2])
+    const quita = caras.map((c) => [c, 3]), ys = conSub(e) ? ySub(p) : null, suyos = planos.filter((x) => x.en < e.en + e.dura - 0.1 && x.en + x.nf / fps > e.en + 0.1)
+    /** [lo que cuesta, adónde bajan los subtítulos] con el texto de `a` a `b` */
+    const conSubs = (a, b) => {
+      if (ys === null || b < ys - 70 || a > ys + 210) return [0]
+      const baja = b + 58, cabe = ['titular', 'gancho'].includes(e.tipo) && a < ys + 60 && baja + 150 <= zona.abajo && !caras.some((c) => baja < c[3] && baja + 150 > c[1])
+      return cabe ? [0.1, baja] : [0.35 + 2 * Math.min(1, 3 * Math.max(0, Math.min(b, ys + 150) - Math.max(a, ys - 20)) / Math.min(b - a, 170))]
+    }
     for (const o of vivos) if (o !== v && o.texto && o.d && !o.e.detras && o.e.en < e.en + e.dura - 0.2 && o.e.en + o.e.dura > e.en + 0.2) quita.push([cajaDe(o.d), 1.5])
     const coste = (y, s) => { const w = (q[2] - q[0]) * s, cx = (q[0] + q[2]) / 2, r = [cx - w / 2, y, cx + w / 2, y + alto_ * s]; return quita.reduce((n, [c, k]) => n + k * Math.min(1, 3 * comun_(r, c) / Math.max(1, Math.min(w * alto_ * s, (c[2] - c[0]) * (c[3] - c[1])))), 0) }
-    if (coste(q[1], 1) < 0.12) continue
+    const total = (y, s) => coste(y, s) + conSubs(y, y + alto_ * s)[0], baja = (y, s) => { const b = conSubs(y, y + alto_ * s)[1]; if (b) for (const x of suyos) x.sub = Math.round(b) }
+    if (total(q[1], 1) < 0.12) { baja(q[1], 1); continue }
     let mejor = null
-    for (const s of [1, 0.86, 0.74]) for (let y = zona.arriba; y <= zona.abajo - alto_ * s; y += 20) { const n = coste(y, s) + Math.abs(y - q[1]) / H * 0.7 + (1 - s) * 1.2; if (!mejor || n < mejor.n - 1e-6) mejor = { n, y, s } }
-    if (!mejor || mejor.n > coste(q[1], 1)) continue
+    for (const s of [1, 0.86, 0.74]) for (let y = zona.arriba; y <= zona.abajo - alto_ * s; y += 20) { const n = total(y, s) + Math.abs(y - q[1]) / H * 0.7 + (1 - s) * 1.2; if (!mejor || n < mejor.n - 1e-6) mejor = { n, y, s } }
+    if (!mejor || mejor.n > total(q[1], 1)) { baja(q[1], 1); continue }
+    baja(mejor.y, mejor.s)
     if (mejor.s < 1) v.d.style.zoom = (parseFloat(v.d.style.zoom) || 1) * mejor.s
     v.n.style.top = (parseFloat(v.n.style.top) || 0) + mejor.y - cajaDe(v.d)[1] + 'px'; v.sitio = `@${pon(mejor.y, 0)}×${mejor.s}`
   }

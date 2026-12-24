@@ -234,7 +234,17 @@ def _hablados(m: dict, segs: list, angulos: dict | None = None) -> None:
         m["planos"].append(q)
 
 
-def _remata(codigo: str, m: dict, dichas: list[dict], detras: bool) -> dict:
+def _cabe_detras(codigo: str, m: dict) -> bool:
+    """El título va detrás de la persona si en el primer plano hay una sola cara, ni perdida a lo lejos ni comiéndose la pantalla."""
+    from . import montar
+    try:
+        cs = montar.compone(codigo, {**m, "planos": m["planos"][:1], "subtitulos": False})["planos"][0].get("caras") or []
+    except Fallo:
+        return False
+    return len(cs) == 1 and 0.11 < cs[0][2] < 0.46
+
+
+def _remata(codigo: str, m: dict, dichas: list[dict]) -> dict:
     """El título del principio, lo que se pide al final y las palabras fuertes de los subtítulos."""
     from . import canal, serie
     f, p = canal.ficha(codigo), canal.perfil()
@@ -244,7 +254,11 @@ def _remata(codigo: str, m: dict, dichas: list[dict], detras: bool) -> dict:
     if abre and "texto" in abre and abre["tipo"] in ("titular", "gancho", "rotulo", "capitulo"):  # el mismo arranque que el de la serie, con lo de hoy
         m["planos"][0].setdefault("piezas", []).append({k: v for k, v in abre.items() if k not in ("al_decir", "hasta_decir", "adelanta", "sub", "sobre")} | {"texto": texto})
     else:
-        m["planos"][0].setdefault("piezas", []).append({"tipo": "titular", "texto": texto, "dura": 2.2, **({"detras": True} if detras else {})})
+        p0 = m["planos"][0]
+        if detras := "clip" in p0 and bool(dichas) and _cabe_detras(codigo, m):  # se abre un poco el plano, para que se vea pared por la que asomen las letras
+            z = p0.get("encuadre", {}).get("zoom", 1)
+            p0["encuadre"] = {**p0.get("encuadre", {}), "zoom": [1.08, 1.16] if (max(z) if isinstance(z, list) else z) > 1.16 else z}
+        p0.setdefault("piezas", []).append({"tipo": "titular", "texto": texto, "dura": 2.2, **({"detras": True} if detras else {})})
     if como.get("fijas"):
         m["elementos"] = como["fijas"]
     if como.get("cierre") and not e.get("cta"):
@@ -280,7 +294,7 @@ def montaje_de(video: str, ruta, ws: list[dict], estilo: str | None = None) -> d
         m["planos"] += ps
     else:
         _hablados(m, [(ruta, x) for x in ts], angulos)
-    return _presenta(codigo, _remata(codigo, m, [w for w in ws if any(x["de"] <= w["en"] <= x["a"] for x in ts)], vistas.tamano(vistas.analiza(ruta)) in ("plano medio", "primer plano")))
+    return _presenta(codigo, _remata(codigo, m, [w for w in ws if any(x["de"] <= w["en"] <= x["a"] for x in ts)]))
 
 
 def primer_corte(video: str, estilo: str | None = None) -> dict:
@@ -344,7 +358,7 @@ def primer_corte(video: str, estilo: str | None = None) -> dict:
             m["planos"].append({"imagen": c.name, "pulsos": n, "encuadre": enc} if b is None else {"clip": c.name, "de": b[0], "pulsos": n, "encuadre": enc, "audio": False})
     if not m["planos"]:
         raise Fallo("En los clips no hay nada que se pueda montar solo")
-    return _presenta(codigo, _remata(codigo, m, dichas, bool(segs) and vistas.tamano(vistas.analiza(segs[0][0])) in ("plano medio", "primer plano")))
+    return _presenta(codigo, _remata(codigo, m, dichas))
 
 
 def _presenta(codigo: str, m: dict) -> dict:
