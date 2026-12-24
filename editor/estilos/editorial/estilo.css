@@ -1,0 +1,13 @@
+.estilo-editorial { --tt-peso: 400; --tt-esp: -.022em; --tt-alto: .98; --tx-peso: 500; --pz-r: .12em; --tarjeta: var(--papel); --tarjeta-tinta: var(--c-negro); --pz-sombra: 0 1.2em 3.2em rgba(40,25,10,.2); --sombra-letra: 0 .03em .5em rgba(0,0,0,.45) }
+.estilo-editorial em { font-style: italic; color: var(--acento) }
+.estilo-editorial .antetitulo { font: 600 27px/1 'Instrument Sans'; text-transform: uppercase; letter-spacing: .2em; padding: 0 0 16px; border-bottom: 2px solid currentColor; margin-bottom: 30px }
+.estilo-editorial .subtitulo { font: 500 34px/1.35 'Instrument Sans'; margin-top: 30px; opacity: .85 }
+.estilo-editorial .titular .linea, .estilo-editorial .palabra .linea { padding: .04em .06em .1em }
+.estilo-editorial .gancho .linea { font: 400 1em/1.16 'Instrument Serif'; letter-spacing: -.02em; background: var(--c-papel); color: var(--c-negro); padding: .02em .26em .12em; border-radius: 0 } .estilo-editorial .gancho em { color: var(--acento) }
+.estilo-editorial .rotulo .dentro { font: 600 .8em/1 'Instrument Sans'; text-transform: uppercase; letter-spacing: .16em; padding: .75em 1em }
+.estilo-editorial .cita .comillas { font: 400 7em/.8 'Instrument Serif' } .estilo-editorial .cita .cuerpo { line-height: 1.04 }
+.estilo-editorial .barras .p { height: .5em } .estilo-editorial .barras .p i, .estilo-editorial .columnas .c i { border-radius: 0 }
+.estilo-editorial .lista .mk { background: none; color: var(--acento); font: italic 400 1.5em/1 'Instrument Serif'; width: 1em } .estilo-editorial .lista .p { border-top: 2px solid var(--pz-raya); padding-top: .55em; font-weight: 550 }
+.estilo-editorial .cifra, .estilo-editorial .celda .dat { font-weight: 400; letter-spacing: -.045em } .estilo-editorial .dato .que { font-weight: 500 }
+.estilo-editorial .sub { font: 550 55px/1.14 'Instrument Sans'; letter-spacing: -.02em } .estilo-editorial .sub .li.clave { font: italic 400 124px/.98 'Instrument Serif'; letter-spacing: -.025em; margin: 2px 0 8px; color: inherit } .estilo-editorial .sub.sobre-claro .li.clave { color: var(--acento) }
+.estilo-editorial .cierre .cta { border-radius: 0; font-weight: 600 }

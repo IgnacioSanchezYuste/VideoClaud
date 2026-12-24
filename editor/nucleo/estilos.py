@@ -80,6 +80,7 @@ def resuelve(cfg, marca: dict | None = None) -> dict:
         v["acento"] = marca["color"]
         if marca.get("color2"):
             v["acento2"] = marca["color2"]
+    siempre = cfg.pop("siempre", True)
     for k in [k for k in cfg if k in v]:
         rgb(cfg[k])
         v[k] = cfg.pop(k)
@@ -89,14 +90,15 @@ def resuelve(cfg, marca: dict | None = None) -> dict:
     v["sobre2"] = max(("#ffffff", v.get("negro", "#0b0b0d")), key=lambda c: contraste(c, v["acento2"]))
     v["tenue"] = mezcla(v["fondo"], v["tinta"], 0.62)
     v["raya"] = mezcla(v["fondo"], v["tinta"], 0.18)
+    v |= {f"c-{k}": v[k] for k in ("fondo", "tinta", "acento", "acento2", "papel", "sobre", "sobre2")} | {"c-negro": v.get("negro", "#0b0b0d")}  # los de verdad: una escena puede cambiar los otros con su tono
     letras = {**e.get("fuentes", {}), **{k: cfg.pop(k) for k in list(cfg) if k in ("titulo", "texto", "mono", "mano")}}
     variables = {f"--{k}": x for k, x in v.items()} | {f"--{k}": f"'{x}'" for k, x in letras.items()} | {f"--{k}": str(x) for k, x in {**e.get("vars", {}), **cfg.pop("vars", {})}.items()}
     if cfg:
         raise Fallo(f"estilo: no conozco {', '.join(cfg)}")
-    return {"id": e["id"], "clase": f"paleta-{nombre or 'unica'} {'claro' if luz(v['fondo']) > 0.4 else 'oscuro'}", "vars": variables, "colores": v, "mov": e.get("mov", {}),
+    return {"id": e["id"], "clase": f"paleta-{nombre or 'unica'} {'claro' if luz(v['tinta']) < luz(v['fondo']) else 'oscuro'}", "vars": variables, "colores": v, "mov": e.get("mov", {}),
             "hojas": [url(d / "estilo.css") for d in e["carpetas"] if (d / "estilo.css").exists()], "modulos": [url(d / "piezas.js") for d in e["carpetas"] if (d / "piezas.js").exists()],
             "archivos": [d / x for d in e["carpetas"] for x in ("estilo.css", "piezas.js", "estilo.json") if (d / x).exists()],
-            **{k: e.get(k, {}) for k in ("subtitulos", "transicion", "efectos", "musica", "ritmo")}, "look": e.get("look", "natural"), "grano": e.get("grano", 0)}
+            **{k: e.get(k, {}) for k in ("subtitulos", "transicion", "efectos", "musica", "ritmo")}, "siempre": (siempre if isinstance(siempre, list) else e.get("siempre", [])) if siempre else [], "look": e.get("look", "natural"), "grano": e.get("grano", 0)}
 
 
 def marca_estilo(marca: dict | None) -> str | None:

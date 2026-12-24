@@ -1,0 +1,21 @@
+{
+ "nombre": {"es": "Charla", "en": "Talk"},
+ "grupo": "camara",
+ "lema": {"es": "Pódcast y entrevistas: cada voz con su color", "en": "Podcasts and interviews: a colour for every voice"},
+ "paletas": {
+  "tarde": {"fondo": "#17121b", "tinta": "#ffffff", "acento": "#ffb547", "acento2": "#8f7bff", "papel": "#fff4e2", "negro": "#17121b"},
+  "menta": {"fondo": "#0d1716", "tinta": "#f2fffb", "acento": "#5eead4", "acento2": "#ff8a65", "papel": "#e8fbf6", "negro": "#0d1716"},
+  "coral": {"fondo": "#1b1012", "tinta": "#fff5f3", "acento": "#ff7a66", "acento2": "#ffd166", "papel": "#ffece8", "negro": "#1b1012"},
+  "claro": {"fondo": "#f6f1ea", "tinta": "#1d1722", "acento": "#e4572e", "acento2": "#5b4bdb", "papel": "#ffffff", "negro": "#1d1722"}
+ },
+ "color_marca": true,
+ "fuentes": {"titulo": "Bricolage Grotesque", "texto": "Bricolage Grotesque", "mano": "Caveat", "mono": "DM Mono"},
+ "mov": {"tipo": "muelle", "f": 2.4, "z": 0.72, "paso": 0.05, "sale": 0.16, "texto": "sube"},
+ "vars": {"alinea": "izq", "tam-titular": 132, "tam-gancho": 90, "escena": "malla", "mapa": "claro"},
+ "look": "calido",
+ "subtitulos": {"modo": "caja", "y": 1190, "palabras": 4, "letras": 20},
+ "transicion": {"normal": "zoom", "fuerte": "carrusel", "suave": "fundido"},
+ "musica": {"genero": "lofi", "vol": -17, "agacha": 9},
+ "efectos": {"titular": ["swish-medium", -11], "gancho": ["pop-medium-in", -9], "cita": ["pop-small-bubble", -11]},
+ "ritmo": {"plano_max": 5, "algo_cada": 4}
+}

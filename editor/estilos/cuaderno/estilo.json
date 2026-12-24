@@ -1,0 +1,21 @@
+{
+ "nombre": {"es": "Cuaderno", "en": "Notebook"},
+ "grupo": "camara",
+ "lema": {"es": "Garabatos a mano que explican lo que dices", "en": "Hand-drawn doodles that explain what you say"},
+ "paletas": {
+  "libreta": {"fondo": "#fffdf4", "tinta": "#20242f", "acento": "#ffcb2e", "acento2": "#f2545b", "papel": "#fffdf4", "negro": "#20242f"},
+  "pizarra": {"fondo": "#1f3b34", "tinta": "#f6fbf3", "acento": "#ffe06b", "acento2": "#ff9b85", "papel": "#f7f4e6", "negro": "#142722"},
+  "azul": {"fondo": "#f3f7ff", "tinta": "#1c2c5b", "acento": "#7cc4ff", "acento2": "#ff7a59", "papel": "#fbfdff", "negro": "#1c2c5b"},
+  "kraft": {"fondo": "#d9b68c", "tinta": "#2b1d10", "acento": "#ffffff", "acento2": "#c23b22", "papel": "#ead0ab", "negro": "#2b1d10"}
+ },
+ "color_marca": true,
+ "fuentes": {"titulo": "Gochi Hand", "texto": "Gochi Hand", "mano": "Covered By Your Grace", "mono": "Courier Prime"},
+ "mov": {"tipo": "muelle", "f": 2.6, "z": 0.6, "fps": 12, "paso": 0.07, "sale": 0.1, "texto": "papel"},
+ "vars": {"alinea": "centro", "tam-titular": 176, "tam-gancho": 118, "escena": "cuaderno", "trazo": "mano", "marco-foto": "cinta", "mapa": "papel"},
+ "look": "limpio",
+ "subtitulos": {"modo": "salta", "y": 1200, "palabras": 5, "letras": 22},
+ "transicion": {"normal": "papel", "fuerte": "brocha", "suave": "empuja"},
+ "musica": {"genero": "acustica", "vol": -13, "agacha": 8},
+ "efectos": {"titular": ["writing-marker-draw", -9], "gancho": ["writing-marker-draw", -8], "palabra": ["writing-marker-draw", -6], "lista": ["writing-pencil-write", -10, "paso"], "dato": ["writing-pencil-draw", -9]},
+ "ritmo": {"plano_max": 3.5, "algo_cada": 2.6}
+}

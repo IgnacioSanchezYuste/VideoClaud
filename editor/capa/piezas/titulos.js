@@ -1,4 +1,5 @@
 // Lo que se lee: titulares, palabras gigantes, rótulos, citas, fechas y capítulos.
+import fondos from './fondos.js'
 import { ajusta, crea, curva, lim, limpio, llano, mezcla, muelle, parte, pon, rampa, rico } from '../nucleo.js'
 
 /** Cómo entra cada trozo de texto. `k` es la entrada con el carácter del estilo. */
@@ -48,7 +49,7 @@ const titular = (e, ctx) => {
     n, d, texto: true,
     listo() {
       if (enCartel) ls = cartel(cuerpo, e.texto, an, { max: e.tam ?? (e.detras ? 520 : 300), alto: e.alto ?? Math.min(h, ctx.H * (e.detras ? 0.42 : 0.36)) })
-      else { cuerpo.style.width = '100%'; ajusta(cuerpo, an, Math.min(h, e.alto ?? ctx.H * 0.34), e.tam ?? parseFloat(ctx.estilo.vars['--tam-titular'] || 128), 40) }
+      else { cuerpo.style.width = '100%'; ajusta(cuerpo, an, Math.min(h, e.alto ?? ctx.H * 0.34), e.tam ?? parseFloat(ctx.estilo.vars['--tam-titular'] || 128) * ctx.grande(e), 40) }
       ws = parte(cuerpo, e.entrada === 'maquina' ? 'letra' : 'palabra'); listo()
     },
     pinta(t) {
@@ -67,12 +68,12 @@ export default {
   gancho(e, ctx) {
     const { n, d, w, h } = ctx.caja(e, 'gancho', { pos: 'arriba' })
     d.innerHTML = `<span class="linea">${rico(e.texto)}</span>`
-    return { n, d, texto: true, listo() { d.style.width = '100%'; ajusta(d, w, Math.min(h, ctx.H * 0.3), e.tam ?? parseFloat(ctx.estilo.vars['--tam-gancho'] || 92), 40) }, pinta: (t) => ctx.aparece(d, e, t) }
+    return { n, d, texto: true, listo() { d.style.width = '100%'; ajusta(d, w, Math.min(h, ctx.H * 0.3), e.tam ?? parseFloat(ctx.estilo.vars['--tam-gancho'] || 92) * ctx.grande(e), 40) }, pinta: (t) => ctx.aparece(d, e, t) }
   },
   /** Una palabra que llena la pantalla. */
   palabra(e, ctx) {
     const n = crea('palabra' + (e.detras ? ' detras' : '')), d = crea('dentro'), veces = e.repite ?? (ctx.estilo.vars['--repite'] | 0)
-    n.style.cssText = `left:0;top:0;width:${ctx.W}px;height:${ctx.H}px;display:flex;align-items:center;justify-content:center`
+    n.style.cssText = `left:0;top:0;width:${ctx.W}px;height:${ctx.H}px`
     n.append(d); let ls
     return {
       n, d, texto: true,
@@ -107,7 +108,7 @@ export default {
     let ws = []; const c = d.children[1]
     return {
       n, d, texto: true,
-      listo() { ajusta(c, w - 40, ctx.H * 0.42, e.tam ?? 92, 38); ws = parte(c) },
+      listo() { ajusta(c, w - 40, ctx.H * 0.42, e.tam ?? parseFloat(ctx.estilo.vars['--tam-cita'] || 92) * ctx.grande(e), 38); ws = parte(c) },
       pinta(t) {
         const f = ctx.fin(t, e, 0.25), paso = Math.min(0.09, (e.dura * 0.55) / ws.length), r = revela(ws, t, ctx, { modo: e.entrada || 'borroso', paso, ya: false, retraso: 0.12 }), a = curva.sale(rampa(t, 0.1, 0.5))
         d.style.opacity = f; d.firstChild.style.opacity = a; if (e.autor) d.lastChild.style.opacity = rampa(t, paso * ws.length + 0.2, paso * ws.length + 0.6)
@@ -123,12 +124,12 @@ export default {
   },
   /** Tarjeta de capítulo a pantalla completa. */
   capitulo(e, ctx) {
-    const n = crea('escena capitulo'), d = crea('dentro', `${e.numero !== undefined ? `<div class="numero"><span>${limpio(e.numero)}</span></div>` : ''}<div class="cuerpo"><div class="linea">${rico(e.texto)}</div></div>${e.sub ? `<div class="subtitulo tx">${rico(e.sub)}</div>` : ''}`)
-    n.append(d); let ws = []; const c = d.querySelector('.cuerpo'), nu = d.querySelector('.numero')
+    const fo = fondos.fondo({ ...e, tipo: 'fondo' }, ctx), n = crea('escena capitulo'), d = crea('dentro', `${e.numero !== undefined ? `<div class="numero"><span>${limpio(e.numero)}</span></div>` : ''}<div class="cuerpo"><div class="linea">${rico(e.texto)}</div></div>${e.sub ? `<div class="subtitulo tx">${rico(e.sub)}</div>` : ''}`)
+    n.append(fo.n, d); let ws = []; const c = d.querySelector('.cuerpo'), nu = d.querySelector('.numero')
     return {
-      n, d, texto: true, fondo: true,
-      listo() { ajusta(c, ctx.zona.der - ctx.zona.izq, ctx.H * 0.4, e.tam ?? 170, 50); ws = parte(c) },
-      pinta(t) { const f = ctx.fin(t, { ...e, queda: e.enPlano }), r = revela(ws, t, ctx, { modo: e.entrada, retraso: 0.12, ya: e.ya }), k = ctx.entra(t); if (nu) nu.firstChild.style.transform = `translateY(${pon((1 - k) * 100, 1)}%)`; const s = d.querySelector('.subtitulo'); if (s) s.style.opacity = rampa(t, 0.5, 0.8); d.style.transform = `scale(${pon(1 + 0.03 * lim(t / e.dura), 4)})`; n.style.opacity = f; return r + pon(k) + pon(t, 2) + pon(f) },
+      n, d, texto: true, fondo: true, luz: fo.luz,
+      listo() { const an = Math.min(ctx.W - 150, 1400); c.style.width = an + 'px'; ajusta(c, an, ctx.H * 0.4, e.tam ?? 184, 50); ws = parte(c) },
+      pinta(t) { const f = ctx.fin(t, { ...e, queda: e.enPlano }), r = revela(ws, t, ctx, { modo: e.entrada, retraso: 0.12, ya: e.ya }), k = ctx.entra(t); if (nu) nu.firstChild.style.transform = `translateY(${pon((1 - k) * 100, 1)}%)`; const s = d.querySelector('.subtitulo'); if (s) s.style.opacity = rampa(t, 0.5, 0.8); d.style.transform = `scale(${pon(1 + 0.03 * lim(t / e.dura), 4)})`; n.style.opacity = f; return fo.pinta(t) + r + pon(k) + pon(t, 2) + pon(f) },
     }
   },
   /** Párrafo con marcador fluorescente en lo importante. */

@@ -1,0 +1,22 @@
+{
+ "nombre": {"es": "Cine", "en": "Cinema"},
+ "grupo": "documental",
+ "lema": {"es": "Tráiler de película: banda negra, oro viejo y orquesta", "en": "Movie-trailer feel: letterbox, old gold and orchestra"},
+ "paletas": {
+  "oro": {"fondo": "#0b0a08", "tinta": "#f3e9d6", "acento": "#d6a350", "acento2": "#a8402f", "papel": "#efe3cb", "negro": "#0b0a08"},
+  "acero": {"fondo": "#080b10", "tinta": "#e8edf3", "acento": "#8fb0d0", "acento2": "#d98048", "papel": "#e3e8ee", "negro": "#080b10"},
+  "sangre": {"fondo": "#0c0606", "tinta": "#f4e8e3", "acento": "#c4322a", "acento2": "#d6a350", "papel": "#f0e2da", "negro": "#0c0606"}
+ },
+ "color_marca": false,
+ "fuentes": {"titulo": "Bodoni Moda", "texto": "Old Standard TT", "mano": "Reenie Beanie", "mono": "DM Mono"},
+ "mov": {"tipo": "suave", "dura": 1.3, "paso": 0.1, "sale": 0.5, "texto": "borroso"},
+ "vars": {"alinea": "centro", "tam-titular": 140, "tam-gancho": 92, "escena": "humo", "mapa": "noche", "foto": "color", "marco-foto": "limpia", "trazo": "limpio"},
+ "look": "cine",
+ "grano": 5,
+ "subtitulos": {"modo": "linea", "y": 1330, "palabras": 7, "letras": 30},
+ "siempre": [{"tipo": "bandas"}],
+ "transicion": {"normal": "fundido", "fuerte": "negro", "suave": "luz"},
+ "musica": {"genero": "orquesta", "vol": -11, "agacha": 8},
+ "efectos": {"titular": ["cinematic-drum-big", -11], "gancho": ["impact-deep-soft", -7], "palabra": ["cinematic-slam-big", -6], "capitulo": ["cinematic-drum-big", -7], "dato": ["impact-deep-soft", -8]},
+ "ritmo": {"plano_max": 5, "algo_cada": 4}
+}

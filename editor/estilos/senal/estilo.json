@@ -1,0 +1,22 @@
+{
+ "nombre": {"es": "Señal", "en": "Signal"},
+ "grupo": "camara",
+ "lema": {"es": "Interfaz, datos en directo y cortes con fallo de señal", "en": "Interface, live data and glitch cuts"},
+ "paletas": {
+  "ambar": {"fondo": "#0a0c0c", "tinta": "#eaf1ee", "acento": "#ffb21a", "acento2": "#43e0b4", "papel": "#e8ece6", "negro": "#0a0c0c"},
+  "cian": {"fondo": "#060b12", "tinta": "#e9f4ff", "acento": "#46d3ff", "acento2": "#ff5a7a", "papel": "#e6eef5", "negro": "#060b12"},
+  "rojo": {"fondo": "#0d0808", "tinta": "#f6eeee", "acento": "#ff3d33", "acento2": "#ffd166", "papel": "#f0e8e6", "negro": "#0d0808"},
+  "claro": {"fondo": "#e9ece8", "tinta": "#101413", "acento": "#e8420c", "acento2": "#0a7d62", "papel": "#f6f8f4", "negro": "#101413"}
+ },
+ "color_marca": true,
+ "fuentes": {"titulo": "Martian Mono", "texto": "Space Grotesk", "mano": "JetBrains Mono", "mono": "JetBrains Mono"},
+ "mov": {"tipo": "seco", "paso": 0.045, "sale": 0.05, "texto": "maquina"},
+ "vars": {"alinea": "izq", "tam-titular": 118, "tam-gancho": 76, "tam-cita": 74, "escena": "rejilla", "trazo": "limpio", "mapa": "noche"},
+ "look": "frio",
+ "subtitulos": {"modo": "maquina", "y": 1230, "palabras": 5, "letras": 24},
+ "siempre": [{"tipo": "hud"}],
+ "transicion": {"normal": "glitch", "fuerte": "bloques", "suave": "parpadeo"},
+ "musica": {"genero": "sintes", "vol": -13, "agacha": 8},
+ "efectos": {"titular": ["digital-processing", -12], "gancho": ["digital-blip-subtle", -8], "palabra": ["digital-glitch-clear", -6], "rotulo": ["digital-blip-subtle", -11], "lista": ["digital-blip-subtle", -10, "paso"]},
+ "ritmo": {"plano_max": 3, "algo_cada": 2.4}
+}

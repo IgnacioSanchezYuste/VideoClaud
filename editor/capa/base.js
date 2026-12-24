@@ -17,8 +17,22 @@ export class Cuadros {
 }
 /** En la vista previa: un solo vídeo con las capas una debajo de otra, así no se pueden desincronizar. */
 export class Pila {
-  constructor(video, capas) { Object.assign(this, { video, capas }) }
+  constructor(video, capas, insertos = []) {
+    Object.assign(this, { video, capas, insertos })
+    // Los clips que van dentro de una pieza son vídeos aparte que siguen al principal
+    this.otros = Object.fromEntries(insertos.map((x) => { const v = document.createElement('video'); Object.assign(v, { src: x.url, muted: true, preload: 'auto', playsInline: true }); v.addEventListener('seeked', () => this.alBuscar?.()); return ['x' + x.k, v] }))
+  }
+  sincroniza(t, i) {
+    for (const x of this.insertos) {
+      const v = this.otros['x' + x.k], ve = i >= x.f0 && i < x.f0 + x.nf, l = t - x.f0 / 30
+      if (!ve) { if (!v.paused) v.pause(); continue }
+      const anda = !this.video.paused
+      if (Math.abs(v.currentTime - l) > (anda ? 0.15 : 0.02) && !v.seeking) v.currentTime = Math.max(0, l)
+      if (anda && v.paused) v.play().catch(() => {}); else if (!anda && !v.paused) v.pause()
+    }
+  }
   dibuja(g, q, x, y, w, h) {
+    if (this.otros[q]) { const v = this.otros[q]; if (v.readyState < 2) return false; g.drawImage(v, x, y, w, h); return true }
     const k = this.capas.indexOf(q), v = this.video
     if (k < 0 || !v.videoWidth) return false
     const alto = v.videoHeight / this.capas.length

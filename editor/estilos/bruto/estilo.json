@@ -1,0 +1,21 @@
+{
+ "nombre": {"es": "Bruto", "en": "Brutal"},
+ "grupo": "producto",
+ "lema": {"es": "Bloques de color, letra gordísima y cortes a hachazos", "en": "Blocks of colour, ultra-fat type and axe cuts"},
+ "paletas": {
+  "naranja": {"fondo": "#ff5b1f", "tinta": "#0e0d0c", "acento": "#0e0d0c", "acento2": "#fff3df", "papel": "#fff3df", "negro": "#0e0d0c"},
+  "azul": {"fondo": "#2a3bff", "tinta": "#ffffff", "acento": "#fff200", "acento2": "#ff7ac6", "papel": "#f3f1e7", "negro": "#0b0b16"},
+  "rosa": {"fondo": "#ff9ac8", "tinta": "#1a0a12", "acento": "#e3002b", "acento2": "#ffe600", "papel": "#fff1f7", "negro": "#1a0a12"},
+  "lima": {"fondo": "#c9f24b", "tinta": "#10140a", "acento": "#10140a", "acento2": "#ff4f2e", "papel": "#fbfff0", "negro": "#10140a"}
+ },
+ "color_marca": false,
+ "fuentes": {"titulo": "Dela Gothic One", "texto": "Archivo", "mano": "Permanent Marker", "mono": "Rubik Mono One"},
+ "mov": {"tipo": "seco", "paso": 0.07, "sale": 0.03, "texto": "estampa"},
+ "vars": {"cartel": 1, "alinea": "centro", "tam-gancho": 84, "escena": "liso", "repite": 1, "mapa": "tinta", "foto": "trama", "trazo": "limpio"},
+ "look": "bn_duro",
+ "subtitulos": {"modo": "salta", "y": 1180, "palabras": 3, "letras": 18},
+ "transicion": {"normal": "bloques", "fuerte": "lamina", "suave": "persiana"},
+ "musica": {"genero": "percusion", "vol": -9, "agacha": 9},
+ "efectos": {"titular": ["impact-heavy-firm", -8], "gancho": ["impact-heavy-firm", -7], "palabra": ["boom-hit-medium", -5], "dato": ["impact-heavy-firm", -8], "lista": ["impact-medium-soft", -8, "paso"]},
+ "ritmo": {"plano_max": 1.8, "algo_cada": 1.4}
+}

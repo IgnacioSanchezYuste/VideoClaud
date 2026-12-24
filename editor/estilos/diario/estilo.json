@@ -1,0 +1,22 @@
+{
+ "nombre": {"es": "Diario", "en": "Diary"},
+ "grupo": "camara",
+ "lema": {"es": "Cinta casera: vlogs, viajes y recuerdos con luz de verdad", "en": "Home tape: vlogs, trips and memories in real light"},
+ "paletas": {
+  "verano": {"fondo": "#f1e8da", "tinta": "#2b241c", "acento": "#dd6a3a", "acento2": "#6b8f71", "papel": "#f8f1e4", "negro": "#2b241c"},
+  "noche": {"fondo": "#141216", "tinta": "#f7efe2", "acento": "#ffb26b", "acento2": "#8ea7ff", "papel": "#f3e9da", "negro": "#141216"},
+  "mar": {"fondo": "#e3ecec", "tinta": "#17303a", "acento": "#1f7a8c", "acento2": "#f2a65a", "papel": "#f4f9f8", "negro": "#17303a"}
+ },
+ "color_marca": false,
+ "fuentes": {"titulo": "Instrument Serif", "texto": "DM Mono", "mano": "Reenie Beanie", "mono": "DM Mono"},
+ "mov": {"tipo": "suave", "dura": 0.7, "paso": 0.06, "sale": 0.35, "texto": "borroso"},
+ "vars": {"alinea": "centro", "tam-titular": 168, "tam-gancho": 100, "escena": "papel", "mancha": 0.2, "marco-foto": "polaroid", "mapa": "papel"},
+ "look": "diario",
+ "grano": 6,
+ "subtitulos": {"modo": "linea", "y": 1330, "palabras": 7, "letras": 30},
+ "siempre": [{"tipo": "camara_casera", "donde": "video"}],
+ "transicion": {"normal": "luz", "fuerte": "parpadeo", "suave": "fundido"},
+ "musica": {"genero": "lofi", "vol": -11, "agacha": 8},
+ "efectos": {"titular": ["mechanical-shutter-light", -13], "gancho": ["mechanical-shutter-heavy", -10], "foto": ["mechanical-shutter-heavy", -7]},
+ "ritmo": {"plano_max": 4, "algo_cada": 4}
+}

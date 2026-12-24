@@ -4,14 +4,17 @@
 import * as N from './nucleo.js'
 import { Cuadros, Persona, Pila } from './base.js'
 import { encaje, entre, marco } from './marcos.js'
+import { luz } from './piezas/fondos.js'
 import { subtitulos } from './subtitulos.js'
 import { reposo, transiciones } from './transiciones.js'
 const { crea, curva, lim, muelle, pon } = N
-const PIEZAS = ['titulos', 'datos', 'papel', 'mapas', 'pantallas', 'social', 'trazos', 'producto', 'finales']
+const PIEZAS = ['titulos', 'datos', 'papel', 'mapas', 'pantallas', 'social', 'trazos', 'producto', 'finales', 'fondos']
 const raiz = document.getElementById('lienzo')
 const version = new URL(import.meta.url).search // el Estudio lo cambia para que no se quede nada viejo
 
-let turno = 0
+// Una escena puede ir en otro tono de la misma paleta: [fondo, letra, acento, segundo acento]
+const TONOS = { acento: ['--c-acento', '--c-sobre', '--c-sobre', '--c-tinta'], acento2: ['--c-acento2', '--c-sobre2', '--c-sobre2', '--c-tinta'], papel: ['--c-papel', '--c-negro', '--c-acento2', '--c-acento'], oscuro: ['--c-negro', '--c-papel', '--c-acento', '--c-acento2'] }
+let turno = 0, iconos
 window.preparar = async (datos, video) => {
   const mio = ++turno
   const { ancho, alto, W, H, zona, fps, estilo } = datos
@@ -22,7 +25,10 @@ window.preparar = async (datos, video) => {
     const l = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: u + version, onload: ok, onerror: () => mal(Error('No se puede leer ' + u)) })
     l.dataset.estilo = u; document.head.append(l)
   })))
-  await Promise.all([...document.fonts].map((f) => f.load().catch(() => {})))
+  // Letras: las del estilo y las de la marca. El resto del catálogo no se baja
+  for (const f of datos.marca?.fuentes || []) if (![...document.fonts].some((x) => x.family.replace(/["']/g, '') === f.nombre)) document.fonts.add(new FontFace(f.nombre, `url(${f.archivo})`))
+  const familias = new Set(['titulo', 'texto', 'mano', 'mono', 'serif'].map((k) => estilo.vars[`--${k}`]?.replace(/["']/g, '')).filter(Boolean))
+  await Promise.all([...document.fonts].filter((f) => familias.has(f.family.replace(/["']/g, ''))).map((f) => f.load().catch(() => {})))
   const modulos = await Promise.all([...PIEZAS.map((p) => `/editor/capa/piezas/${p}.js`), ...(estilo.modulos || []), ...(datos.modulos || [])].map((u) => import(u + version)))
   const tipos = Object.assign({}, ...modulos.map((m) => m.default))
   if (mio !== turno) return false // ha llegado otro cambio mientras se cargaba este
@@ -34,7 +40,7 @@ window.preparar = async (datos, video) => {
   const capaPlanos = crea('capa planos'), detras = crea('capa detras'), delante = crea('capa delante'), velo = crea('capa velo')
   raiz.append(capaPlanos, detras, delante, velo)
 
-  const F = video ? new Pila(video, datos.capas) : new Cuadros()
+  const F = video ? new Pila(video, datos.capas, datos.insertos) : new Cuadros()
   const mov = { tipo: 'muelle', f: 2.6, z: 0.62, paso: 0.05, fps: 0, sale: 0.16, ...estilo.mov }
   const ctx = {
     ...N, W, H, zona, fps, estilo, mov, F, datos, marca: datos.marca || {}, idioma: datos.idioma || 'es', movil: H > W,
@@ -49,20 +55,52 @@ window.preparar = async (datos, video) => {
     },
     /** De 1 a 0 al final del elemento. */
     fin: (t, e, d = mov.sale) => (e.queda ? 1 : 1 - curva.entra(N.rampa(t, e.dura - d, e.dura))),
-    /** El hueco de pantalla de una pieza: su plano si deja panel, o la zona segura. */
+    /** El hueco de pantalla de una pieza: el panel que deje libre su plano, la escena entera o la zona segura. */
     hueco(e) {
-      if (e.panel !== false && e.pos === undefined && !e.detras) { const p = planoEn(e.en + Math.min(e.dura, 1) / 2); if (p?.m?.panel && !e.enPlano) return { ...p.m.panel, panel: true } }
-      return { x: zona.izq, y: zona.arriba, w: zona.der - zona.izq, h: zona.abajo - zona.arriba }
+      const p = planoEn(e.en + Math.min(e.dura, 1) / 2), R = { x: zona.izq, y: zona.arriba, w: zona.der - zona.izq, h: zona.abajo - zona.arriba }
+      if (e.panel !== false && e.pos === undefined && !e.detras && !e.enPlano && p?.m?.panel) return { ...p.m.panel, panel: true }
+      if (e.enPlano || p?.clase === 'escena') { // sin vídeo detrás se puede ser más grande; se respeta el sitio de los subtítulos
+        R.escena = true
+        if (W < H) { R.x = Math.max(56, (W - 940) / 2); R.w = W - 2 * R.x }
+        const y = datos.subtitulos?.grupos?.length && !e.sin_subtitulos ? datos.subtitulos.y - 50 : zona.abajo
+        if (y > zona.arriba + H * 0.3) R.h = y - zona.arriba
+      }
+      return R
+    },
+    /** Lo que mide una pieza en un hueco de ese ancho: todo va en `em`, así que esto es su escala. */
+    unidad: (w, e = {}) => 40 * lim(w / 900, 0.5, 1.3) * (e.escala ?? 1),
+    /** Los textos sueltos van más grandes cuando no hay vídeo detrás. */
+    grande: (e) => (W < H && ctx.hueco(e).escena ? 1.24 : 1),
+    /** Una foto o un clip dentro de una pieza. Ocupa el hueco que le des y recorta lo que sobre. */
+    medio(x, { entero = false, clase = '' } = {}) {
+      const d = typeof x === 'string' ? { imagen: x } : x || {}, n = crea('medio ' + clase + (entero ? ' entero' : ''))
+      if (d.mira) n.style.setProperty('--mira', `${d.mira[0] * 100}% ${d.mira[1] * 100}%`)
+      if (d.clip) {
+        const c = N.lienzo(d.clip.w, d.clip.h), g = c.getContext('2d'); n.append(c)
+        return { n, w: d.clip.w, h: d.clip.h, clip: true, pinta: (t, en) => { F.dibuja(g, 'x' + d.clip.k, 0, 0, c.width, c.height); return `v${d.clip.k}#${Math.round((en + t) * fps)}` } }
+      }
+      if (!d.imagen) { n.classList.add('sin'); return { n, w: 3, h: 4, pinta: () => '' } }
+      const im = new Image(); im.src = d.imagen; n.append(im)
+      const m = { n, im, w: 3, h: 4, pinta: () => '' }
+      m.espera = im.decode().then(() => { m.w = im.naturalWidth; m.h = im.naturalHeight }, () => { throw Error(`No se puede leer la imagen ${decodeURIComponent(d.imagen)}`) })
+      return m
+    },
+    /** Un icono de la colección (editor/banco/iconos), por su nombre en inglés. */
+    async icono(nombre, clase = '') {
+      const todos = await (iconos ??= fetch('/editor/banco/iconos/iconos.json').then((r) => r.json())), k = String(nombre).toLowerCase().replace(/[ _]/g, '-')
+      const h = todos[k] || Object.entries(todos).find(([a, v]) => a.includes(k) || v[1].split(' ').includes(k))?.[1]
+      if (!h) throw Error(`No existe el icono «${nombre}». Búscalo con: ./vc iconos ${nombre}`)
+      return N.svg(h[0].replace(/\/>/g, ' pathLength="1"/>'), { viewBox: '0 0 24 24', class: 'icono ' + clase, fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })
     },
     /** Una caja colocada: `n` se queda quieta y `d` es lo que se anima. */
     caja(e, clase, { pos = 'arriba', alinea = 'centro', ancho: an, html = '' } = {}) {
       const R = ctx.hueco(e), n = crea('el caja ' + clase), d = crea('dentro', html)
-      let p = e.pos ?? (R.panel ? 'centro' : pos), al = e.alinea ?? alinea
+      let p = e.pos ?? (R.panel || R.escena ? 'centro' : pos), al = e.alinea ?? alinea
       let { x, y, w, h } = R
       if (Array.isArray(p)) { [x, y] = p; w = e.ancho ?? zona.der - x; h = H - y; p = 'arriba'; al = e.alinea ?? 'izq' }
       else if (typeof p === 'number') { y = p; h = H - y; p = 'arriba' }
       else if (e.ancho ?? an) { const q = Math.min(w, e.ancho ?? an); x += al === 'centro' ? (w - q) / 2 : al === 'der' ? w - q : 0; w = q }
-      n.style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${h}px;justify-content:${{ arriba: 'flex-start', centro: 'center', medio: 'center', abajo: 'flex-end' }[p] ?? 'flex-start'};align-items:${{ izq: 'flex-start', centro: 'center', der: 'flex-end' }[al]};text-align:${{ izq: 'left', centro: 'center', der: 'right' }[al]}`
+      n.style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${h}px;justify-content:${{ arriba: 'flex-start', centro: 'center', medio: 'center', abajo: 'flex-end' }[p] ?? 'flex-start'};align-items:${{ izq: 'flex-start', centro: 'center', der: 'flex-end' }[al]};text-align:${{ izq: 'left', centro: 'center', der: 'right' }[al]};font-size:${ctx.unidad(w, e) * (R.escena && W < H && !e.escala ? 1.26 : 1)}px`
       n.append(d)
       return { n, d, w, h, al }
     },
@@ -72,18 +110,30 @@ window.preparar = async (datos, video) => {
       n.style.opacity = pon(Math.min(lim(k * 3), f)); n.style.transform = `translateY(${pon((1 - k) * sube + (1 - f) * -20, 1)}px) scale(${pon(N.mezcla(desde, 1, k) * (0.96 + 0.04 * f), 4)})`
       return pon(k, 3) + '/' + pon(f)
     },
-    color: (c) => (c?.startsWith?.('--') ? estilo.vars[c] : c),
+    /** Los colores que tocan: los del estilo o los del tono de la escena. */
+    vars(e) {
+      const V = estilo.vars, T = tonoDe(e)
+      if (!T) return V
+      const [f, t, a, a2] = TONOS[T] || (() => { throw Error(`No existe el tono «${T}». Hay: ${Object.keys(TONOS).join(', ')}`) })()
+      return { ...V, '--fondo': V[f], '--tinta': V[t], '--acento': V[a], '--acento2': V[a2], '--papel': V[f] }
+    },
   }
 
   // ---- Los planos que hay que componer aquí: con marco, con transición, con la persona tocada o dibujados enteros
   const planos = datos.planos.map((p) => ({ ...p, m: marco(p.marco, ctx), dom_: (i) => p.dom.some(([a, b]) => i >= a && i < b) }))
+  const claro = /\bclaro\b/.test(estilo.clase)
+  const tonoFondo = (e) => e.tono ?? (e.tipo !== 'fondo' ? null : /^(papel|cuaderno)$/.test(e.fondo) && !claro ? 'papel' : e.fondo === 'foto' && claro ? 'oscuro' : null)
+  const tonoDe = (e) => e.tono ?? (e.enPlano ? tonoFondo(e) : ((p) => (p?.clase === 'escena' ? tonoFondo(p.e) : null))(planoEn(e.en + Math.min(e.dura, 1) / 2)))
   const planoEn = (t) => planos.find((p) => t < p.en + p.nf / fps - 1e-6) || planos.at(-1)
   const monta = async (e, i, dentro) => {
     if (!tipos[e.tipo]) throw Error(`No existe la pieza «${e.tipo}». Hay: ${Object.keys(tipos).sort().join(', ')}`)
     e.ya = e.en <= 0.05 && e.ya !== false
     let v
-    try { v = await tipos[e.tipo](e, { ...ctx, r: N.azar(`${e.tipo}${i}${e.semilla ?? ''}`), semilla: (e.semilla ?? 0) + i * 17 + 3 }) } catch (x) { throw Error(`La pieza «${e.tipo}» del segundo ${pon(e.en)} falla: ${x.message}`) }
+    try { v = await tipos[e.tipo](e, { ...ctx, r: N.azar(`${e.tipo}${i}${e.semilla ?? ''}`), semilla: (e.semilla ?? 0) + (typeof i === 'number' ? i : 500 + +i.slice(1)) * 17 + 3 }) } catch (x) { throw Error(`La pieza «${e.tipo}» del segundo ${pon(e.en)} falla: ${x.message}`) }
     v.n.classList.add('el')
+    if (e.enPlano || planoEn(e.en + Math.min(e.dura, 1) / 2)?.clase === 'escena') v.n.classList.add('en-escena')
+    const T = tonoDe(e); if (T) v.n.classList.add('tono', 'tono-' + T)
+    if (e.enPlano) v.luz ??= luz(ctx.vars(e)['--fondo'])
     if (e.clase) v.n.classList.add(...e.clase.split(' '))
     dentro.append(v.n)
     return { ...v, e }
@@ -111,8 +161,13 @@ window.preparar = async (datos, video) => {
   for (const [e, i] of orden) vivos.push(await monta({ ...e }, i, e.detras ? detras : delante))
   const sub = datos.subtitulos?.grupos?.length ? subtitulos(datos.subtitulos, ctx) : null
   if (sub) delante.append(sub.n)
-  await Promise.all([...vivos, ...planos.map((p) => p.vivo).filter(Boolean)].map((v) => v.espera))
-  for (const v of [...vivos, ...planos.map((p) => p.vivo).filter(Boolean)]) v.listo?.()
+  raiz.offsetWidth // que el navegador vea qué letras hacen falta
+  await Promise.all([document.fonts.ready, ...[...vivos, ...planos.map((p) => p.vivo).filter(Boolean)].map((v) => v.espera)])
+  for (const v of [...vivos, ...planos.map((p) => p.vivo).filter(Boolean)]) {
+    v.listo?.()
+    const h = v.n.classList.contains('caja') && v.d ? v.n.clientHeight : 0
+    if (h && !Array.isArray(v.e.pos) && typeof v.e.pos !== 'number' && v.d.offsetHeight > h + 6) v.d.style.zoom = Math.max(0.5, h / v.d.offsetHeight)
+  }
   if (mio !== turno) return false
 
   // ---- Lo que se pinta en cada fotograma
@@ -142,6 +197,8 @@ window.preparar = async (datos, video) => {
     if (p.clase !== 'escena' && (p.dom_(i) || enMascara(i))) s.push('base')
     if (tr && a && a.clase !== 'escena') s.push('rastro')
     if (enMascara(i)) s.push('mascara')
+    if (!s.includes('base') && datos.usa_base?.some(([a, b]) => i >= a && i < b)) s.push('base')
+    for (const x of datos.insertos || []) if (i >= x.f0 && i < x.f0 + x.nf) s.push('x' + x.k)
     return s
   }
   window.trae = (i) => (F.trae ? F.trae(i, window.necesita(i)) : null)
@@ -149,15 +206,22 @@ window.preparar = async (datos, video) => {
   const esc = ancho / W
   const caja = (n) => { const r = n.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map((v) => v / esc) }
   const TEXTO = '.pa, .le, .linea, .sub .w, .tx, .cta, .url, .dice, .cifra, .que'
+  const rango = document.createRange()
   const mide = (nombre, n) => {
-    for (const x of n.querySelectorAll?.(TEXTO) || []) for (const c of x.getClientRects())
-      if (c.width && getComputedStyle(x).opacity > 0.2 && (c.left < zona.izq * esc - 3 || c.right > zona.der * esc + 3 || c.top < zona.arriba * esc - 3 || c.bottom > zona.abajo * esc + 3)) window.fuera[nombre] = [c.left, c.top, c.right, c.bottom].map((v) => Math.round(v / esc))
+    for (const x of n.querySelectorAll?.(TEXTO) || []) {
+      if (getComputedStyle(x).opacity <= 0.2) continue
+      rango.selectNodeContents(x) // en un número con ruedas cuentan la caja, no las cifras que asoman
+      for (const c of x.querySelector('.rd') ? x.getClientRects() : rango.getClientRects()) if (c.width > 1 && (c.left < zona.izq * esc - 3 || c.right > (W > H || c.bottom > H * 0.46 * esc ? Math.max(zona.der, W > H ? 0 : 972) : W - 48) * esc + 3 || c.top < zona.arriba * esc - 3 || c.bottom > zona.abajo * esc + 3)) window.fuera[nombre] = [c.left, c.top, c.right, c.bottom].map((v) => Math.round(v / esc))
+    }
   }
   const pisa = (a, b) => Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]))
 
   window.pintar = (t) => {
     const i = Math.round(t * fps), firmas = []
     const p = planos.find((x) => i < x.f0 + x.nf) || planos.at(-1), a = planos[planos.indexOf(p) - 1], tr = p.entra && a && i - p.f0 < p.entra.nf
+    const opaco = p.clase === 'escena' || p.dom_(i)
+    capaPlanos.style.background = opaco ? estilo.vars['--fondo'] : ''
+    F.sincroniza?.(t, i)
     velo.removeAttribute('style'); velo.innerHTML = ''; velo.style.opacity = 0
     let geo = null
     for (const x of planos) {
@@ -191,11 +255,12 @@ window.preparar = async (datos, video) => {
     }
     const cajaSub = []
     if (sub) {
+      sub.n.classList.remove('sobre-video', 'sobre-claro', 'sobre-oscuro'); sub.n.classList.add(p.clase !== 'escena' ? 'sobre-video' : p.vivo.luz > 0.42 ? 'sobre-claro' : 'sobre-oscuro')
       const f = sub.pinta(t)
       if (f) { firmas.push('s' + (datos.subtitulos.grupos[parseInt(f)]?.palabras.map((w) => w.t + (w.clave ? '*' : '')).join(' ') || '') + f.slice(f.indexOf('.'))); mide('subtítulo', sub.n); cajaSub.push(caja(sub.n.firstChild)) }
     }
     for (const v of vivos) {
-      const l = t - v.e.en, ve = l >= -1e-6 && l < v.e.dura - 1e-6
+      const l = t - v.e.en, ve = l >= -1e-6 && l < v.e.dura - 1e-6 && (!v.e.donde || (v.e.donde === 'video') === (p.clase !== 'escena'))
       v.n.style.display = ve ? '' : 'none'
       if (!ve) continue
       firmas.push(`${v.e.h}:${v.pinta(Math.max(0, l))}`)
@@ -207,7 +272,7 @@ window.preparar = async (datos, video) => {
         if (p.cara && !v.e.detras && !v.fondo && p.m.tipo === 'lleno') { const [cx, cy, ch] = p.cara, r = (ch * H) / 2; if (pisa(d, [cx * W - r * 0.8, cy * H - r, cx * W + r * 0.8, cy * H + r]) > 0.35 * (1.6 * r) * (2 * r)) window.avisos[`${nombre} tapa la cara`] = pon(t) }
       }
     }
-    return firmas.join('|')
+    return (opaco ? '#' : '-') + firmas.join('|')
   }
   return true
 }

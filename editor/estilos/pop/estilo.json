@@ -1,0 +1,21 @@
+{
+ "nombre": {"es": "Pop", "en": "Pop"},
+ "grupo": "producto",
+ "lema": {"es": "Rebotes, pegatinas y colores que dan hambre", "en": "Bounces, stickers and colours that make you hungry"},
+ "paletas": {
+  "chicle": {"fondo": "#ff5fa8", "tinta": "#ffffff", "acento": "#ffe24a", "acento2": "#42e0c8", "papel": "#fff0f7", "negro": "#3a0a2a"},
+  "sol": {"fondo": "#ffc21c", "tinta": "#3b1700", "acento": "#ff3d6e", "acento2": "#2657ff", "papel": "#fff6dc", "negro": "#3b1700"},
+  "menta": {"fondo": "#19c79a", "tinta": "#ffffff", "acento": "#fff04a", "acento2": "#ff5c8a", "papel": "#effff9", "negro": "#04382b"},
+  "uva": {"fondo": "#7a3cff", "tinta": "#ffffff", "acento": "#ffe24a", "acento2": "#ff6bb0", "papel": "#f5efff", "negro": "#1f0a4d"}
+ },
+ "color_marca": true,
+ "fuentes": {"titulo": "Bagel Fat One", "texto": "Fredoka", "mano": "Covered By Your Grace", "mono": "Fredoka"},
+ "mov": {"tipo": "muelle", "f": 2.7, "z": 0.4, "paso": 0.06, "sale": 0.12, "texto": "salta"},
+ "vars": {"cartel": 1, "alinea": "centro", "tam-gancho": 104, "escena": "rayos", "mapa": "claro", "marco-foto": "limpia"},
+ "look": "pop",
+ "subtitulos": {"modo": "salta", "y": 1190, "palabras": 4, "letras": 19},
+ "transicion": {"normal": "circulo", "fuerte": "carrusel", "suave": "empuja"},
+ "musica": {"genero": "funk", "vol": -10, "agacha": 9},
+ "efectos": {"titular": ["pop-large-bubble", -7], "gancho": ["pop-large-in", -7], "palabra": ["pop-large-bubble", -5], "vitrina": ["pop-large-in", -7]},
+ "ritmo": {"plano_max": 2.2, "algo_cada": 1.8}
+}

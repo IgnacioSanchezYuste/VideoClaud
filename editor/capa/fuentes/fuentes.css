@@ -1,0 +1,49 @@
+@font-face { font-family: 'Anton'; src: url(anton.woff2); font-weight: 400; font-style: normal; font-display: block }
+@font-face { font-family: 'Bebas Neue'; src: url(bebas-neue.woff2); font-weight: 400; font-style: normal; font-display: block }
+@font-face { font-family: 'Bagel Fat One'; src: url(bagel-fat-one.woff2); font-weight: 400; font-style: normal; font-display: block }
+@font-face { font-family: 'Covered By Your Grace'; src: url(covered-by-your-grace.woff2); font-weight: 400; font-style: normal; font-display: block }
+@font-face { font-family: 'Dela Gothic One'; src: url(dela-gothic-one.woff2); font-weight: 400; font-style: normal; font-display: block }
+@font-face { font-family: 'DM Mono'; src: url(dm-mono.woff2); font-weight: 400; font-style: normal; font-display: block }
+@font-face { font-family: 'DM Mono'; src: url(dm-mono-500.woff2); font-weight: 500; font-style: normal; font-display: block }
+@font-face { font-family: 'Gochi Hand'; src: url(gochi-hand.woff2); font-weight: 400; font-style: normal; font-display: block }
+@font-face { font-family: 'Instrument Serif'; src: url(instrument-serif.woff2); font-weight: 400; font-style: normal; font-display: block }
+@font-face { font-family: 'Instrument Serif'; src: url(instrument-serif-i.woff2); font-weight: 400; font-style: italic; font-display: block }
+@font-face { font-family: 'Permanent Marker'; src: url(permanent-marker.woff2); font-weight: 400; font-style: normal; font-display: block }
+@font-face { font-family: 'Reenie Beanie'; src: url(reenie-beanie.woff2); font-weight: 400; font-style: normal; font-display: block }
+@font-face { font-family: 'Shadows Into Light'; src: url(shadows-into-light.woff2); font-weight: 400; font-style: normal; font-display: block }
+@font-face { font-family: 'Special Elite'; src: url(special-elite.woff2); font-weight: 400; font-style: normal; font-display: block }
+@font-face { font-family: 'Courier Prime'; src: url(courier-prime.woff2); font-weight: 400; font-style: normal; font-display: block }
+@font-face { font-family: 'Courier Prime'; src: url(courier-prime-700.woff2); font-weight: 700; font-style: normal; font-display: block }
+@font-face { font-family: 'Titan One'; src: url(titan-one.woff2); font-weight: 400; font-style: normal; font-display: block }
+@font-face { font-family: 'UnifrakturCook'; src: url(unifrakturcook-700.woff2); font-weight: 700; font-style: normal; font-display: block }
+@font-face { font-family: 'Young Serif'; src: url(young-serif.woff2); font-weight: 400; font-style: normal; font-display: block }
+@font-face { font-family: 'Old Standard TT'; src: url(old-standard-tt.woff2); font-weight: 400; font-style: normal; font-display: block }
+@font-face { font-family: 'Old Standard TT'; src: url(old-standard-tt-700.woff2); font-weight: 700; font-style: normal; font-display: block }
+@font-face { font-family: 'Old Standard TT'; src: url(old-standard-tt-i.woff2); font-weight: 400; font-style: italic; font-display: block }
+@font-face { font-family: 'Rubik Mono One'; src: url(rubik-mono-one.woff2); font-weight: 400; font-style: normal; font-display: block }
+@font-face { font-family: 'IM Fell Double Pica'; src: url(im-fell-double-pica.woff2); font-weight: 400; font-style: normal; font-display: block }
+@font-face { font-family: 'IM Fell Double Pica'; src: url(im-fell-double-pica-i.woff2); font-weight: 400; font-style: italic; font-display: block }
+@font-face { font-family: 'League Gothic'; src: url(league-gothic.woff2); font-weight: 400; font-style: normal; font-display: block }
+@font-face { font-family: 'Abril Fatface'; src: url(abril-fatface.woff2); font-weight: 400; font-style: normal; font-display: block }
+@font-face { font-family: 'Archivo'; src: url(archivo.woff2); font-weight: 100 900; font-style: normal; font-display: block; font-stretch: 62% 125% }
+@font-face { font-family: 'Big Shoulders'; src: url(big-shoulders.woff2); font-weight: 100 900; font-style: normal; font-display: block }
+@font-face { font-family: 'Bodoni Moda'; src: url(bodoni-moda.woff2); font-weight: 400 900; font-style: normal; font-display: block }
+@font-face { font-family: 'Bodoni Moda'; src: url(bodoni-moda-i.woff2); font-weight: 400 900; font-style: italic; font-display: block }
+@font-face { font-family: 'Bricolage Grotesque'; src: url(bricolage-grotesque.woff2); font-weight: 200 800; font-style: normal; font-display: block }
+@font-face { font-family: 'Caveat'; src: url(caveat.woff2); font-weight: 400 700; font-style: normal; font-display: block }
+@font-face { font-family: 'Fraunces'; src: url(fraunces.woff2); font-weight: 100 900; font-style: normal; font-display: block }
+@font-face { font-family: 'Fraunces'; src: url(fraunces-i.woff2); font-weight: 100 900; font-style: italic; font-display: block }
+@font-face { font-family: 'Fredoka'; src: url(fredoka.woff2); font-weight: 300 700; font-style: normal; font-display: block }
+@font-face { font-family: 'Geist'; src: url(geist.woff2); font-weight: 100 900; font-style: normal; font-display: block }
+@font-face { font-family: 'Hanken Grotesk'; src: url(hanken-grotesk.woff2); font-weight: 100 900; font-style: normal; font-display: block }
+@font-face { font-family: 'Instrument Sans'; src: url(instrument-sans.woff2); font-weight: 400 700; font-style: normal; font-display: block }
+@font-face { font-family: 'Inter Tight'; src: url(inter-tight.woff2); font-weight: 100 900; font-style: normal; font-display: block }
+@font-face { font-family: 'JetBrains Mono'; src: url(jetbrains-mono.woff2); font-weight: 100 800; font-style: normal; font-display: block }
+@font-face { font-family: 'Martian Mono'; src: url(martian-mono.woff2); font-weight: 100 800; font-style: normal; font-display: block }
+@font-face { font-family: 'Newsreader'; src: url(newsreader.woff2); font-weight: 200 800; font-style: normal; font-display: block }
+@font-face { font-family: 'Newsreader'; src: url(newsreader-i.woff2); font-weight: 200 800; font-style: italic; font-display: block }
+@font-face { font-family: 'Outfit'; src: url(outfit.woff2); font-weight: 100 900; font-style: normal; font-display: block }
+@font-face { font-family: 'Playfair Display'; src: url(playfair-display.woff2); font-weight: 400 900; font-style: normal; font-display: block }
+@font-face { font-family: 'Playfair Display'; src: url(playfair-display-i.woff2); font-weight: 400 900; font-style: italic; font-display: block }
+@font-face { font-family: 'Space Grotesk'; src: url(space-grotesk.woff2); font-weight: 300 700; font-style: normal; font-display: block }
+@font-face { font-family: 'Unbounded'; src: url(unbounded.woff2); font-weight: 200 900; font-style: normal; font-display: block }

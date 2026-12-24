@@ -1,7 +1,7 @@
 {
  "nombre": {"es": "Impacto", "en": "Impact"},
  "grupo": "camara",
- "lema": {"es": "Letras enormes detrás de ti y cero pausas", "en": "Huge type behind you, zero pauses"},
+ "lema": {"es": "Letras enormes detrás de ti y ni un segundo muerto", "en": "Huge type behind you, not a dead second"},
  "paletas": {
   "acido": {"fondo": "#0b0c08", "tinta": "#ffffff", "acento": "#d9ff2b", "acento2": "#ff4b1f", "papel": "#f4f5ec", "negro": "#0b0c08"},
   "bermellon": {"fondo": "#120604", "tinta": "#fff6ee", "acento": "#ff4a1c", "acento2": "#ffd23f", "papel": "#fff1e6", "negro": "#120604"},
@@ -11,7 +11,7 @@
  "color_marca": true,
  "fuentes": {"titulo": "Anton", "texto": "Inter Tight", "mano": "Permanent Marker", "mono": "JetBrains Mono"},
  "mov": {"tipo": "muelle", "f": 3.4, "z": 0.58, "paso": 0.055, "sale": 0.13, "texto": "salta"},
- "vars": {"cartel": 1, "alinea": "centro", "tam-gancho": 104},
+ "vars": {"cartel": 1, "alinea": "centro", "tam-gancho": 104, "escena": "humo", "mapa": "noche"},
  "look": "vivo",
  "subtitulos": {"modo": "bloque", "y": 1180, "palabras": 4, "letras": 19},
  "transicion": {"normal": "latigo", "fuerte": "golpe", "suave": "zoom"},

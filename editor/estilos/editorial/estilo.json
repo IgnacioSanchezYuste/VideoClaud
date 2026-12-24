@@ -1,0 +1,21 @@
+{
+ "nombre": {"es": "Editorial", "en": "Editorial"},
+ "grupo": "camara",
+ "lema": {"es": "Elegancia de revista: serifas, aire y calma con autoridad", "en": "Magazine elegance: serifs, air and quiet authority"},
+ "paletas": {
+  "lino": {"fondo": "#f3ede2", "tinta": "#1d1a16", "acento": "#c2452d", "acento2": "#2f5d50", "papel": "#faf6ec", "negro": "#1d1a16"},
+  "noche": {"fondo": "#15120f", "tinta": "#f6efe2", "acento": "#e9a15b", "acento2": "#8fb39f", "papel": "#f6efe2", "negro": "#15120f"},
+  "salvia": {"fondo": "#e4e8dc", "tinta": "#1b231c", "acento": "#3f6b4f", "acento2": "#c8683f", "papel": "#f4f6ee", "negro": "#1b231c"},
+  "rosado": {"fondo": "#f4e4de", "tinta": "#2a1512", "acento": "#b23a48", "acento2": "#3d405b", "papel": "#fcf3ef", "negro": "#2a1512"}
+ },
+ "color_marca": true,
+ "fuentes": {"titulo": "Instrument Serif", "texto": "Instrument Sans", "mano": "Reenie Beanie", "mono": "DM Mono"},
+ "mov": {"tipo": "suave", "dura": 0.85, "paso": 0.07, "sale": 0.3, "texto": "sube"},
+ "vars": {"alinea": "centro", "tam-titular": 168, "tam-gancho": 112, "escena": "papel", "mancha": 0.05, "mapa": "claro", "marco-foto": "limpia"},
+ "look": "editorial",
+ "subtitulos": {"modo": "bloque", "y": 1200, "palabras": 5, "letras": 24},
+ "transicion": {"normal": "desenfoque", "fuerte": "lamina", "suave": "fundido"},
+ "musica": {"genero": "piano", "vol": -14, "agacha": 8},
+ "efectos": {"titular": ["whoosh-slow-soft", -13], "gancho": ["foley-paper-touch", -10], "palabra": ["whoosh-slow-soft", -10]},
+ "ritmo": {"plano_max": 4.5, "algo_cada": 4}
+}

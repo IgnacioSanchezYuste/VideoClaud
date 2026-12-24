@@ -1,0 +1,22 @@
+{
+ "nombre": {"es": "Atlas", "en": "Atlas"},
+ "grupo": "documental",
+ "lema": {"es": "Mapas de papel, recortes y rotulador: explica el mundo", "en": "Paper maps, cut-outs and marker: explain the world"},
+ "paletas": {
+  "papel": {"fondo": "#e8dfcc", "tinta": "#1c1a17", "acento": "#ffd02e", "acento2": "#d63a27", "papel": "#f4ecdb", "negro": "#1c1a17"},
+  "oceano": {"fondo": "#cfdcd9", "tinta": "#14252b", "acento": "#ffb627", "acento2": "#d1495b", "papel": "#eef3ee", "negro": "#14252b"},
+  "arena": {"fondo": "#e6cfa8", "tinta": "#2a1a0f", "acento": "#f25c3a", "acento2": "#1f6f78", "papel": "#f5e6cb", "negro": "#2a1a0f"},
+  "noche": {"fondo": "#191714", "tinta": "#f4ecdb", "acento": "#ffd02e", "acento2": "#ff5a43", "papel": "#f1e7d2", "negro": "#191714"}
+ },
+ "color_marca": false,
+ "fuentes": {"titulo": "Archivo", "texto": "Archivo", "mano": "Reenie Beanie", "mono": "Courier Prime"},
+ "mov": {"tipo": "muelle", "f": 2.5, "z": 0.7, "fps": 12, "paso": 0.06, "sale": 0.12, "texto": "papel"},
+ "vars": {"alinea": "izq", "tam-titular": 128, "tam-gancho": 88, "escena": "papel", "mancha": 0.45, "mapa": "papel", "foto": "trama", "marco-foto": "rasgada", "trazo": "mano", "rotulador": "#ffd02e"},
+ "look": "pelicula",
+ "grano": 4,
+ "subtitulos": {"modo": "palabras", "y": 1330, "palabras": 6, "letras": 28},
+ "transicion": {"normal": "papel", "fuerte": "brocha", "suave": "tinta"},
+ "musica": {"genero": "curiosidad", "vol": -13, "agacha": 8},
+ "efectos": {"titular": ["foley-paper-slide", -8], "gancho": ["foley-paper-slide", -7], "palabra": ["foley-paper-slide", -5], "recorte": ["foley-paper-slide", -6], "dato": ["impact-soft-soft", -9], "lista": ["foley-card-slide", -9, "paso"]},
+ "ritmo": {"plano_max": 4, "algo_cada": 2.5}
+}

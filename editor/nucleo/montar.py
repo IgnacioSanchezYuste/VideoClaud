@@ -15,13 +15,14 @@ from .comun import APP, FORMATOS, FPS, Fallo, a_medias, acaba, aviso, busca, car
 from .texto import transcribe
 
 VERSION = 8  # súbela si cambia cómo se hacen los planos: invalida la caché
-CLAVES_PLANO = {"clip", "imagen", "escena", "de", "a", "dura", "velocidad", "encuadre", "abajo", "audio", "voz", "quien", "subtitulos", "limpiar", "look", "estabilizar",
+CLAVES_PLANO = {"piezas", "clip", "imagen", "escena", "de", "a", "dura", "velocidad", "encuadre", "abajo", "audio", "voz", "quien", "subtitulos", "limpiar", "look", "estabilizar",
                 "antes", "cola", "motivo", "fondo", "entra", "marco", "persona", "congela", "igualar"}
 CLAVES = {"id", "titulo", "estilo", "formato", "planos", "elementos", "voces", "narracion", "sonidos", "musica", "subtitulos", "notas", "objetivo_s", "portada", "efectos", "version", "idioma", "look", "variantes", "persona_fina"}
 # Lo que dura cada transición, en segundos
 TRANSICIONES = {"fundido": 0.5, "negro": 0.6, "blanco": 0.4, "desenfoque": 0.45, "latigo": 0.36, "zoom": 0.45, "golpe": 0.4, "empuja": 0.45, "lamina": 0.55, "papel": 0.6, "brocha": 0.6, "tinta": 0.7,
                 "circulo": 0.5, "bloques": 0.4, "persiana": 0.5, "diagonal": 0.45, "glitch": 0.34, "luz": 0.7, "parpadeo": 0.24, "carrusel": 0.5}
 ARCHIVOS = {"archivo", "imagen", "foto", "logo", "modelo", "imagenes", "fotos", "logos", "avatar"}  # claves de una pieza que son archivos
+USAN_BASE = {"lupa"}  # piezas que enseñan el propio vídeo
 
 
 # ---------------------------------------------------------------- tiempos
@@ -311,18 +312,27 @@ def subtitulos(m: dict, planos: list[dict], ws: list[dict], voces: list[dict], d
 
 
 # ---------------------------------------------------------------- todo junto
-def _archivos(e, video: str, usados: list[Path], corta: bool = False):
-    """Cambia los nombres de archivo de una pieza por la dirección con la que los pide la página."""
+def _archivos(e, video: str, usados: list[Path], insertos: list[dict] | None = None, cuando_: tuple[float, float] = (0, 0)):
+    """Cambia los nombres de archivo de una pieza por la dirección con la que los pide la página. Los clips que van dentro de una
+    pieza («clip») se apuntan en `insertos`: sus fotogramas se sacan aparte."""
     if isinstance(e, list):
-        return [_archivos(x, video, usados) for x in e]
+        return [_archivos(x, video, usados, insertos, cuando_) for x in e]
     if not isinstance(e, dict):
         return e
     corta, sale = e.get("recorta", False), {}
     for k, x in e.items():
-        if k in ARCHIVOS and x:
+        if k == "clip" and isinstance(x, str) and insertos is not None:
+            r = busca(video, x)
+            d, (en, dura) = medios.datos(r), cuando_
+            esc = min(1, 1080 / min(d["ancho"], d["alto"]))
+            x = {"k": len(insertos), "w": round(d["ancho"] * esc / 2) * 2, "h": round(d["alto"] * esc / 2) * 2}
+            insertos.append(x | {"ruta": r, "de": e.get("de", 0.0), "v": e.get("velocidad", 1), "f0": round(en * FPS), "nf": round(dura * FPS) + 1})
+            usados.append(r)
+            sale[k] = x
+        elif k in ARCHIVOS and x:
             def dire(n):
                 if not isinstance(n, str):
-                    return _archivos(n, video, usados)
+                    return _archivos(n, video, usados, insertos, cuando_)
                 if n.startswith(("/", "data:")):
                     return n
                 r = busca(video, n)
@@ -332,8 +342,16 @@ def _archivos(e, video: str, usados: list[Path], corta: bool = False):
                 return url(r)
             sale[k] = [dire(n) for n in x] if isinstance(x, list) else dire(x)
         else:
-            sale[k] = _archivos(x, video, usados)
+            sale[k] = _archivos(x, video, usados, insertos, cuando_)
     return sale
+
+
+def _interior(e: dict, ws: list[dict]) -> dict:
+    """Los puntos de una lista también pueden aparecer cuando se dicen: `al_decir` dentro de cada uno."""
+    for k, x in e.items():
+        if isinstance(x, list) and any(isinstance(y, dict) and "al_decir" in y for y in x):
+            e[k] = [dict({q: z for q, z in y.items() if q != "al_decir"}, en=round(max(0.0, cuando(y["al_decir"], ws, e["en"])["en"] - 0.08 - e["en"]), 3)) if isinstance(y, dict) and "al_decir" in y else y for y in x]
+    return e
 
 
 def compone(video: str, m: dict | None = None) -> dict:
@@ -366,13 +384,23 @@ def compone(video: str, m: dict | None = None) -> dict:
     ws = dicho(planos, voces, dichos)
     # las voces pueden estar puestas con «al_decir» de otra: por eso las piezas van al final
     usados: list[Path] = []
-    elementos = [_archivos(situa(e, planos, total, ws), codigo, usados) for e in m.get("elementos", [])]
+    insertos: list[dict] = []
+    # Cada pieza recuerda dónde está escrita (`o`): así el Estudio cambia la que es
+    sueltas = [dict(e, o=[-1, j]) for j, e in enumerate(m.get("elementos", []))] + [dict(e, plano=p["n"], o=[p["n"] - 1, j]) for p in planos for j, e in enumerate(p.get("piezas", []))]
+    # Lo que el estilo lleva todo el rato (bandas de cine, visor…), salvo que se diga que no: "estilo": {"id": "cine", "siempre": false}
+    sueltas = [{"en": 0, "dura": total, **e, "o": None, "capa": -1} for e in est["siempre"]] + sueltas
+    elementos = []
+    for e in sueltas:
+        e = _interior(situa(e, planos, total, ws), ws)
+        if e["dura"] > 0:
+            elementos.append(_archivos(e, codigo, usados, insertos, (e["en"], e["dura"])))
     for p in planos:
         if "escena" in p:
-            p["escena_"] = _archivos(p["escena"], codigo, usados)
+            e = _interior({"en": p["en"], **p["escena"]}, ws)
+            p["escena_"] = _archivos({k: v for k, v in e.items() if k != "en" or "en" in p["escena"]}, codigo, usados, insertos, (p["en"], p["nf"] / FPS))
     if hasattr(ext, "elementos"):
         ext.elementos(codigo, m, planos, elementos, dichos)
-    c = {"codigo": codigo, "dir": dir_, "m": m, "formato": fmt, "planos": planos, "total": total, "dichos": dichos, "voces": voces, "ws": ws, "elementos": elementos, "estilo": est, "marca": marca, "usados": usados}
+    c = {"codigo": codigo, "dir": dir_, "m": m, "formato": fmt, "planos": planos, "total": total, "dichos": dichos, "voces": voces, "ws": ws, "elementos": elementos, "estilo": est, "marca": marca, "usados": usados, "insertos": insertos}
     c["grupos"] = subtitulos({**m, "_elementos": elementos}, planos, ws, voces, dichos, est)
     _compuestos(c)
     c["sonidos"] = mezcla.sonidos(c)
@@ -455,7 +483,11 @@ def datos_capa(c: dict, W: int, H: int) -> dict:
     y = cfg.get("y", s.get("y"))
     if not isinstance(y, (int, float)) or F["alto"] != 1920:
         y = F["zona"]["arriba"] + (F["zona"]["abajo"] - F["zona"]["arriba"]) * {"arriba": 0.03, "centro": 0.42, "abajo": 0.84 if F["alto"] < 1920 else 0.76}.get(y if isinstance(y, str) else "abajo", 0.8)
-    firma = lambda e, extra="": huella(e, [huella_archivo(p) for p in c["usados"] if url(p) in json.dumps(e, ensure_ascii=False)], extra)
+    def firma(e, extra=""):
+        s = json.dumps({k: v for k, v in e.items() if k != "o"} if isinstance(e, dict) else e, ensure_ascii=False, sort_keys=True, default=str)
+        clips_ = [(huella_archivo(x["ruta"]), x["de"], x["v"], x["f0"]) for x in c["insertos"] if f'"k": {x["k"]}, "w"' in s]
+        return huella(s, [huella_archivo(p) for p in c["usados"] if url(p) in s], clips_, extra)
+
     propios = [f for d in (c["dir"] / "escenas", sitio().raiz / "marca/piezas") if d.exists() for f in sorted(d.glob("*.js"))]
     ext = getattr(extension(), "MODULOS", [])
     planos = [{"n": p["n"], "f0": p["f0"], "nf": p["nf"], "en": p["en"], "clase": p["clase"], "dom": p["dom"], "marco": p.get("marco"), "persona": p.get("persona"), "cara": p.get("cara"),
@@ -463,12 +495,26 @@ def datos_capa(c: dict, W: int, H: int) -> dict:
     est = {k: v for k, v in c["estilo"].items() if k in ("id", "clase", "vars", "mov", "hojas", "modulos")}
     return {"ancho": W, "alto": H, "W": F["ancho"], "H": F["alto"], "zona": F["zona"], "fps": FPS, "fotogramas": round(c["total"] * FPS), "hilos": vision.hilos(), "idioma": c["m"].get("idioma", c["marca"].get("idioma", "es")),
             "estilo": est, "marca": _archivos({k: v for k, v in c["marca"].items() if k in ("nombre", "usuario", "web", "logo", "color", "color2")}, c["codigo"], []), "modulos": [*ext, *map(url, propios)], "capas": capas(c),
-            "mascara": [t for p in c["planos"] for t in p["masc"]], "planos": planos, "elementos": [dict(e, h=firma(e)) for e in c["elementos"]],
+            "mascara": [t for p in c["planos"] for t in p["masc"]], "planos": planos, "insertos": [{k: x[k] for k in ("k", "f0", "nf", "url") if k in x} for x in c["insertos"]],
+            "usa_base": _usa_base(c), "elementos": [dict(e, h=firma(e)) for e in c["elementos"]],
             "subtitulos": {"grupos": c["grupos"], "y": round(y), "modo": cfg.get("modo", "palabras"), **({"ancho": cfg["ancho"]} if cfg.get("ancho") else {})}}
 
 
 def capas(c: dict) -> list[str]:
     return ["base", *(["rastro"] if any(p["sigue"] for p in c["planos"]) else []), *(["mascara"] if any(p["masc"] for p in c["planos"]) else [])]
+
+
+def _usa_base(c: dict) -> list:
+    return _junta([[round(e["en"] * FPS), round((e["en"] + e["dura"]) * FPS) + 1] for e in c["elementos"] if e["tipo"] in USAN_BASE or e.get("usa_base")])
+
+
+def _inserto(x: dict, *sale) -> None:
+    """Los fotogramas de un clip que va dentro de una pieza, a su velocidad."""
+    d, v = medios.datos(x["ruta"]), x["v"]
+    dura = x["nf"] / FPS
+    tono = "zscale=t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p," if d.get("hdr") else ""
+    ffmpeg("-ss", f"{x['de']:.3f}", "-t", f"{dura * v + 0.2:.3f}", "-i", x["ruta"], "-vf",
+           f"{tono}setpts=(PTS-STARTPTS)/{v},fps={FPS},scale={x['w']}:{x['h']}:flags=bicubic,tpad=stop_mode=clone:stop_duration={dura:.2f},trim=end_frame={x['nf']}", "-an", "-frames:v", x["nf"], *sale)
 
 
 def _une(trozos: list[Path], sale: Path) -> Path:
@@ -518,8 +564,23 @@ def monta(video: str, rapido: bool = False, hasta: float | None = None, avance=l
     final = obra / f"{codigo}{'_rapido' if rapido else ''}.mp4"
     grano = c["m"].get("look", {}).get("grano") if isinstance(c["m"].get("look"), dict) else None
     grano = c["estilo"]["grano"] if grano is None else grano
-    graf = f"[1:v]scale=out_color_matrix=bt709:out_range=tv,format=yuva420p[t];[0:v][t]overlay=format=yuv420:eof_action=pass{f',noise=c0s={grano}:c0f=t+u' if grano else ''},format=yuv420p[v]"
-    ffmpeg("-i", base, "-framerate", FPS, "-i", capa / "%05d.png", "-i", obra / "sonido.wav", "-filter_complex", graf, "-map", "[v]", "-map", "2:a", *(["-t", hasta] if hasta else []),
+    graf, extra = "[1:v]scale=out_color_matrix=bt709:out_range=tv,format=yuva420p[t];[0:v][t]overlay=format=yuv420:eof_action=pass", []
+    if op := r.get("opacos"):  # los fotogramas dibujados enteros van en JPEG y aparte: cada tramo, a su sitio
+        lista = obra / "opacos.txt"
+        lista.write_text("".join(f"file '{(capa / 'o' / f'{i:05d}.jpg').resolve().as_posix()}'\nduration {1 / FPS:.6f}\n" for a, b in op for i in range(a, b)), "utf-8")
+        pts, n = "N", 0
+        sitios = []
+        for a, b in op:
+            sitios.append((n, a - n))
+            n += b - a
+        def arbol(i, j):
+            return f"{sitios[i][1]}" if j - i == 1 else f"if(lt(N,{sitios[(i + j) // 2][0]}),{arbol(i, (i + j) // 2)},{arbol((i + j) // 2, j)})"
+        ve = "+".join(f"between(n,{a},{b - 1})" for a, b in op)
+        extra = ["-f", "concat", "-safe", 0, "-i", lista]
+        graf = (f"[3:v]settb=1/{FPS},setpts='{pts}+{arbol(0, len(sitios))}',scale=in_color_matrix=bt601:in_range=pc:out_color_matrix=bt709:out_range=tv,format=yuv420p[o];" + graf
+                + f"[q];[q][o]overlay=format=yuv420:eof_action=repeat:enable='{ve}'")
+    graf += f"{f',noise=c0s={grano}:c0f=t+u' if grano else ''},format=yuv420p[v]"
+    ffmpeg("-i", base, "-framerate", FPS, "-i", capa / "%05d.png", "-i", obra / "sonido.wav", *extra, "-filter_complex", graf, "-map", "[v]", "-map", "2:a", *(["-t", hasta] if hasta else []),
            "-c:v", "libx264", "-preset", "veryfast" if rapido else "fast", "-crf", 24 if rapido else 17, "-maxrate", "16M", "-bufsize", "32M", "-profile:v", "high", "-colorspace", "bt709", "-color_primaries", "bt709",
            "-color_trc", "bt709", "-color_range", "tv", "-g", 60, "-c:a", "aac", "-b:a", "256k", "-movflags", "+faststart", "-shortest", final)
     escribe(obra / "linea.json", {"total": total, "formato": c["formato"], "planos": [{k: (str(v) if isinstance(v, Path) else v) for k, v in p.items() if k not in ("abajo", "escena_")} for p in planos], "subtitulos": c["grupos"],
@@ -552,7 +613,8 @@ def pinta(c: dict, W: int, H: int, trozos: list, base: Path, avance=lambda x, qu
     mask = _mascaras(c, trozos, c["m"].get("persona_fina", False))
     en = (lambda a, b: [[i, i + 1] for i in solo if a <= i < b]) if solo else (lambda a, b: [[a, b]] if b > a else [])
     tareas = []
-    dentro = _junta([t for p in c["planos"] for a, b in [*p["dom"], *p["masc"]] for t in en(a, b)])
+    dentro = _junta([t for a, b in [*(t for p in c["planos"] for t in [*p["dom"], *p["masc"]]), *_usa_base(c)] for t in en(a, b)])
+    dentro = [[a, min(b, datos["fotogramas"])] for a, b in dentro]
     if dentro:
         tareas.append((base, dentro, cuadros / "base", "", 2, 0))
     for p, q, (_, r) in zip(c["planos"], c["planos"][1:], trozos):
@@ -563,6 +625,7 @@ def pinta(c: dict, W: int, H: int, trozos: list, base: Path, avance=lambda x, qu
             tareas.append((mask[p["n"]], [[a - p["f0"], b - p["f0"]] for a, b in t], cuadros / "mascara", "", 3, p["f0"]))
     with ThreadPoolExecutor(3) as ex:
         list(ex.map(lambda t: vision.cuadros(*t), tareas))
+        list(ex.map(lambda x: _fotos_inserto(x, cuadros / f"x{x['k']}", solo), c["insertos"]))
     encargo = a_medias(obra / "capa.json")
     escribe(encargo, {"datos": datos, "salida": str(capa), "almacen": str(almacen), "cuadros": str(cuadros), "mapa": {"/_c/": str(sitio().raiz), "/_t/": str(sitio().trabajo)}, "resto": str(sitio().raiz), "sal": sal, "solo": solo})
     try:
@@ -572,10 +635,19 @@ def pinta(c: dict, W: int, H: int, trozos: list, base: Path, avance=lambda x, qu
         shutil.rmtree(cuadros, ignore_errors=True)
     if not solo:
         escribe(capa / "hecha.json", {"huella": marca, **r})
-        viejos = sorted(almacen.glob("*.png"), key=lambda f: -f.stat().st_mtime)
-        for f in viejos[max(2500, 2 * datos["fotogramas"]):]:
-            f.unlink(missing_ok=True)
+        ocupa = 0
+        for f in sorted((x for x in almacen.iterdir() if x.suffix in (".png", ".jpg")), key=lambda f: -f.stat().st_mtime):  # lo usado hace más tiempo se borra
+            ocupa += f.stat().st_size
+            if ocupa > 2.5e9:
+                f.unlink(missing_ok=True)
     return capa, r
+
+
+def _fotos_inserto(x: dict, d: Path, solo: list[int] | None) -> None:
+    if solo and not any(x["f0"] <= i < x["f0"] + x["nf"] for i in solo):
+        return
+    d.mkdir(parents=True, exist_ok=True)
+    _inserto(x, "-pix_fmt", "yuvj420p", "-q:v", 2, "-start_number", x["f0"], d / "%05d.jpg")
 
 
 def _de(u: str) -> Path | None:
@@ -601,8 +673,10 @@ def foto(video: str, tiempos: list[float], ancho: int = 540, m: dict | None = No
     vision.cuadros(base, [[f, f + 1] for f in fs], d)
     salen = []
     for f in fs:
-        im = Image.open(d / f"{f:05d}.jpg").convert("RGBA")
-        im.alpha_composite(Image.open(capa / f"{f:05d}.png").convert("RGBA"))
+        o = capa / "o" / f"{f:05d}.jpg"
+        im = Image.open(o if o.exists() else d / f"{f:05d}.jpg").convert("RGBA")
+        if not o.exists():
+            im.alpha_composite(Image.open(capa / f"{f:05d}.png").convert("RGBA"))
         im.convert("RGB").save(d / f"{f / FPS:07.2f}.jpg", quality=92)
         (d / f"{f:05d}.jpg").unlink()
         salen.append(d / f"{f / FPS:07.2f}.jpg")
@@ -640,7 +714,14 @@ def vista(video: str, m: dict | None = None) -> dict:
         acaba(tmp, junto)
         for viejo in sorted(obra.glob("*.*"), key=lambda f: -f.stat().st_mtime)[24:]:
             viejo.unlink(missing_ok=True)
-    limpio = lambda x: {k: (v.name if isinstance(v, Path) else v) for k, v in x.items() if k not in ("abajo", "x", "palabras", "escena_", "masc", "dom", "cara")}
+    for x in c["insertos"]:
+        f = obra / f"x_{huella(huella_archivo(x['ruta']), x['de'], x['v'], x['nf'])}.mp4"
+        if not f.exists():
+            tmp = a_medias(f)
+            _inserto(dict(x, w=x["w"] // 4 * 2, h=x["h"] // 4 * 2), "-c:v", "libx264", "-preset", "veryfast", "-crf", 22, "-g", 10, "-pix_fmt", "yuv420p", "-movflags", "+faststart", tmp)
+            acaba(tmp, f)
+        x["url"] = url(f)
+    limpio = lambda x: {k: (v.name if isinstance(v, Path) else v) for k, v in x.items() if k not in ("abajo", "x", "palabras", "escena_", "masc", "dom", "cara", "piezas")}
     return {"video": c["codigo"], "archivo": url(junto), "total": c["total"], "formato": c["formato"], "capa": datos_capa(c, F["ancho"], F["alto"]), "planos": [limpio(p) for p in c["planos"]],
             "dichos": [limpio(d) for d in c["dichos"]], "voces": [limpio(v) for v in c["voces"]], "sonidos": c["sonidos"], "elementos": c["elementos"], "dicho": [{k: w[k] for k in ("t", "en", "fin", "de")} for w in c["ws"]],
             "estilo": c["estilo"]["id"], "musica": mezcla.musica_de(c)}

@@ -1,0 +1,21 @@
+{
+ "nombre": {"es": "Expediente", "en": "Case File"},
+ "grupo": "documental",
+ "lema": {"es": "Carpetas, hilo rojo y máquina de escribir: el misterio manda", "en": "Folders, red string and typewriter: mystery leads"},
+ "paletas": {
+  "caso": {"fondo": "#2b1d13", "tinta": "#f1e6cf", "acento": "#f0452f", "acento2": "#d9b77c", "papel": "#eee1c6", "negro": "#15100b"},
+  "archivo": {"fondo": "#1a1f1e", "tinta": "#e9ebdf", "acento": "#c9402b", "acento2": "#a9b18f", "papel": "#e6e4d2", "negro": "#111514"},
+  "nieve": {"fondo": "#e7e5de", "tinta": "#1b1b1a", "acento": "#b3201a", "acento2": "#40566b", "papel": "#f7f5ee", "negro": "#1b1b1a"}
+ },
+ "color_marca": false,
+ "fuentes": {"titulo": "Special Elite", "texto": "Courier Prime", "mano": "Reenie Beanie", "mono": "Special Elite"},
+ "mov": {"tipo": "suave", "dura": 0.55, "paso": 0.045, "sale": 0.2, "texto": "maquina"},
+ "vars": {"alinea": "izq", "tam-titular": 112, "tam-gancho": 80, "escena": "madera", "mapa": "tinta", "foto": "bn", "marco-foto": "cinta", "trazo": "mano", "rotulador": "#f4d35e"},
+ "look": "archivo",
+ "grano": 9,
+ "subtitulos": {"modo": "maquina", "y": 1320, "palabras": 6, "letras": 28},
+ "transicion": {"normal": "parpadeo", "fuerte": "negro", "suave": "papel"},
+ "musica": {"genero": "suspense", "vol": -13, "agacha": 8},
+ "efectos": {"titular": ["keyboard-typing-quick-medium", -10], "gancho": ["impact-deep-soft", -8], "palabra": ["cinematic-slam-big", -8], "expediente": ["props-page-turn", -6], "tablon": ["foley-paper-touch", -8, "paso"]},
+ "ritmo": {"plano_max": 4.5, "algo_cada": 3}
+}

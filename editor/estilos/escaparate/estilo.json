@@ -1,0 +1,21 @@
+{
+ "nombre": {"es": "Escaparate", "en": "Showcase"},
+ "grupo": "producto",
+ "lema": {"es": "Como una presentación mundial: luz de estudio, 3D y silencio", "en": "Like a world keynote: studio light, 3D and restraint"},
+ "paletas": {
+  "claro": {"fondo": "#eceef2", "tinta": "#0f1115", "acento": "#0b5fff", "acento2": "#ff5a1f", "papel": "#ffffff", "negro": "#0f1115"},
+  "grafito": {"fondo": "#0c0d10", "tinta": "#f5f6f8", "acento": "#6ea8ff", "acento2": "#ff9f5a", "papel": "#f2f3f6", "negro": "#0c0d10"},
+  "arena": {"fondo": "#e9e2d8", "tinta": "#1c1813", "acento": "#a4562b", "acento2": "#40594a", "papel": "#faf6f0", "negro": "#1c1813"},
+  "titanio": {"fondo": "#c9ccd1", "tinta": "#121417", "acento": "#1f2328", "acento2": "#c2410c", "papel": "#eef0f2", "negro": "#121417"}
+ },
+ "color_marca": true,
+ "fuentes": {"titulo": "Geist", "texto": "Geist", "mano": "Caveat", "mono": "DM Mono"},
+ "mov": {"tipo": "suave", "dura": 0.9, "paso": 0.06, "sale": 0.28, "texto": "borroso"},
+ "vars": {"alinea": "centro", "tam-titular": 148, "tam-gancho": 100, "escena": "estudio", "mapa": "claro", "trazo": "limpio"},
+ "look": "limpio",
+ "subtitulos": {"modo": "linea", "y": 1340, "palabras": 6, "letras": 28},
+ "transicion": {"normal": "desenfoque", "fuerte": "zoom", "suave": "fundido"},
+ "musica": {"genero": "house", "vol": -10, "agacha": 9},
+ "efectos": {"titular": ["whoosh-slow-soft", -12], "gancho": ["whoosh-medium-soft", -10], "palabra": ["impact-deep-soft", -9], "vitrina": ["whoosh-slow-soft", -9]},
+ "ritmo": {"plano_max": 3.5, "algo_cada": 3}
+}

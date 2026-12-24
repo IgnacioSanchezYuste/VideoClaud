@@ -1,0 +1,6 @@
+.estilo-charla { --tt-peso: 800; --tt-esp: -.04em; --tt-alto: .96; --tx-peso: 600; --pz-r: .9em }
+.estilo-charla .antetitulo { background: var(--acento); color: var(--sobre); font: 750 32px/1 'Bricolage Grotesque'; padding: 12px 22px 14px; border-radius: 50px; text-shadow: none }
+.estilo-charla .gancho .linea { font: 800 1em/1.2 'Bricolage Grotesque'; letter-spacing: -.035em; border-radius: .2em }
+.estilo-charla .nombre .dentro { background: var(--pz); color: var(--pz-tinta); padding: .6em 1.1em .7em .6em; border-radius: .8em } .estilo-charla .nombre .v, .estilo-charla .nombre .c { text-shadow: none }
+.estilo-charla .cita .cuerpo { line-height: 1.02 }
+.estilo-charla .sub { font: 800 78px/1.1 'Bricolage Grotesque'; letter-spacing: -.035em } .estilo-charla .sub .quien-2 .activa { background: var(--acento2); color: var(--sobre2) !important } .estilo-charla .sub .quien-3 .activa { background: #fff; color: #111 !important } .estilo-charla .sub .clave { color: inherit }
