@@ -611,6 +611,9 @@ def _compuestos(c: dict) -> None:
         p["cara"] = _cara(p, F["ancho"], F["alto"])
         if p["cara"] and not per and _lleno(p.get("marco")) and any(e.get("detras") and e.get("texto") and e["en"] < p["fin"] - 0.3 and e["en"] + e["dura"] > p["en"] + 0.3 for e in c["elementos"]):
             _con_techo(p, F["ancho"], F["alto"])
+        p["caras"] = _caras(p, F["ancho"], F["alto"])
+        if not p["cara"] and p["caras"] and not p.get("abajo"):
+            p["cara"] = max(p["caras"], key=lambda c: c[2])
     for e in c["elementos"]:
         if e.get("sigue"):
             _pega(e, planos, F["ancho"], F["alto"])
@@ -642,33 +645,91 @@ def _con_techo(p: dict, W: int, H: int) -> None:
         p.update(encuadre=q["encuadre"], cara=q["cara"])
 
 
-def _en_pantalla(p: dict, W: int, H: int, pegado: bool = False) -> np.ndarray | None:
-    """(x, y, alto) de la cara en cada fotograma del plano ya encuadrado, de 0 a 1."""
-    if "clip" not in p or p.get("abajo"):
-        return None
-    pista, enc, d = vision.pista(p["ruta"]), {k: x for k, x in p.get("encuadre", {}).items() if k not in ("modo", "sigue")}, medios.datos(p["ruta"])
+def _lente(p: dict, W: int, H: int):
+    """Por dónde pasa el clip en la pantalla: una función que lleva (fotograma, x, y, alto) del clip al plano ya encuadrado, todo de 0 a 1."""
+    enc, d = {k: x for k, x in p.get("encuadre", {}).items() if k not in ("modo", "sigue")}, medios.datos(p["ruta"])
     ts = fuente(p, np.arange(p["nf"]) / FPS)
-    q = camara.sigue(pista, ts)
-    dentro = [t for t, *_ in pista if p["de"] - 0.3 <= t <= max(p["a"], p["de"]) + 0.3]
-    if q is None or len(dentro) < min(2, (p["a"] - p["de"]) * 2) or p.get("encuadre", {}).get("modo") == "encajar":
-        return None
-    v = camara.sigue(pista, ts, True) if pegado else None
-    _, alto, q = camara.techo(enc, d["ancho"], d["alto"], q)
-    if v is None:
-        v = q
-    elif alto > d["alto"]:
-        v = camara.con_techo(v, d["alto"], alto - d["alto"])
+    q = camara.sigue(vision.pista(p["ruta"]), ts)
+    _, alto, q2 = camara.techo(enc, d["ancho"], d["alto"], q)
     esc = max(W / d["ancho"], H / alto)
-    Ws, Hs = d["ancho"] * esc, alto * esc
-    c = camara.camino({k: x for k, x in enc.items() if k != "aire"}, p["nf"], W, H, Ws, Hs, q if p.get("encuadre", {}).get("sigue") else None)
-    x, y = (v[:, 0] * Ws - c["cx"]) * c["z"] / W + 0.5, (v[:, 1] * Hs - c["cy"]) * c["z"] / H + 0.5
-    return np.stack([x, y, v[:, 2] * Hs * c["z"] / H], 1) if 0 < np.median(x) < 1 else None
+    Ws, Hs, pon = d["ancho"] * esc, alto * esc, alto - d["alto"]
+    c = camara.camino({k: x for k, x in enc.items() if k != "aire"}, p["nf"], W, H, Ws, Hs, q2 if p.get("encuadre", {}).get("sigue") else None)
+
+    def pasa(i, x, y, h):
+        if pon:
+            y, h = (y * d["alto"] + pon) / alto, h * d["alto"] / alto
+        return np.stack([(x * Ws - c["cx"][i]) * c["z"][i] / W + 0.5, (y * Hs - c["cy"][i]) * c["z"][i] / H + 0.5, h * Hs * c["z"][i] / H], 1)
+    return pasa, ts, q
+
+
+def _en_pantalla(p: dict, W: int, H: int, pegado: bool = False) -> np.ndarray | None:
+    """(x, y, alto) de la cara principal en cada fotograma del plano ya encuadrado, de 0 a 1."""
+    if "clip" not in p or p.get("abajo") or p.get("encuadre", {}).get("modo") == "encajar":
+        return None
+    pista = vision.pista(p["ruta"])
+    if len([t for t, *_ in pista if p["de"] - 0.3 <= t <= max(p["a"], p["de"]) + 0.3]) < min(2, (p["a"] - p["de"]) * 2):
+        return None
+    pasa, ts, q = _lente(p, W, H)
+    if q is None:
+        return None
+    v = pasa(np.arange(p["nf"]), *(camara.sigue(pista, ts, True) if pegado else q).T)
+    return v if 0 < np.median(v[:, 0]) < 1 else None
 
 
 def _cara(p: dict, W: int, H: int) -> list | None:
     """[x, y, alto] de la cara en el plano, para no taparla y para centrar los marcos."""
     q = _en_pantalla(p, W, H)
     return None if q is None else [round(float(x), 3) for x in np.median(q, 0)]
+
+
+def _caras(p: dict, W: int, H: int) -> list:
+    """Todas las que se ven en el plano, no solo la principal: [[x, y, alto], …] contando lo que se mueven. Con la pantalla partida, las de
+    las dos mitades. Es lo que no se puede tapar con letras."""
+    if not _lleno(p.get("marco")) or "clip" not in p:
+        return []
+    if ab := p.get("abajo"):
+        otra = {**p, "velocidad": 1, "rampa_": None, "reves": None, "congela": None, "encuadre": {}, **ab, "a": ab["de"] + p["nf"] / FPS, "abajo": None}
+        return [[x, round((y + k) / 2, 3), round(h / 2, 3)] for k, q in enumerate(({**p, "abajo": None}, otra)) for x, y, h in _caras(q, W, H // 2)]
+    if p.get("encuadre", {}).get("modo") == "encajar":
+        return []
+    pasa, ts, _ = _lente(p, W, H)
+    veces = [(t, cs) for t, cs in vision.caras(p["ruta"]) if ts.min() - 0.1 <= t <= ts.max() + 0.1]
+    if not veces:  # un plano más corto que lo que va de una mirada a otra
+        veces = sorted(vision.caras(p["ruta"]), key=lambda v: abs(v[0] - ts[0]))[:1]
+    grupos = []
+    for t, cs in veces:
+        i = np.full(len(cs), int(np.argmin(np.abs(ts - t))))
+        for x, y, h in pasa(i, *np.array([c[:3] for c in cs], float).T) if cs else []:
+            if not (0.02 < x < 0.98 and 0.02 < y < 0.98 and h > 0.04):
+                continue
+            g = min(grupos, key=lambda g: abs(g[-1][0] - x) + abs(g[-1][1] - y), default=None)
+            if g and abs(g[-1][0] - x) * W < h * H * 1.1 and abs(g[-1][1] - y) < h * 1.1:
+                g.append((x, y, h))
+            else:
+                grupos.append([(x, y, h)])
+    salen = []
+    for g in grupos:
+        if len(g) >= max(1, len(veces) * 0.25):
+            x, h = np.median([c[0] for c in g]), np.median([c[2] for c in g])
+            a, b = np.percentile([c[1] for c in g], (10, 90))
+            salen.append([round(float(x), 3), round(float((a + b) / 2), 3), round(float(h + (b - a) / 1.1), 3)])
+    # dentro de una cara grande a veces cree ver otra pequeña
+    return [c for c in salen if not any(o[2] > c[2] * 1.5 and abs(o[0] - c[0]) * W < o[2] * H * 0.62 and abs(o[1] - c[1]) < o[2] * 0.7 for o in salen)]
+
+
+def _altura_subs(c: dict, y: float) -> tuple[float, dict]:
+    """Los subtítulos no tapan caras. Se busca la altura más cercana a la del estilo que las deje libres a todas, para que no anden
+    saltando de un sitio a otro; si no la hay, se mueven solo en los planos que haga falta."""
+    F = FORMATOS[c["formato"]]
+    H, z, alto, lado = F["alto"], F["zona"], 170 if F["alto"] > F["ancho"] else 130, 0.5 if F["alto"] > F["ancho"] else 0.26
+    con = [p for p in c["planos"] if p.get("caras") and any(g["en"] < p["fin"] and g["fin"] > p["en"] for g in c["grupos"])]
+    tapa = lambda p, v: any(abs(x - 0.5) < lado and v < (cy + h * 0.62) * H and v + alto > (cy - h * 0.5) * H for x, cy, h in p["caras"])
+    if not any(tapa(p, y) for p in con):
+        return y, {}
+    sitios = sorted(range(z["arriba"] + 60, z["abajo"] - alto + 1, 10), key=lambda v: abs(v - y))
+    if (v := next((v for v in sitios if not any(tapa(p, v) for p in con)), None)) is not None and abs(v - y) < H * 0.16:
+        return v, {}
+    return y, {p["n"]: v for p in con if tapa(p, y) and (v := next((v for v in sitios if not tapa(p, v)), None)) is not None}
 
 
 def _pega(e: dict, planos: list[dict], W: int, H: int) -> None:
@@ -690,6 +751,8 @@ def datos_capa(c: dict, W: int, H: int) -> dict:
     y = cfg.get("y", s.get("y"))
     if not isinstance(y, (int, float)) or F["alto"] != 1920:
         y = F["zona"]["arriba"] + (F["zona"]["abajo"] - F["zona"]["arriba"]) * {"arriba": 0.03, "centro": 0.42, "abajo": 0.84 if F["alto"] < 1920 else 0.76}.get(y if isinstance(y, str) else "abajo", 0.8)
+    y, subs = (y, {}) if isinstance(cfg.get("y"), (int, float)) and isinstance(c["m"].get("subtitulos"), dict) and "y" in c["m"]["subtitulos"] else _altura_subs(c, y)
+
     def firma(e, extra=""):
         s = json.dumps({k: v for k, v in e.items() if k != "o"} if isinstance(e, dict) else e, ensure_ascii=False, sort_keys=True, default=str)
         clips_ = [(huella_archivo(x["ruta"]), x["de"], x["v"], x["f0"]) for x in c["insertos"] if f'"k": {x["k"]}, "w"' in s]
@@ -697,7 +760,7 @@ def datos_capa(c: dict, W: int, H: int) -> dict:
 
     propios, ext = _propios(c["dir"]), getattr(extension(), "MODULOS", [])
     planos = [{"n": p["n"], "f0": p["f0"], "nf": p["nf"], "en": p["en"], "clase": p["clase"], "dom": p["dom"], "marco": p.get("marco"), "persona": p.get("persona"), "cara": p.get("cara"),
-               **({"entra": p["entra"]} if p.get("entra") else {}), **({"e": p["escena_"]} if p["clase"] == "escena" else {}), "h": firma(p.get("escena_"), "") if p["clase"] == "escena" else clave(p, W, H, p["sigue"]) + firma(p.get("marco"))} for p in c["planos"]]
+               **({"caras": p["caras"]} if p.get("caras") else {}), **({"sub": subs[p["n"]]} if p["n"] in subs else {}), **({"entra": p["entra"]} if p.get("entra") else {}), **({"e": p["escena_"]} if p["clase"] == "escena" else {}), "h": firma(p.get("escena_"), "") if p["clase"] == "escena" else clave(p, W, H, p["sigue"]) + firma(p.get("marco"))} for p in c["planos"]]
     est = {k: v for k, v in c["estilo"].items() if k in ("id", "clase", "vars", "mov", "hojas", "modulos")}
     return {"ancho": W, "alto": H, "W": F["ancho"], "H": F["alto"], "zona": F["zona"], "fps": FPS, "fotogramas": round(c["total"] * FPS), "hilos": vision.hilos(), "idioma": c["m"].get("idioma", c["marca"].get("idioma", "es")),
             "estilo": est, "marca": _archivos({k: v for k, v in c["marca"].items() if k in ("nombre", "usuario", "web", "logo", "color", "color2")}, c["codigo"], []), "modulos": [*ext, *map(url, propios)], "capas": capas(c),
@@ -1012,7 +1075,7 @@ def vista(video: str, m: dict | None = None, ya: bool = False) -> dict:
             _inserto(dict(x, w=x["w"] // 4 * 2, h=x["h"] // 4 * 2), "-c:v", "libx264", "-preset", "veryfast", "-crf", 22, "-g", 10, "-pix_fmt", "yuv420p", "-movflags", "+faststart", tmp)
             acaba(tmp, f)
         x["url"] = url(f)
-    limpio = lambda x: {k: (v.name if isinstance(v, Path) else dict(v, ruta=v["ruta"].name) if k == "oye" else v) for k, v in x.items() if k not in ("abajo", "x", "palabras", "escena_", "masc", "dom", "cara", "piezas")}
+    limpio = lambda x: {k: (v.name if isinstance(v, Path) else dict(v, ruta=v["ruta"].name) if k == "oye" else v) for k, v in x.items() if k not in ("abajo", "x", "palabras", "escena_", "masc", "dom", "cara", "caras", "piezas")}
     return {"video": c["codigo"], "archivo": url(junto), "total": c["total"], "formato": c["formato"], "capa": datos_capa(c, F["ancho"], F["alto"]), "planos": [limpio(p) for p in c["planos"]],
             "dichos": [limpio(d) for d in c["dichos"]], "voces": [limpio(v) for v in c["voces"]], "sonidos": c["sonidos"], "elementos": [{k: v for k, v in e.items() if k != "ocupa"} for e in c["elementos"]], "dicho": [{k: w[k] for k in ("t", "en", "fin", "de")} for w in c["ws"]],
             "estilo": c["estilo"]["id"], "musica": mezcla.musica_de(c), "provisional": bool(ya_im or ya_so)}

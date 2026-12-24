@@ -149,7 +149,7 @@ def main() -> None:
 
     def transcribe(p, *a, **k):  # se dice lo de siempre y, además, lo que pida cada ejemplo
         v = next((x for x in HABLA if x in str(p)), None)
-        ws = [w for q in HABLA.get(v, []) for w in q.split()] if v and "yo.mp4" in str(p) else []
+        ws = [w for q in HABLA.get(v, []) for w in q.split()] if v and any(x in str(p) for x in ("yo.mp4", "puente")) else []
         base = [] if any(x in str(p) for x in ("mesa", "andando")) else "esto es lo que se dice en el clip de prueba para que salgan los subtítulos".split()
         return [{"t": w, "en": round(0.6 + i * 0.32, 2), "fin": round(0.85 + i * 0.32, 2)} for i, w in enumerate((ws + base)[:28])]
     for mod in list(sys.modules.values()):

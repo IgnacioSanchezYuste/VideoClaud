@@ -13,4 +13,4 @@ Todo se hace con `./vc` (en Windows, `vc.cmd`). Lee [editor/estudio/encargo.md](
 - Python 3.10, solo con lo de `editor/requisitos.txt`. JavaScript sin compilar ni empaquetar.
 - Nada con licencia GPL, AGPL ni «no comercial» dentro del repositorio. Lo nuevo de otros se apunta en `AVISOS.md`.
 - Un campo nuevo de una pieza se escribe en `editor/capa/piezas/catalogo.json`; una función nueva, en la guía que le toque. Si no está escrita, la IA no sabe que existe.
-- Se comprueba mirando: `python editor/pruebas/guias.py montaje jugadas` monta cada ejemplo de las guías y deja hojas de fotos en `editor/pruebas/salida/`. `python editor/pruebas/valida.py` prueba lo que tiene que fallar con un mensaje claro.
+- Se comprueba mirando: `python editor/pruebas/guias.py montaje jugadas` monta cada ejemplo de las guías y deja hojas de fotos en `editor/pruebas/salida/`. `python editor/pruebas/valida.py` mira que todo lo que nombran los estilos exista (sin salida, todo bien) y `node editor/pruebas/app.mjs fotos` usa la app entera como una persona, en un canal aparte.

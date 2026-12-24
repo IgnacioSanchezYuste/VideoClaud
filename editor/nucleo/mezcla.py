@@ -91,7 +91,7 @@ def huella_sonido(c: dict) -> str:
     mu = musica_de(c)
     if mu and mu.get("archivo"):
         rutas.append(huella_archivo(busca(c["codigo"], mu["archivo"])))
-    quita = ("encuadre", "look", "motivo", "escena", "escena_", "fondo", "marco", "persona", "cara", "dom", "masc", "ruta", "igualar")
+    quita = ("encuadre", "look", "motivo", "escena", "escena_", "fondo", "marco", "persona", "cara", "caras", "dom", "masc", "ruta", "igualar")
     return huella(VERSION, rutas, [{k: v for k, v in p.items() if k not in quita} for p in c["planos"]], [{k: v for k, v in x.items() if k not in ("x", "ruta")} for x in (*c["voces"], *c["dichos"])], c["sonidos"], mu, _momentos(c) if mu else 0)
 
 

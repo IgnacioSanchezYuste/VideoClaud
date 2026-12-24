@@ -82,7 +82,7 @@ Los datos, de verdad y con su fuente. Si no los hay, no hay gráfica.
 Muñecos por toda la pantalla; con la palabra, los que sobran se caen y los que quedan se juntan en el centro. Una proporción que duele de ver.
 
 ```json planos
-[{"escena": {"tipo": "proporcion", "parte": 3, "de": 60, "texto": "Quedaron *3*", "caen": 0.9}, "dura": 3.4}]
+[{"escena": {"tipo": "proporcion", "valor": 3, "de": 60, "texto": "Quedaron *3*", "caen": 0.9}, "dura": 3.4}]
 ```
 
 ## El viaje

@@ -7,7 +7,7 @@ Dos personas y una buena conversación. Cada voz tiene su color, se ve a quien e
   "estilo": {"id": "charla", "paleta": "tarde"},
   "planos": [
     {"clip": "puente.mp4", "de": 0.86, "a": 2.95, "quien": 1, "encuadre": {"x": 0.13, "y": 0.1, "zoom": [1.0, 1.06]}, "abajo": {"clip": "puente.mp4", "de": 0.86, "encuadre": {"x": 0.86, "y": 0.1, "zoom": 1.0}}, "motivo": "los dos a la vez",
-     "piezas": [{"tipo": "gancho", "texto": "¿Robots o *espacio*?", "en": 0, "pos": 245}]},
+     "piezas": [{"tipo": "gancho", "texto": "¿Robots o *espacio*?", "en": 0}]},
     {"clip": "puente.mp4", "de": 2.95, "a": 4.1, "quien": 1, "encuadre": {"sigue": "cara", "zoom": 1.45},
      "piezas": [{"tipo": "nombre", "nombre": "Thom", "cargo": "Quiere ser astronauta", "en": 0.1, "pos": "abajo"}]},
     {"clip": "puente.mp4", "de": 4.16, "a": 6.0, "quien": 2, "antes": 0.15, "encuadre": {"x": 0.68, "y": 0.1, "zoom": [1.3, 1.36]},

@@ -1,0 +1,58 @@
+# Instala VideoClaud en un Windows, un Mac y un Linux de verdad y lo usa como lo haría una persona.
+# A mano: Actions → Pruebas → Run workflow. Las capturas quedan abajo del todo, en Artifacts.
+name: Pruebas
+on:
+  workflow_dispatch:
+    inputs:
+      sistemas:
+        description: Dónde
+        default: '["windows-latest", "macos-latest", "ubuntu-latest"]'
+permissions:
+  contents: read
+jobs:
+  prueba:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.sistemas) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar en Windows
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File editor\instalar.ps1 -SinClaude
+      - name: Instalar en Mac o Linux
+        if: runner.os != 'Windows'
+        run: bash editor/instalar.sh --sin-claude --si
+      - name: Abrir el navegador que dibuja
+        timeout-minutes: 3
+        run: node editor/capa/navegador.mjs
+      - name: Usar la app como una persona # estas máquinas no tienen gráfica: van mucho más lentas que un ordenador normal
+        timeout-minutes: 35
+        run: node editor/pruebas/app.mjs fotos
+      - name: Abrirla con doble clic en Windows
+        if: runner.os == 'Windows' && !cancelled()
+        timeout-minutes: 3
+        shell: pwsh
+        run: |
+          $env:VC_SIN_PILOTO = '1'
+          Start-Process -FilePath .\VideoClaud.cmd -ArgumentList '--callado' -WindowStyle Hidden
+          foreach ($i in 1..60) { Start-Sleep 1; try { if ((Invoke-WebRequest http://127.0.0.1:4848/ -UseBasicParsing).StatusCode -eq 200) { 'Abierta'; "Acceso directo: $(Test-Path "$([Environment]::GetFolderPath('Desktop'))\VideoClaud.lnk")"; exit 0 } } catch { } }
+          exit 1
+      - name: Abrirla con doble clic en Mac o Linux
+        if: runner.os != 'Windows' && !cancelled()
+        timeout-minutes: 3
+        run: |
+          VC_SIN_PILOTO=1 nohup ./VideoClaud.command --callado > abrir.txt 2>&1 &
+          for i in $(seq 60); do sleep 1; curl -fs -o /dev/null http://127.0.0.1:4848/ && echo Abierta && exit 0; done
+          cat abrir.txt; exit 1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fotos-${{ matrix.os }}
+          path: fotos
+          retention-days: 5
