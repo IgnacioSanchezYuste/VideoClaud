@@ -7,6 +7,9 @@ $raiz = (Resolve-Path "$PSScriptRoot\..").Path
 Set-Location $raiz
 $es = (Get-UICulture).TwoLetterISOLanguageName -eq 'es'
 function D($a, $b) { if ($es) { $a } else { $b } }
+# El nombre y con qué se abre: los del programa o, si va dentro del repositorio de alguien, los suyos
+$app = (Get-Content editor\producto.json -Raw -Encoding UTF8 | ConvertFrom-Json).nombre; $abre = $app; $icono = 'editor\estudio\web\icono.ico'
+if (Test-Path sitio.json) { $x = Get-Content sitio.json -Raw -Encoding UTF8 | ConvertFrom-Json; if ($x.nombre) { $app = $x.nombre }; if ($x.lanza) { $abre = $x.lanza }; if ($x.ico) { $icono = $x.ico } }
 
 function Refresca {
   $env:Path = @([Environment]::GetEnvironmentVariable('Path', 'Machine'), [Environment]::GetEnvironmentVariable('Path', 'User'), "$env:LOCALAPPDATA\Microsoft\WinGet\Links", "$env:USERPROFILE\.local\bin") -join ';'
@@ -14,7 +17,7 @@ function Refresca {
 function Hay($x) { [bool](Get-Command $x -ErrorAction SilentlyContinue) }
 function Pon($id, $nombre, $web, [string[]]$mas = @()) {
   Write-Host (D "Instalando $nombre..." "Installing $nombre...") -ForegroundColor Cyan
-  if (-not (Hay winget)) { throw (D "Falta $nombre. Instálalo desde $web y vuelve a abrir VideoClaud.cmd." "$nombre is missing. Install it from $web and open VideoClaud.cmd again.") }
+  if (-not (Hay winget)) { throw (D "Falta $nombre. Instálalo desde $web y vuelve a abrir $abre.cmd." "$nombre is missing. Install it from $web and open $abre.cmd again.") }
   & winget install -e --id $id --silent --accept-source-agreements --accept-package-agreements --disable-interactivity @mas | Out-Host
   Refresca
 }
@@ -37,9 +40,9 @@ function NodeBueno {
 }
 
 try {
-  Write-Host (D 'Preparando VideoClaud. La primera vez tarda unos minutos; Windows puede pedirte permiso.' 'Getting VideoClaud ready. The first time takes a few minutes; Windows may ask for permission.') -ForegroundColor Yellow
+  Write-Host (D "Preparando $app. La primera vez tarda unos minutos; Windows puede pedirte permiso." "Getting $app ready. The first time takes a few minutes; Windows may ask for permission.") -ForegroundColor Yellow
   Refresca
-  $reinicia = D 'no se ha instalado bien. Reinicia el ordenador y vuelve a abrir VideoClaud.cmd.' 'was not installed properly. Restart your computer and open VideoClaud.cmd again.'
+  $reinicia = D "no se ha instalado bien. Reinicia el ordenador y vuelve a abrir $abre.cmd." "was not installed properly. Restart your computer and open $abre.cmd again."
   $py = BuscaPython
   if (-not $py) { Pon 'Python.Python.3.13' 'Python' 'https://www.python.org/downloads/' @('--scope', 'user'); $py = BuscaPython }
   if (-not $py) { throw "Python $reinicia" }
@@ -60,15 +63,15 @@ try {
   & cmd /c "node node_modules\playwright\cli.js install chromium-headless-shell"
   if ($LASTEXITCODE) { Write-Host (D 'No se ha podido bajar. Se usará Edge, que va más lento.' 'It could not be downloaded. Edge will be used, which is slower.') -ForegroundColor Yellow }
 
-  $s = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) 'VideoClaud.lnk'))
-  $s.TargetPath = "$raiz\VideoClaud.cmd"; $s.WorkingDirectory = $raiz; $s.IconLocation = "$raiz\editor\estudio\web\icono.ico"; $s.WindowStyle = 7; $s.Save()
+  $s = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) "$app.lnk"))
+  $s.TargetPath = "$raiz\$abre.cmd"; $s.WorkingDirectory = $raiz; $s.IconLocation = "$raiz\$icono"; $s.WindowStyle = 7; $s.Save()
 
   if (-not $SinVoz) {
     Write-Host (D 'Bajando lo que hace falta para entender lo que se dice (490 MB)...' "Downloading what's needed to understand speech (490 MB)...") -ForegroundColor Cyan
     & .venv\Scripts\python.exe editor\vc.py preparar
   }
   Copy-Item editor\requisitos.txt .venv\listo.txt -Force
-  Write-Host (D 'Listo. En el escritorio tienes «VideoClaud».' "All set. You'll find VideoClaud on your desktop.") -ForegroundColor Green
+  Write-Host (D "Listo. En el escritorio tienes «$app»." "All set. You'll find $app on your desktop.") -ForegroundColor Green
   exit 0
 } catch {
   Write-Host "`n$($_.Exception.Message)" -ForegroundColor Red

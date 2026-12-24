@@ -28,7 +28,7 @@ def _num(v) -> tuple:
 
 
 def esta() -> dict:
-    return {**lee(APP / "editor/producto.json", {"nombre": "VideoClaud", "version": "1"}), **{k: PROPIO[k] for k in ("nombre", "icono", "acento") if k in PROPIO}}
+    return {**lee(APP / "editor/producto.json", {"nombre": "VideoClaud", "version": "1"}), **{k: PROPIO[k] for k in ("nombre", "icono", "acento", "lanza") if k in PROPIO}}
 
 
 def nueva(ya: bool = False) -> dict | None:

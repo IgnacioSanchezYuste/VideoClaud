@@ -8,12 +8,15 @@ di() { printf '\033[36m%s\033[0m\n' "$(dos "$1" "$2")"; }
 muere() { printf '\n\033[31m%s\033[0m\n' "$(dos "$1" "$2")" >&2; exit 1; }
 hay() { command -v "$1" >/dev/null 2>&1; }
 CLAUDE=1; VOZ=1; SI=
+# El nombre y con qué se abre: los del programa o, si va dentro del repositorio de alguien, los suyos
+saca() { sed -n "s/.*\"$1\" *: *\"\([^\"]*\)\".*/\1/p" "$2" 2>/dev/null | head -1; }
+APP="$(saca nombre sitio.json)"; APP="${APP:-$(saca nombre editor/producto.json)}"; ABRE="$(saca lanza sitio.json)"; ABRE="${ABRE:-$APP}"
 for a in "$@"; do case "$a" in --sin-claude) CLAUDE=;; --sin-voz) VOZ=;; --si) SI=1;; esac; done
 pregunta() { [ -n "$SI" ] && return 0; read -r -p "$(dos "$1 [S/n] " "$2 [Y/n] ")" r; case "$r" in n*|N*) return 1;; esac; }
 python_bueno() { for p in python3.13 python3.12 python3.14 python3.11 python3.10 python3 python; do hay "$p" && "$p" -c 'import sys, venv, ensurepip; sys.exit(sys.version_info < (3, 10))' >/dev/null 2>&1 && { command -v "$p"; return; }; done; }
 node_bueno() { hay node && [ "$(node -p 'process.versions.node.split(".")[0]')" -ge 20 ] 2>/dev/null; }
 
-di "Preparando VideoClaud. La primera vez tarda unos minutos." "Getting VideoClaud ready. The first time takes a few minutes."
+di "Preparando $APP. La primera vez tarda unos minutos." "Getting $APP ready. The first time takes a few minutes."
 faltan=
 [ -n "$(python_bueno)" ] || faltan="$faltan python"
 node_bueno || faltan="$faltan node"
@@ -59,10 +62,10 @@ if [ -n "$VOZ" ]; then
   di "Bajando lo que hace falta para entender lo que se dice (490 MB)…" "Downloading what's needed to understand speech (490 MB)…"
   ./vc preparar
 fi
-if [ "$(uname)" = Darwin ]; then ln -sf "$PWD/VideoClaud.command" "$HOME/Desktop/VideoClaud.command" 2>/dev/null
+if [ "$(uname)" = Darwin ]; then ln -sf "$PWD/$ABRE.command" "$HOME/Desktop/$APP.command" 2>/dev/null
 else
   d="$HOME/.local/share/applications"; mkdir -p "$d"
-  printf '[Desktop Entry]\nType=Application\nName=VideoClaud\nExec="%s"\nPath=%s\nIcon=%s\nTerminal=false\nCategories=AudioVideo;Video;\n' "$PWD/VideoClaud.command" "$PWD" "$PWD/editor/estudio/web/icono.png" > "$d/videoclaud.desktop"
+  printf '[Desktop Entry]\nType=Application\nName=%s\nExec="%s"\nPath=%s\nIcon=%s\nTerminal=false\nCategories=AudioVideo;Video;\n' "$APP" "$PWD/$ABRE.command" "$PWD" "$PWD/editor/estudio/web/icono.png" > "$d/$(echo "$ABRE" | tr 'A-Z ' 'a-z-').desktop"
 fi
 cp editor/requisitos.txt .venv/listo.txt
 printf '\033[32m%s\033[0m\n' "$(dos "Listo." "All set.")"

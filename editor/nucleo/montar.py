@@ -5,7 +5,7 @@ import difflib
 import json
 import re
 import shutil
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 from functools import lru_cache
 from pathlib import Path
 
@@ -482,7 +482,7 @@ def _catalogo() -> dict:
     cat, d = lee(APP / "editor/capa/piezas/catalogo.json", {}), sitio().extension
     if not d or not (mas := lee(d / "catalogo.json", {})):
         return cat
-    return {**cat, **{k: v if k[0] == "_" else {**v, **({"foto": url(d / "piezas" / k)} if (d / "piezas" / f"{k}.jpg").exists() else {})} for k, v in mas.items()}, "_grupos": {**mas.get("_grupos", {}), **cat["_grupos"]}}
+    return {**cat, **{k: v if k[0] == "_" else {**v, **({"foto": url(d / "piezas" / k)} if (d / "piezas" / f"{k}.jpg").exists() else {})} for k, v in mas.items()}, "_comunes": cat["_comunes"], "_grupos": {**mas.get("_grupos", {}), **cat["_grupos"]}, **{k: {**cat[k], **mas.get(k, {})} for k in ("_etiquetas", "_opciones")}}
 
 
 def _parecido(k: str, hay) -> str:
@@ -516,8 +516,8 @@ def valida(e: dict, donde: str, propias: str = "") -> None:
         if d is None:
             raise Fallo(f"{donde}: la pieza «{e['tipo']}» no tiene «{k}».{_parecido(k, [*f['campos'], *cat['_comunes']])} Tiene: {', '.join(f['campos']) or 'nada que tocar'}")
         clase, _, texto = d.partition(" ")
-        if "|" in clase and isinstance(x, str) and x not in clase.split("|"):
-            raise Fallo(f"{donde}: en «{e['tipo']}», «{k}» no puede ser «{x}».{_parecido(x, clase.split('|'))} Hay: {', '.join(clase.split('|'))}")
+        if "|" in clase and isinstance(x, str) and x not in (hay := clase.rstrip("!").split("|")):
+            raise Fallo(f"{donde}: en «{e['tipo']}», «{k}» no puede ser «{x}».{_parecido(x, hay)} Hay: {', '.join(hay)}")
         if clase.rstrip('!') == "c" and isinstance(x, str) and not re.fullmatch(r"#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})|acento2?|tinta|papel|fondo", x):
             raise Fallo(f"{donde}: en «{e['tipo']}», «{k}» es un color como «#ff5a36» o uno del estilo: acento, acento2, tinta, papel, fondo. No «{x}»")
         dentro = re.search(r"\{([^}]*)\}", texto)
@@ -1005,10 +1005,19 @@ def pinta(c: dict, W: int, H: int, trozos: list, base: Path, avance=lambda x, qu
         list(ex.map(lambda x: _fotos_inserto(x, cuadros / f"x{x['k']}", solo), c["insertos"]))
     encargo = a_medias(obra / "capa.json")
     escribe(encargo, {"datos": datos, "salida": str(capa), "almacen": str(almacen), "cuadros": str(cuadros), "mapa": {"/_c/": str(sitio().raiz), "/_t/": str(sitio().trabajo)}, "resto": str(sitio().raiz), "sal": sal, "solo": solo})
+    va = Path(f"{encargo}.avance")
     try:
-        r = json.loads(corre(["node", APP / "editor/capa/render.mjs", encargo]).stdout.decode("utf-8").strip().splitlines()[-1])
+        with ThreadPoolExecutor(1) as ex:
+            f = ex.submit(corre, ["node", APP / "editor/capa/render.mjs", encargo])
+            while not wait([f], 0.5).done:  # es lo que más tarda: que se vea por dónde va
+                try:
+                    avance(0.3 + 0.55 * float(va.read_text()), "capa")
+                except (OSError, ValueError):  # todavía no ha dicho nada, o lo está escribiendo
+                    pass
+            r = json.loads(f.result().stdout.decode("utf-8").strip().splitlines()[-1])
     finally:
         encargo.unlink(missing_ok=True)
+        va.unlink(missing_ok=True)
         shutil.rmtree(cuadros, ignore_errors=True)
     if not solo:
         escribe(capa / "hecha.json", {"huella": marca, **r})

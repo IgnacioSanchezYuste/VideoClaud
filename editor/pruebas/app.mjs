@@ -24,8 +24,9 @@ try {
   const c = await b.newContext({ viewport: { width: 1500, height: 900 }, locale: 'es-ES' }), p = await c.newPage(), errores = []
   p.setDefaultTimeout(20000)
   p.on('pageerror', (e) => errores.push(e.message)); p.on('console', (m) => m.type() === 'error' && !/favicon/.test(m.location().url) && errores.push(m.text().slice(0, 200) + ' ' + m.location().url))
-  let nf = 0; const foto = (n) => fotos && p.screenshot({ path: path.join(fotos, `${String(++nf).padStart(2, '0')}-${n}.jpg`), type: 'jpeg', quality: 80 })
-  const quieto = (ms = 350) => p.waitForTimeout(ms), ve = async (r) => { await p.evaluate((r) => (location.hash = r), r); await quieto(900) }
+  let nf = 0; const foto = (n) => fotos && p.screenshot({ path: path.join(fotos, `${String(++nf).padStart(2, '0')}-${n}.jpg`), type: 'jpeg', quality: 80 }).catch((e) => console.log(`  (sin foto de «${n}»: ${e.message.split('\n')[0]})`))
+  const quieto = (ms = 350) => p.waitForTimeout(ms), acaba = async (f, s = 20) => { for (let i = 0; i < s * 5; i++) { if (await f()) return true; await quieto(200) } return false } // hay máquinas muy lentas
+  const ve = async (r) => { await p.evaluate((r) => (location.hash = r), r); await quieto(900) }
   const libre = () => p.waitForFunction(() => !document.querySelector('.entrevista footer .pensando'), null, { timeout: 60000 })
   const sigue = async () => { await libre(); if (await p.locator('.entrevista').count()) await p.click('.entrevista footer .principal'); await quieto(300); await libre(); await quieto(150) }, titulo = () => p.locator('.paso h1').textContent()
 
@@ -68,14 +69,17 @@ try {
   const reg = await p.locator('.regla').boundingBox(); await p.mouse.click(q.x + q.width / 2, reg.y + 12); await quieto(); await p.keyboard.press('s'); await listo()
   ok('partir un plano', (await lee()).planos.length === m1.planos.length + 1)
   await p.keyboard.press('Delete'); await listo(); ok('quitarlo', (await lee()).planos.length === m1.planos.length)
-  await p.keyboard.press('Control+z'); await listo(); await p.keyboard.press('Control+z'); await listo(); ok('deshacer las dos cosas', txt((await lee()).planos) === txt(m1.planos))
+  await p.keyboard.press('Control+z'); await p.keyboard.press('Control+z'); await listo(); ok('deshacer las dos cosas, muy seguidas', txt((await lee()).planos) === txt(m1.planos)) // sin esperar entre una y otra, como hace la gente
   await p.keyboard.press('Control+y'); await listo(); ok('rehacer', (await lee()).planos.length === m1.planos.length + 1); await p.keyboard.press('Control+z'); await listo()
+  const n0 = errores.length, p2 = await p.evaluate(async () => { const e = document.querySelector('.editor').ed; await e.toca([{ que: 'no-existe' }]); await e.toca([{ que: 'corta', t: 1 }]); return e.m.planos.length })
+  await listo(); ok('un cambio que falla no estropea los siguientes', p2 === m1.planos.length + 1, `${p2} planos`); await p.keyboard.press('Control+z'); await listo()
+  for (let i = errores.length; i-- > n0;) if (/api\/toque/.test(errores[i])) errores.splice(i, 1) // ese era a propósito
   if (await p.locator('.bloque.pieza').count()) {
     await bloque('pieza', 0).click(); await quieto(500); const a = p.locator('.dentro textarea').first()
-    if (await a.count()) { await a.fill('Prueba *viva*'); await a.blur(); await listo(); await quieto(500); ok('un texto cambiado se ve al momento', /viva/i.test(await p.frameLocator('iframe').locator('body').innerText())) }
+    if (await a.count()) { await a.fill('Prueba *viva*'); await a.blur(); await listo(); ok('un texto cambiado se ve al momento', await acaba(async () => /viva/i.test(await p.frameLocator('iframe').locator('body').innerText()))) }
   }
-  await p.keyboard.press('Escape'); await p.mouse.click(reg.x + 4, reg.y + 12); await quieto(); await p.keyboard.press('Space'); await quieto(1800); await p.keyboard.press('Space'); await quieto()
-  const reloj = await p.locator('.reloj').textContent(); ok('se reproduce', !/^0:00,0/.test(reloj), reloj)
+  await p.keyboard.press('Escape'); await p.mouse.click(reg.x + 4, reg.y + 12); await quieto(); await p.keyboard.press('Space'); const anda = await acaba(async () => !/^0:0[01],/.test(await p.locator('.reloj').textContent())); await p.keyboard.press('Space'); await quieto()
+  ok('se reproduce', anda, await p.locator('.reloj').textContent())
   await p.locator('.solapas button').nth(1).click(); await quieto(500); await foto('texto'); const palabras = await p.locator('.dentro [data-w], .dentro .palabra').count(); ok('se entiende lo que dicen', palabras > 12, `${palabras} palabras`)
   await p.locator('.solapas button').nth(2).click(); await quieto(500); await p.locator('.lado .estilo', { hasText: 'Editorial' }).first().click(); await quieto(500); await listo()
   ok('cambiar de estilo', /editorial/.test(txt((await lee()).estilo))); await foto('otro-estilo'); await p.keyboard.press('Control+z'); await listo()
@@ -100,6 +104,7 @@ try {
     await api('ordenador', { idioma: lang }); await p.goto(U); await quieto(900); const raro = [], sale = []
     for (const r of paginas) {
       await p.setViewportSize({ width: 1500, height: 900 }); await ve('#/' + r); await quieto(500); await foto(`${lang}-${r.replace(/\W/g, '_')}`)
+      if (r === 'video/V001/editar' && await p.locator('.bloque.pieza').count()) { await p.locator('.bloque.pieza').first().click(); await quieto(600); await p.evaluate(() => document.querySelectorAll('.dentro details').forEach((d) => (d.open = true))); await foto(`${lang}-pieza`) }
       if (lang === 'en') raro.push(...(await p.evaluate(() => {
         const t = []; const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); while (w.nextNode()) if (w.currentNode.parentElement.offsetParent && !w.currentNode.parentElement.closest('style,script,.charla,.titulo-v')) t.push(w.currentNode.data)
         for (const x of document.querySelectorAll('[title],[placeholder],[aria-label]')) t.push(x.title, x.placeholder, x.getAttribute('aria-label'))

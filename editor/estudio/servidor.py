@@ -234,7 +234,8 @@ def _actualiza(p):
 
 
 def _reabre() -> None:
-    lanza, mas = APP / ("VideoClaud.cmd" if os.name == "nt" else "VideoClaud.command"), ["--callado", *(["--puerto", str(PUERTO)] if PUERTO != CASERO else [])]
+    p = version.esta()
+    lanza, mas = APP / (p.get("lanza", p["nombre"]) + (".cmd" if os.name == "nt" else ".command")), ["--callado", *(["--puerto", str(PUERTO)] if PUERTO != CASERO else [])]
     if os.name == "nt":
         subprocess.Popen(f'start "" "{lanza}" {" ".join(mas)}', shell=True, cwd=APP)
     elif sys.platform == "darwin" and PUERTO == CASERO:
@@ -1059,9 +1060,23 @@ def abre_ventana(u: str) -> None:
         hay = [p for x in ("google-chrome", "google-chrome-stable", "microsoft-edge", "chromium", "chromium-browser", "brave-browser") if (p := shutil.which(x))]
     for p in hay:
         if os.path.exists(p):
-            subprocess.Popen([p, f"--app={u}", "--window-size=1560,960"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.Popen([p, f"--app={u}", "--window-size=1560,960"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=getattr(subprocess, "NORMAL_PRIORITY_CLASS", 0))
             return
     webbrowser.open(u)
+
+
+def _sin_estorbar() -> None:
+    """Dibujar un vídeo usa el ordenador entero. Que lo haga con lo que sobre: la ventana y lo demás que la persona tenga abierto van primero."""
+    try:
+        if os.name == "nt":
+            import ctypes
+            k = ctypes.WinDLL("kernel32")
+            k.GetCurrentProcess.restype, k.SetPriorityClass.argtypes = ctypes.c_void_p, [ctypes.c_void_p, ctypes.c_uint32]
+            k.SetPriorityClass(k.GetCurrentProcess(), subprocess.BELOW_NORMAL_PRIORITY_CLASS)  # lo que lance lo hereda
+        else:
+            os.setpriority(os.PRIO_PROCESS, 0, 6)
+    except (OSError, AttributeError):
+        pass
 
 
 def abre(callado: bool = False, puerto: int | None = None) -> None:
@@ -1087,13 +1102,14 @@ def abre(callado: bool = False, puerto: int | None = None) -> None:
         threading.Thread(target=Seis(("::1", PUERTO), Peticion).serve_forever, daemon=True).start()
     except OSError:
         pass
+    if not callado:
+        abre_ventana(u)  # lo que tarde el navegador en abrirse le sobra a esto para estar listo
+    _sin_estorbar()
     E_ = Estudio()
     threading.Thread(target=E_.vigila, daemon=True).start()
     if not os.environ.get("VC_SIN_PILOTO"):
         E_.piloto.arranca()
     di(dos(f"{PRODUCTO['nombre']} está en {u}\nDeja esta ventana abierta mientras trabajas. Para cerrarlo, ciérrala.", f"{PRODUCTO['nombre']} is running at {u}\nKeep this window open while you work. Close it to quit."))
-    if not callado:
-        abre_ventana(u)
     try:
         s.serve_forever()
     except KeyboardInterrupt:

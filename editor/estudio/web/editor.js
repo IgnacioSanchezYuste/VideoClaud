@@ -48,6 +48,7 @@ export class Editor {
         boton(T('Gráfico', 'Graphic'), () => this.masPieza(), { ic: 'mas', titulo: T('Textos, datos, mapas, pantallas…', 'Text, data, maps, screens…') }), boton(T('Clip', 'Clip'), () => this.masClip(), { ic: 'cine' }), boton(T('Voz', 'Voice'), () => this.masVoz(), { ic: 'micro' }), boton(T('Sonido', 'Sound'), () => this.masSonido(), { ic: 'sonido' }), boton(T('Nota', 'Note'), () => this.masNota(), { ic: 'nota', titulo: T('Déjale una nota a la IA en este punto (N)', 'Leave the AI a note right here (N)') }),
         h('span', { style: { width: '10px' } }), boton('', () => this.corta(), { ic: 'tijeras', titulo: T('Partir por el cursor (S)', 'Split at the cursor (S)') }), boton('', () => this.quita(), { ic: 'basura', titulo: T('Quitar lo marcado (Supr)', 'Delete selection (Del)') }), this.bat, this.bal, h('span.hueco'), this.info, this.lupa),
       h('div.cuerpo-l', this.nombres, this.cinta)))
+    this.nodo.ed = this
     this.pintaLado()
   }
   encaja() {
@@ -123,7 +124,7 @@ export class Editor {
       if (turno !== this.turno || !this.vivo) return
       this.pega.hidden = false
       this.pega.replaceChildren(h('div', icono('aviso', 34), h('p', e.message), this.d.versiones.length > 1 && boton(T('Volver a la versión anterior', 'Go back to the previous version'), () => intenta(() => pide('version/' + this.id, { n: this.d.versiones.at(-2).n })), { clase: 'principal' })))
-    } finally { if (turno === this.turno) this.nodo.classList.remove('pensando') }
+    } finally { if (turno === this.turno && !this.pend) this.nodo.classList.remove('pensando') }
   }
   /** Los planos dibujados asoman en la línea de tiempo. Lo que no está hecho se pinta cuando el ordenador queda libre. */
   async dibuja(turno, ya) {
@@ -145,37 +146,48 @@ export class Editor {
       this.vista = v; this.manda_(); this.pinta()
     } catch { /* se queda la que hay */ }
   }
+  /** Una cosa detrás de otra, aunque el ordenador vaya lento: tres Ctrl+Z seguidos son tres pasos atrás. La última de la cola trae la vista. */
+  enCola(f, ir) {
+    this.pend = (this.pend || 0) + 1; this.nodo.classList.add('pensando')
+    const va = (this.cola = (this.cola || Promise.resolve()).then(f).then(() => { if (this.sel && !this.lee()) this.sel = null; return true }, (e) => { avisa(e.message, { mal: true }); this.manda_(); return false }))
+    return va.then(async (bien) => {
+      try { if (this.cola === va && this.vivo) { await this.trae(); this.pintaLado(); if (bien && ir !== undefined) this.ir(ir) } } finally { if (!--this.pend) this.nodo.classList.remove('pensando') }
+      return bien
+    })
+  }
   /** Operaciones de la línea de tiempo: las hace el programa, igual que cuando las pide la IA */
   toca(ops, { sel, ir } = {}) {
-    const antes = copia(this.m)
-    this.nodo.classList.add('pensando')
-    const cola = (this.cola = (this.cola || Promise.resolve()).then(async () => {
-      try {
-        const r = await pide('toque/' + this.id, { ops, base: this.version, desde: YO })
-        this.m = r.montaje; this.version = r.version
-        if (!igual(antes, this.m)) { this.atras.push(antes); this.alante = [] }
-        this.sel = sel !== undefined ? sel : r.marca?.pista ? { pista: r.marca.pista, ...(r.marca.o ? { o: r.marca.o } : { i: r.marca.i }) } : r.marca === null ? null : this.sel
-        if (this.sel && !this.lee()) this.sel = null
-      } catch (e) { avisa(e.message, { mal: true }); this.nodo.classList.remove('pensando'); this.manda_(); throw e }
-    }))
-    return cola.then(async () => { if (this.cola === cola) { await this.trae(); this.pintaLado(); if (ir !== undefined) this.ir(ir) } }, () => {})
+    return this.enCola(async () => {
+      const antes = copia(this.m), r = await pide('toque/' + this.id, { ops, base: this.version, desde: YO })
+      this.m = r.montaje; this.version = r.version
+      if (!igual(antes, this.m)) { this.atras.push(antes); this.alante = [] }
+      this.sel = sel !== undefined ? sel : r.marca?.pista ? { pista: r.marca.pista, ...(r.marca.o ? { o: r.marca.o } : { i: r.marca.i }) } : r.marca === null ? null : this.sel
+    }, ir)
   }
-  async guarda(m, antes) {
-    try { const r = await pide('montaje/' + this.id, { montaje: m, base: this.version, desde: YO }); this.m = r.montaje; this.version = r.version; if (antes) { this.atras.push(antes); this.alante = [] } } catch (e) { avisa(e.message, { mal: true }); return false }
-    if (this.sel && !this.lee()) this.sel = null
-    await this.trae(); this.pintaLado(); return true
+  async pone(m) { const r = await pide('montaje/' + this.id, { montaje: m, base: this.version, desde: YO }); this.m = r.montaje; this.version = r.version }
+  guarda(m) { return this.enCola(async () => { const antes = copia(this.m); await this.pone(m); if (!igual(antes, this.m)) { this.atras.push(antes); this.alante = [] } }) }
+  vuelve(de, a) {
+    if (!this[de].length && !this.pend) return
+    return this.enCola(async () => {
+      const m = this[de].pop(), era = copia(this.m)
+      if (!m) return
+      try { await this.pone(m) } catch (e) { this[de].push(m); throw e }
+      this[a].push(era)
+    })
   }
-  async deshaz() { if (!this.atras.length) return; const a = copia(this.m), b = this.atras.pop(); if (await this.guarda(b)) this.alante.push(a) ; this.pinta() }
-  async rehaz() { if (!this.alante.length) return; const a = copia(this.m), b = this.alante.pop(); if (await this.guarda(b)) this.atras.push(a); this.pinta() }
+  deshaz() { return this.vuelve('atras', 'alante') }
+  rehaz() { return this.vuelve('alante', 'atras') }
   /** La IA (u otra ventana) ha guardado el montaje */
   async llega({ version, quien, cambios, desde }) {
     if (desde === YO || version === this.version) return
-    const d = await pide('video/' + this.id)
-    if (!this.vivo || !d.montaje) return
-    this.atras.push(copia(this.m)); this.alante = []
-    this.m = copia(d.montaje); this.version = d.version; this.d = d
-    if (this.sel && !this.lee()) this.sel = null
-    await this.trae()
+    let nuevo = false
+    await this.enCola(async () => {
+      const d = await pide('video/' + this.id)
+      if (!d.montaje) return
+      if ((nuevo = !igual(this.m, d.montaje))) { this.atras.push(copia(this.m)); this.alante = [] }
+      this.m = copia(d.montaje); this.version = d.version; this.d = d
+    })
+    if (!nuevo || !this.vivo) return
     const k = (c) => c.pista + (c.o ? c.o.join('.') : c.i), hasta = Date.now() + 2600
     for (const c of cambios) this.luz.set(k(c), hasta)
     this.pinta(); setTimeout(() => this.vivo && this.pinta(), 2700)
@@ -354,7 +366,7 @@ export class Editor {
     const crudo = h('textarea.crudo', { rows: 9, spellcheck: false, value: JSON.stringify(x, null, 1) })
     const t = this.tiempo()
     this.dentro.replaceChildren(...[h('h2', c.titulo), t && h('small', `${seg(t.en)} → ${seg(t.fin)} · ${dura(t.fin - t.en)}`), ...c.campos, s.pista !== 'musica' && h('div.botones', ['planos', 'piezas'].includes(s.pista) && boton(T('Duplicar', 'Duplicate'), () => this.copia(), { ic: 'copiar', clase: 'suave' }), boton(T('Quitar', 'Delete'), () => this.quita(), { ic: 'basura', clase: 'suave peligro' })),
-      h('details', h('summary', T('Para quien quiera hilar fino', 'For fine-tuning')), crudo, boton(T('Guardar', 'Save'), () => { let y; try { y = JSON.parse(crudo.value) } catch { return avisa(T('Hay algo mal escrito', "There's a typo in there"), { mal: true }) } const m = copia(this.m); let q = m; for (const k of ruta.slice(0, -1)) q = q[k]; q[ruta.at(-1)] = y; this.guarda(m, copia(this.m)) }))].filter(Boolean))
+      h('details', h('summary', T('Para quien quiera hilar fino', 'For fine-tuning')), crudo, boton(T('Guardar', 'Save'), () => { let y; try { y = JSON.parse(crudo.value) } catch { return avisa(T('Hay algo mal escrito', "There's a typo in there"), { mal: true }) } const m = copia(this.m); let q = m; for (const k of ruta.slice(0, -1)) q = q[k]; q[ruta.at(-1)] = y; this.guarda(m) }))].filter(Boolean))
   }
   num(nombre, v, { min, max, step = 0.1, def, un = '' }, pon) { const o = h('output', n1(v ?? def, 2) + un); return campo(nombre, h('div.regla-num', h('input', { type: 'range', min, max, step, value: v ?? def, oninput: (e) => (o.textContent = n1(e.target.value, 2) + un), onchange: (e) => pon(+e.target.value === def ? null : +e.target.value) }), o)) }
   lista(nombre, v, ops, pon, def = '') { const k = v ?? def; if (typeof k !== 'object' && !ops.some(([a]) => String(a) === String(k))) ops = [...ops, [k, String(k)]]; return campo(nombre, h('select', { onchange: (e) => { const o = ops.find(([a]) => String(a) === e.target.value); pon(String(o[0]) === String(def) ? null : o[0]) } }, ops.map(([a, b]) => h('option', { value: String(a), selected: String(a) === String(k) }, b)))) }
@@ -406,7 +418,7 @@ export class Editor {
     const cat = this.cat.piezas, def = cat[x.tipo], E = cat._etiquetas, c = [], nombre = (k) => L(E[k]) || limpia(k).replace(/_/g, ' ')
     const uno = (k, tipo) => {
       const t = tipo.split(' ')[0].replace('!', ''), v = x[k], n = nombre(k), ayuda = tipo.slice(tipo.indexOf(' ') + 1)
-      if (t.includes('|')) return this.lista(n, v, [['', T('Lo normal', 'Default')], ...t.split('|').map((o) => [o, limpia(o).replace(/_/g, ' ')])], (y) => pon({ [k]: y }))
+      if (t.includes('|')) return this.lista(n, v, [['', T('Lo normal', 'Default')], ...t.split('|').map((o) => [o, L(cat._opciones[o]) || limpia(o).replace(/_/g, ' ')])], (y) => pon({ [k]: y }))
       if (t === 't') return campo(n, h(String(v || '').length > 26 || k === 'texto' ? 'textarea' : 'input', { rows: 2, value: v ?? '', title: ayuda, onchange: (e) => pon({ [k]: e.target.value || null }) }), k === 'texto' && /asteriscos/.test(ayuda) && T('Entre *asteriscos*, destacado', 'Between *asterisks*, highlighted'))
       if (t === 'n') return campo(n, h('input', { type: 'number', step: 'any', value: v ?? '', title: ayuda, onchange: (e) => pon({ [k]: e.target.value === '' ? null : +e.target.value }) }))
       if (t === 'b') return this.si(n, v ?? /\(sí\)/.test(ayuda), (y) => pon({ [k]: y === /\(sí\)/.test(ayuda) ? null : y }))
@@ -496,7 +508,7 @@ export class Editor {
       h('div.campo', h('span', T('Colores', 'Colours')), h('div.muestras-color', Object.entries(e.paletas).map(([k, p], n) => h('button' + ((mio.paleta || Object.keys(e.paletas)[0]) === k && !mio.color_marca ? '.si' : ''), { type: 'button', title: nombrePieza(k), onclick: () => pon({ paleta: n ? k : null, color_marca: null }) }, ['fondo', 'acento', 'tinta'].map((c) => h('i', { style: { background: p[c] } })))), estado.marca?.color && h('button' + (mio.color_marca ? '.si' : ''), { type: 'button', title: T('Los de mi marca', "My brand's"), onclick: () => pon({ color_marca: mio.color_marca ? null : true }) }, h('i', { style: { background: estado.marca.color, width: '48px', borderRadius: '6px' } })))),
       this.lista(T('Subtítulos', 'Subtitles'), sub, [['', T('Los del estilo', "The style's")], ['palabras', T('Palabra a palabra', 'Word by word')], ['salta', T('Que salten', 'Bouncy')], ['bloque', T('En bloque', 'Block')], ['caja', T('En una caja', 'Boxed')], ['linea', T('Línea discreta', 'Discreet line')], ['maquina', T('A máquina', 'Typewriter')], ['no', T('Sin subtítulos', 'None')]], (v) => this.toca([v === 'no' ? { que: 'cambia', ruta: [], cambios: { subtitulos: false } } : this.m.subtitulos === false ? { que: 'cambia', ruta: [], cambios: { subtitulos: v ? { modo: v } : null } } : { que: 'cambia', ruta: ['subtitulos'], cambios: { modo: v } }])),
       this.lista(T('Formato', 'Format'), this.vista.formato, Object.keys(estado.formatos).map((f) => [f, f]), (v) => this.toca([{ que: 'cambia', ruta: [], cambios: { formato: v } }]), null), boton(T('Música…', 'Music…'), () => this.elige({ pista: 'musica' }), { ic: 'musica' }), h('h3', T('Cambiar de estilo', 'Change style')),
-      h('small', T('Se cambian la letra, los colores, el ritmo de las animaciones, los sonidos y la música. Lo que dices no se toca.', "Type, colours, motion, sounds and music change. What you say doesn't.")), galeria(e.id, (id) => { const { paleta, color_marca, ...r } = mio; this.guarda({ ...copia(this.m), estilo: Object.keys(r).length > 1 ? { ...r, id } : id }, copia(this.m)) }, { chica: true, prefiere: estado.perfil?.estilos || [] }))
+      h('small', T('Se cambian la letra, los colores, el ritmo de las animaciones, los sonidos y la música. Lo que dices no se toca.', "Type, colours, motion, sounds and music change. What you say doesn't.")), galeria(e.id, (id) => { const { paleta, color_marca, ...r } = mio; this.guarda({ ...copia(this.m), estilo: Object.keys(r).length > 1 ? { ...r, id } : id }) }, { chica: true, prefiere: estado.perfil?.estilos || [] }))
   }
 
   // ---- limpiar

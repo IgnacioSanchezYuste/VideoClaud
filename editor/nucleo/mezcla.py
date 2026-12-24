@@ -75,7 +75,8 @@ def musica_de(c: dict) -> dict | None:
     if isinstance(mu, str):
         mu = {"genero": mu}
     if mu is True or (isinstance(mu, dict) and not mu.get("archivo") and not mu.get("base")):
-        mu = {**c["estilo"]["musica"], **(mu if isinstance(mu, dict) else {})}
+        mu = mu if isinstance(mu, dict) else {}
+        mu = {**{k: v for k, v in c["estilo"]["musica"].items() if k not in ("base", "archivo") or not mu.get("genero")}, **mu}
     if not mu:
         return None
     if sobra := set(mu) - CLAVES_MUSICA:

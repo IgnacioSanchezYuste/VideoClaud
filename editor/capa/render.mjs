@@ -47,7 +47,7 @@ async function trabajador() {
       fs.writeFileSync(tmp, Buffer.from(r.data, 'base64')); fs.renameSync(tmp, g); fotos++
     } else fs.utimesSync(g, new Date(), new Date())
     enlaza(g, nombre(i, opaco))
-    if (++hechos - dicho >= lista.length / 20) { dicho = hechos; process.stderr.write(`@avance ${(hechos / lista.length).toFixed(2)}\n`) }
+    if (++hechos - dicho >= lista.length / 50) { dicho = hechos; try { fs.writeFileSync(process.argv[2] + '.avance', (hechos / lista.length).toFixed(3)) } catch { /* es solo para la barra */ } }
   }
   Object.assign(fuera, await p.evaluate(() => window.fuera)); Object.assign(avisos, await p.evaluate(() => window.avisos))
   await b.close()
