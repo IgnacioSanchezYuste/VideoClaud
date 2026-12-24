@@ -10,7 +10,7 @@ Un cuaderno de cuadros en el que alguien te lo explica dibujando. Recortes con b
      "piezas": [{"tipo": "lista", "titulo": "Lo que quiere cada uno", "puntos": [{"t": "Robots", "mal": true, "al_decir": "robotics"}, {"t": "Molar", "al_decir": "awesome"}], "en": 0, "pos": 230}]},
     {"escena": {"tipo": "foto", "clip": "despegue.mp4", "marco_foto": "cinta", "alto": 820, "giro": -4}, "dura": 1.5, "entra": "normal",
      "piezas": [{"tipo": "flecha", "de": [250, 1430], "a": [560, 1120], "texto": "¡aquí!", "en": 0.25}]},
-    {"clip": "puente.mp4", "de": 5.1, "congela": true, "dura": 2.1, "entra": "fuerte", "persona": {"fondo": "fuera", "borde": 16, "baja": 0.2}, "encuadre": {"x": 0.64, "zoom": [1.0, 1.05]},
+    {"clip": "puente.mp4", "de": 5.1, "congela": true, "dura": 2.1, "entra": {"tipo": "papel"}, "persona": {"fondo": "fuera", "borde": 16, "baja": 0.2}, "encuadre": {"x": 0.64, "zoom": [1.0, 1.05]},
      "piezas": [{"tipo": "titular", "texto": "Mano robot", "en": 0.05, "pos": 235}, {"tipo": "marca", "forma": "circulo", "x": 190, "y": 1000, "w": 330, "h": 340, "en": 0.5}, {"tipo": "flecha", "de": [330, 560], "a": [230, 830], "texto": "4 dedos", "en": 0.8}]},
     {"escena": {"tipo": "pasos", "titulo": "Para construirla", "puntos": ["Dibuja la tuya", "Mide el brazo", "Prueba, rompe, repite"], "paso": 0.45}, "dura": 2.3, "entra": "suave"}
   ],

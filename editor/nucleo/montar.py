@@ -16,7 +16,7 @@ from . import camara, color, estilos, habla, medios, mezcla, musica, vision, voz
 from .comun import APP, FORMATOS, FPS, Fallo, a_medias, acaba, aviso, busca, carpeta, codigo_de, corre, de_url, di, escribe, extension, ffmpeg, huella, huella_archivo, lee, nombra, sitio, url
 from .texto import transcribe
 
-VERSION = 8  # súbela si cambia cómo se hacen los planos: invalida la caché
+VERSION = 9  # súbela si cambia cómo se hacen los planos: invalida la caché
 CLAVES_PLANO = {"narra", "espera", "respira", "pulsos", "piezas", "clip", "imagen", "escena", "de", "a", "dura", "velocidad", "encuadre", "abajo", "audio", "voz", "quien", "subtitulos", "limpiar", "look", "estabilizar",
                 "antes", "cola", "motivo", "fondo", "entra", "marco", "persona", "congela", "igualar", "tapa", "reves"}
 CLAVES = {"id", "titulo", "estilo", "formato", "planos", "elementos", "voces", "narracion", "sonidos", "musica", "subtitulos", "notas", "objetivo_s", "portada", "efectos", "version", "idioma", "look", "variantes", "persona_fina"}
@@ -559,11 +559,12 @@ def compone(video: str, m: dict | None = None, formato: str | None = None) -> di
         e = _interior(situa(e, planos, total, ws), ws)
         if e["dura"] > 0:
             elementos.append(_archivos(e, codigo, usados, insertos, (e["en"], e["dura"])))
-    for p in planos:
+    for p, sig in zip(planos, [*planos[1:], {}]):
         if "escena" in p:
             valida(p["escena"], f"Plano {p['n']}", propias)
             e = _interior({"en": p["en"], **p["escena"]}, ws)
-            p["escena_"] = _archivos({k: v for k, v in e.items() if k != "en" or "en" in p["escena"]}, codigo, usados, insertos, (p["en"], p["nf"] / FPS))
+            nf = p["nf"] + (sig.get("entra") or {"nf": 0})["nf"]  # sus vídeos siguen mientras el plano siguiente la tapa
+            p["escena_"] = _archivos({k: v for k, v in e.items() if k != "en" or "en" in p["escena"]}, codigo, usados, insertos, (p["en"], nf / FPS))
     if hasattr(ext, "elementos"):
         ext.elementos(codigo, m, planos, elementos, dichos)
     obra = sitio().obra(codigo) / f"f{fmt.replace(':', 'x')}" if otro else sitio().obra(codigo)
@@ -835,24 +836,26 @@ REJA = 36  # columnas de la rejilla con la que la página sabe dónde está la p
 
 
 @lru_cache(64)
-def _tapado(mascara: Path, de: float, dura: float, filas: int) -> np.ndarray:
-    crudo = corre(["ffmpeg", "-v", "error", "-ss", de, "-t", dura, "-i", mascara, "-vf", f"fps=6,scale={REJA}:{filas}:flags=area:in_range=tv:out_range=pc,format=gray", "-f", "rawvideo", "-"]).stdout
+def _rejilla(video: Path, de: float, dura: float, filas: int) -> np.ndarray:
+    crudo = corre(["ffmpeg", "-v", "error", "-ss", de, "-t", dura, "-i", video, "-vf", f"fps=6,scale={REJA}:{filas}:flags=area:in_range=tv:out_range=pc,format=gray", "-f", "rawvideo", "-"]).stdout
     x = np.frombuffer(crudo, np.uint8)
     return x[: len(x) // (REJA * filas) * REJA * filas].reshape(-1, filas, REJA).mean(0) / 255 if len(x) >= REJA * filas else np.zeros((filas, REJA))
 
 
-def _ocupacion(c: dict, mask: dict[int, Path]) -> None:
-    """Qué zona de la pantalla tapa la persona mientras se ve cada cosa que va detrás de ella: la página coloca el texto donde se lea."""
+def _ocupacion(c: dict, mask: dict[int, Path], trozos: list) -> None:
+    """Qué zona de la pantalla tapa la persona mientras se ve cada cosa que va detrás de ella y cuánta luz hay: la página coloca el
+    texto donde se lea y, si el fondo es del mismo tono que las letras, lo oscurece."""
     F = FORMATOS[c["formato"]]
     filas = round(REJA * F["alto"] / F["ancho"])
     for e in c["elementos"]:
-        suma, dura = 0.0, 0.0
-        for p in c["planos"] if e.get("detras") else ():
+        tapa, luz, dura = 0.0, 0.0, 0.0
+        for p, (s, _) in zip(c["planos"], trozos) if e.get("detras") else ():
             a, b = max(e["en"] + 0.2, p["en"]), min(e["en"] + e["dura"] - 0.1, p["en"] + p["nf"] / FPS)
             if p["n"] in mask and b - a > 0.1:
-                suma, dura = suma + _tapado(mask[p["n"]], round(a - p["en"], 2), round(b - a, 2), filas) * (b - a), dura + b - a
+                de, d = round(a - p["en"], 2), round(b - a, 2)
+                tapa, luz, dura = tapa + _rejilla(mask[p["n"]], de, d, filas) * d, luz + _rejilla(s, de, d, filas) * d, dura + d
         if dura:
-            e["ocupa"] = "".join(map(str, (suma / dura * 9.99).astype(int).flatten()))
+            e["ocupa"], e["claro"] = ("".join(map(str, np.clip(x / dura * 9.99, 0, 9).astype(int).flatten())) for x in (tapa, luz))
 
 
 def _nombre_mascara(p: dict, clave_: str, fino: bool) -> str:
@@ -937,7 +940,7 @@ def _sal(datos: dict) -> str:
 def pinta(c: dict, W: int, H: int, trozos: list, base: Path, avance=lambda x, que: None, solo: list[int] | None = None) -> tuple[Path, dict]:
     """Dibuja la capa: un PNG por fotograma, transparente donde se ve el vídeo tal cual."""
     obra, mask = c["obra"], _mascaras(c, trozos, c["m"].get("persona_fina", False))
-    _ocupacion(c, mask)
+    _ocupacion(c, mask, trozos)
     datos = datos_capa(c, W, H)
     capa, almacen = obra / f"capa_{'suelta' if solo else W}", obra / f"dibujos_{W}"
     ests = [huella_archivo(f) for f in c["estilo"]["archivos"]] + [huella_archivo(de) for u in datos["modulos"] if (de := _de(u))]
@@ -1067,7 +1070,8 @@ def vista(video: str, m: dict | None = None, ya: bool = False) -> dict:
         for viejo in sorted(obra.glob("*.*"), key=lambda f: -f.stat().st_mtime)[24:]:
             viejo.unlink(missing_ok=True)
     if "mascara" in cs:  # ya están hechas: solo hay que saber dónde
-        _ocupacion(c, _mascaras(c, _planos(c, W, H), False, bool(ya_im)))
+        ps = _planos(c, W, H)
+        _ocupacion(c, _mascaras(c, ps, False, bool(ya_im)), ps)
     for x in c["insertos"]:
         f = obra / f"x_{huella(huella_archivo(x['ruta']), x['de'], x['v'], x['nf'])}.mp4"
         if not f.exists():
@@ -1077,7 +1081,7 @@ def vista(video: str, m: dict | None = None, ya: bool = False) -> dict:
         x["url"] = url(f)
     limpio = lambda x: {k: (v.name if isinstance(v, Path) else dict(v, ruta=v["ruta"].name) if k == "oye" else v) for k, v in x.items() if k not in ("abajo", "x", "palabras", "escena_", "masc", "dom", "cara", "caras", "piezas")}
     return {"video": c["codigo"], "archivo": url(junto), "total": c["total"], "formato": c["formato"], "capa": datos_capa(c, F["ancho"], F["alto"]), "planos": [limpio(p) for p in c["planos"]],
-            "dichos": [limpio(d) for d in c["dichos"]], "voces": [limpio(v) for v in c["voces"]], "sonidos": c["sonidos"], "elementos": [{k: v for k, v in e.items() if k != "ocupa"} for e in c["elementos"]], "dicho": [{k: w[k] for k in ("t", "en", "fin", "de")} for w in c["ws"]],
+            "dichos": [limpio(d) for d in c["dichos"]], "voces": [limpio(v) for v in c["voces"]], "sonidos": c["sonidos"], "elementos": [{k: v for k, v in e.items() if k not in ("ocupa", "claro")} for e in c["elementos"]], "dicho": [{k: w[k] for k in ("t", "en", "fin", "de")} for w in c["ws"]],
             "estilo": c["estilo"]["id"], "musica": mezcla.musica_de(c), "provisional": bool(ya_im or ya_so)}
 
 

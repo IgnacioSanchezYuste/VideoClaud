@@ -83,6 +83,8 @@ Lo demás:
 `vc piezas` las enseña todas y `vc piezas dato` los campos de una, con un ejemplo. Todas admiten:
 - **Cuándo**: `en` (segundo del vídeo, o del plano si va en `piezas`), `dura`, y lo mejor: `"al_decir": "la palabra"`, que la clava a la voz aunque cambies el montaje (`"casa#2"`: la segunda vez que se dice). `hasta_decir` la quita.
 - **Dónde**: `pos` (`arriba centro abajo`, una altura en px, o `[x, y]`), `ancho`, `alinea`, `escala`, `detras` (detrás de la persona), `"sigue": "cara"` (va pegada a la cara y se mueve con ella).
+  **Mejor no digas `pos`**: sin él, el texto busca solo el sitio en el que no tapa ninguna cara, ni los subtítulos, ni otro texto. Con `pos` se respeta lo que digas, aunque tape. Igual con `subtitulos.y`.
+  Con `detras`, el programa elige la altura a la que se lee, pone un renglón por detrás de la cabeza y el otro por delante si hace falta, y oscurece un poco el fondo si las letras no contrastan.
 - **Cómo**: `color` (`"#ff5a36"` o uno del estilo: `acento acento2 tinta papel fondo`), `tono` (`acento acento2 papel oscuro`), `ya` (sin entrada), `queda` (sin salida), `sonido` (otro efecto, o `false`), `sin_subtitulos` (los quita mientras está; en las que ya dicen lo mismo va solo).
 
 En los puntos de una lista también vale `al_decir`: cada uno sale al nombrarlo.
