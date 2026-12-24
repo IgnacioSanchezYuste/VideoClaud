@@ -15,7 +15,8 @@
  "look": "limpio",
  "subtitulos": {"modo": "salta", "y": 1200, "palabras": 5, "letras": 22},
  "transicion": {"normal": "papel", "fuerte": "brocha", "suave": "empuja"},
- "musica": {"genero": "acustica", "vol": -13, "agacha": 8},
+ "voz": "leo",
+  "musica": {"genero": "acustica", "vol": -13, "agacha": 8},
  "efectos": {"titular": ["writing-marker-draw", -9], "gancho": ["writing-marker-draw", -8], "palabra": ["writing-marker-draw", -6], "lista": ["writing-pencil-write", -10, "paso"], "dato": ["writing-pencil-draw", -9]},
  "ritmo": {"plano_max": 3.5, "algo_cada": 2.6}
 }

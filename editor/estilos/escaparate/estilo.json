@@ -15,7 +15,8 @@
  "look": "limpio",
  "subtitulos": {"modo": "linea", "y": 1340, "palabras": 6, "letras": 28},
  "transicion": {"normal": "desenfoque", "fuerte": "zoom", "suave": "fundido"},
- "musica": {"genero": "house", "vol": -10, "agacha": 9},
+ "voz": "clara",
+  "musica": {"genero": "house", "vol": -10, "agacha": 9},
  "efectos": {"titular": ["whoosh-slow-soft", -12], "gancho": ["whoosh-medium-soft", -10], "palabra": ["impact-deep-soft", -9], "vitrina": ["whoosh-slow-soft", -9]},
  "ritmo": {"plano_max": 3.5, "algo_cada": 3}
 }

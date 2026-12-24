@@ -98,7 +98,7 @@ def resuelve(cfg, marca: dict | None = None) -> dict:
     return {"id": e["id"], "clase": f"paleta-{nombre or 'unica'} {'claro' if luz(v['tinta']) < luz(v['fondo']) else 'oscuro'}", "vars": variables, "colores": v, "mov": e.get("mov", {}),
             "hojas": [url(d / "estilo.css") for d in e["carpetas"] if (d / "estilo.css").exists()], "modulos": [url(d / "piezas.js") for d in e["carpetas"] if (d / "piezas.js").exists()],
             "archivos": [d / x for d in e["carpetas"] for x in ("estilo.css", "piezas.js", "estilo.json") if (d / x).exists()],
-            **{k: e.get(k, {}) for k in ("subtitulos", "transicion", "efectos", "musica", "ritmo")}, "siempre": (siempre if isinstance(siempre, list) else e.get("siempre", [])) if siempre else [], "look": e.get("look", "natural"), "grano": e.get("grano", 0)}
+            **{k: e.get(k, {}) for k in ("subtitulos", "transicion", "efectos", "musica", "ritmo")}, "siempre": (siempre if isinstance(siempre, list) else e.get("siempre", [])) if siempre else [], "voz": (marca or {}).get("voz") or e.get("voz"), "look": e.get("look", "natural"), "grano": e.get("grano", 0)}
 
 
 def marca_estilo(marca: dict | None) -> str | None:

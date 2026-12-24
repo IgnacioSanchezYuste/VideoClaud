@@ -16,7 +16,8 @@
  "subtitulos": {"modo": "linea", "y": 1330, "palabras": 7, "letras": 30},
  "siempre": [{"tipo": "bandas"}],
  "transicion": {"normal": "fundido", "fuerte": "negro", "suave": "luz"},
- "musica": {"genero": "orquesta", "vol": -11, "agacha": 8},
+ "voz": "max",
+  "musica": {"genero": "orquesta", "vol": -11, "agacha": 8},
  "efectos": {"titular": ["cinematic-drum-big", -11], "gancho": ["impact-deep-soft", -7], "palabra": ["cinematic-slam-big", -6], "capitulo": ["cinematic-drum-big", -7], "dato": ["impact-deep-soft", -8]},
  "ritmo": {"plano_max": 5, "algo_cada": 4}
 }

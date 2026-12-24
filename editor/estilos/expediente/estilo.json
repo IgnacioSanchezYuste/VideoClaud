@@ -15,7 +15,8 @@
  "grano": 9,
  "subtitulos": {"modo": "maquina", "y": 1320, "palabras": 6, "letras": 28},
  "transicion": {"normal": "parpadeo", "fuerte": "negro", "suave": "papel"},
- "musica": {"genero": "suspense", "vol": -13, "agacha": 8},
+ "voz": "bruno",
+  "musica": {"genero": "suspense", "vol": -13, "agacha": 8},
  "efectos": {"titular": ["keyboard-typing-quick-medium", -10], "gancho": ["impact-deep-soft", -8], "palabra": ["cinematic-slam-big", -8], "expediente": ["props-page-turn", -6], "tablon": ["foley-paper-touch", -8, "paso"]},
  "ritmo": {"plano_max": 4.5, "algo_cada": 3}
 }

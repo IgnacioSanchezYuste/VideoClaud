@@ -15,7 +15,8 @@
  "look": "bn_duro",
  "subtitulos": {"modo": "salta", "y": 1180, "palabras": 3, "letras": 18},
  "transicion": {"normal": "bloques", "fuerte": "lamina", "suave": "persiana"},
- "musica": {"genero": "percusion", "vol": -9, "agacha": 9},
+ "voz": "hugo",
+  "musica": {"genero": "percusion", "vol": -9, "agacha": 9},
  "efectos": {"titular": ["impact-heavy-firm", -8], "gancho": ["impact-heavy-firm", -7], "palabra": ["boom-hit-medium", -5], "dato": ["impact-heavy-firm", -8], "lista": ["impact-medium-soft", -8, "paso"]},
  "ritmo": {"plano_max": 1.8, "algo_cada": 1.4}
 }

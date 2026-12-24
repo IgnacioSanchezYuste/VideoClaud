@@ -15,7 +15,8 @@
  "look": "editorial",
  "subtitulos": {"modo": "bloque", "y": 1200, "palabras": 5, "letras": 24},
  "transicion": {"normal": "desenfoque", "fuerte": "lamina", "suave": "fundido"},
- "musica": {"genero": "piano", "vol": -14, "agacha": 8},
+ "voz": "clara",
+  "musica": {"genero": "piano", "vol": -14, "agacha": 8},
  "efectos": {"titular": ["whoosh-slow-soft", -13], "gancho": ["foley-paper-touch", -10], "palabra": ["whoosh-slow-soft", -10]},
  "ritmo": {"plano_max": 4.5, "algo_cada": 4}
 }

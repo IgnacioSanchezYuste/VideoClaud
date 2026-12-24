@@ -1,0 +1,6 @@
+Instrumentos grabados de estas dos bibliotecas, publicadas por sus autores en dominio público (CC0 1.0). Se han recortado, afinado y comprimido.
+
+- Versilian Community Sample Library (VCSL) — Versilian Studios LLC · github.com/sgossner/VCSL
+- VSCO 2: Community Edition — Versilian Studios LLC y Sam Gossner · github.com/sgossner/VSCO-2-CE
+
+CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/

@@ -5,11 +5,12 @@ from pathlib import Path
 
 import numpy as np
 
-from . import efectos, medios, sonido
-from .comun import FPS, SR, Fallo, busca, carpeta, extension, huella, huella_archivo
+from . import efectos, medios, sonido, voz
+from .comun import FPS, SR, Fallo, busca, carpeta, extension, huella, huella_archivo, sitio
 from .texto import transcribe
 
-VERSION = 3
+VERSION = 4
+CLAVES_MUSICA = {"genero", "archivo", "base", "vol", "agacha", "de", "en", "bpm", "tono", "semilla", "partes"}
 VOZ_LUFS = -20.0  # a lo que se deja la voz antes del ajuste final; los efectos se dicen respecto a ella
 
 
@@ -22,7 +23,7 @@ def voces(codigo: str, m: dict, planos: list[dict], total: float) -> list[dict]:
         ruta = busca(codigo, v["archivo"])
         de = v.get("de", 0.0)
         salen.append(dict(v, ruta=ruta, de=de, a=min(v.get("a", medios.datos(ruta)["dura"]), de + total - v["en"])))
-    for f in m.get("_narracion", []):  # la prepara voz.coloca antes de medir los planos
+    for f in voz.coloca(m, planos):
         salen.append(dict(f, a=min(f["a"], f["de"] + total - f["en"])))
     return salen
 
@@ -71,9 +72,18 @@ def sonidos(c: dict) -> list[dict]:
 def musica_de(c: dict) -> dict | None:
     """La música del montaje, o la del estilo si dice `true`."""
     mu = c["m"].get("musica")
-    if mu is True or (isinstance(mu, dict) and not mu.get("archivo") and not mu.get("base") and not mu.get("genero")):
+    if isinstance(mu, str):
+        mu = {"genero": mu}
+    if mu is True or (isinstance(mu, dict) and not mu.get("archivo") and not mu.get("base")):
         mu = {**c["estilo"]["musica"], **(mu if isinstance(mu, dict) else {})}
-    return mu or None
+    if not mu:
+        return None
+    if sobra := set(mu) - CLAVES_MUSICA:
+        raise Fallo(f"Música: no conozco {', '.join(sorted(sobra))}. Se puede poner: {', '.join(sorted(CLAVES_MUSICA))}")
+    if mu.get("partes"):  # suave, fuerte, sube, calla… en un segundo, en un plano o al decir algo
+        from .montar import situa
+        mu = {**mu, "partes": [{**{k: v for k, v in s.items() if k in ("en", "pasa")}, "dura": p.get("dura", 0.6)} for p in mu["partes"] for s in [situa({"dura": 1, **p}, c["planos"], c["total"], c["ws"])]]}
+    return mu
 
 
 def huella_sonido(c: dict) -> str:
@@ -91,8 +101,10 @@ def _momentos(c: dict) -> list[list]:
     for p in c["planos"][1:]:
         salen[round(p["en"], 3)] = 0.75 if p.get("entra") else 0.35
     for e in c["elementos"]:
-        if e["tipo"] in ("titular", "gancho", "sello", "palabra", "dato", "cierre"):
+        if e["tipo"] in ("titular", "gancho", "sello", "palabra", "dato", "cierre", "capitulo") and e.get("o"):
             salen[round(e["en"], 3)] = max(salen.get(round(e["en"], 3), 0), 0.6)
+    for p in (musica_de(c) or {}).get("partes", []):
+        salen[round(p["en"], 3)] = 1.3  # lo que se pide a mano manda
     return [[k, v] for k, v in sorted(salen.items())]
 
 
@@ -103,7 +115,19 @@ def _musica(c: dict, mu: dict, dura: float) -> np.ndarray:
     if mu.get("archivo"):
         return medios.sonido(busca(c["codigo"], mu["archivo"]), mu.get("de", 0))
     from . import musica
-    return musica.compon(mu, dura, _momentos(c))
+    en = mu.get("en", 0)
+    habla = sum(v["a"] - v["de"] for v in c["voces"]) + sum(w["fin"] - w["en"] for w in c["ws"] if w["de"][0] == "p")
+    quien = (musica.VERSION, {k: v for k, v in mu.items() if k not in ("vol", "agacha")}, dura, [[round(t - en, 3), f] for t, f in _momentos(c) if t >= en], habla > 0.35 * dura)
+    f = sitio().trabajo / "musica" / f"{huella(*quien)}.npy"
+    if f.exists():
+        f.touch()
+        return np.load(f).astype(np.float32)
+    x = musica.compon(*quien[1:])
+    f.parent.mkdir(parents=True, exist_ok=True)
+    np.save(f, x.astype(np.float16))
+    for viejo in sorted(f.parent.glob("*.npy"), key=lambda p: -p.stat().st_mtime)[30:]:
+        viejo.unlink(missing_ok=True)
+    return x
 
 
 def sonoriza(c: dict, sale: Path) -> Path:

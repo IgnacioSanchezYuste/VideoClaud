@@ -12,12 +12,12 @@ from pathlib import Path
 
 import numpy as np
 
-from . import camara, color, estilos, medios, mezcla, vision
+from . import camara, color, estilos, medios, mezcla, musica, vision, voz
 from .comun import APP, FORMATOS, FPS, Fallo, a_medias, acaba, aviso, busca, carpeta, codigo_de, corre, di, escribe, extension, ffmpeg, huella, huella_archivo, lee, nombra, sitio, url
 from .texto import transcribe
 
 VERSION = 8  # súbela si cambia cómo se hacen los planos: invalida la caché
-CLAVES_PLANO = {"piezas", "clip", "imagen", "escena", "de", "a", "dura", "velocidad", "encuadre", "abajo", "audio", "voz", "quien", "subtitulos", "limpiar", "look", "estabilizar",
+CLAVES_PLANO = {"narra", "espera", "respira", "pulsos", "piezas", "clip", "imagen", "escena", "de", "a", "dura", "velocidad", "encuadre", "abajo", "audio", "voz", "quien", "subtitulos", "limpiar", "look", "estabilizar",
                 "antes", "cola", "motivo", "fondo", "entra", "marco", "persona", "congela", "igualar"}
 CLAVES = {"id", "titulo", "estilo", "formato", "planos", "elementos", "voces", "narracion", "sonidos", "musica", "subtitulos", "notas", "objetivo_s", "portada", "efectos", "version", "idioma", "look", "variantes", "persona_fina"}
 # Lo que dura cada transición, en segundos
@@ -31,7 +31,7 @@ USAN_BASE = {"lupa"}  # piezas que enseñan el propio vídeo
 def linea(video: str, m: dict) -> list[dict]:
     """Cada plano con su sitio en el vídeo final, en fotogramas enteros."""
     propias = getattr(extension(), "CLAVES", set())
-    if sobra := set(m) - CLAVES - propias:
+    if sobra := {k for k in m if k[0] != "_"} - CLAVES - propias:
         raise Fallo(f"montaje.json: no conozco {', '.join(sorted(sobra))}")
     if not m.get("planos"):
         raise Fallo("montaje.json no tiene planos")
@@ -70,6 +70,20 @@ def linea(video: str, m: dict) -> list[dict]:
         p |= {"en": p["f0"] / FPS, "fin": f / FPS}
         salen.append(p)
     return salen
+
+
+def _al_pulso(codigo: str, m: dict, est: dict) -> dict:
+    """Los planos con «pulsos» (un corte por golpe de música) pasan a segundos, y la música se queda en ese tempo."""
+    if not any("pulsos" in p for p in m.get("planos") or []):
+        return m
+    mu = {**est["musica"], **(m["musica"] if isinstance(m.get("musica"), dict) else {})}
+    if mu.get("archivo"):
+        r = musica.ritmo(busca(codigo, mu["archivo"]))
+        bpm = mu.get("bpm", r["bpm"])
+        mu.setdefault("de", r["primero"])
+    else:
+        bpm = mu["bpm"] = float(mu.get("bpm") or sum(musica.GENEROS[mu["genero"]]["bpm"]) / 2)
+    return {**m, "musica": mu if m.get("musica") is not False else False, "planos": [{**{k: v for k, v in p.items() if k != "pulsos"}, "dura": p["pulsos"] * 60 / bpm} if "pulsos" in p else p for p in m["planos"]]}
 
 
 def situa(e: dict, planos: list[dict], total: float, dicho: list[dict] | None = None) -> dict:
@@ -405,6 +419,8 @@ def compone(video: str, m: dict | None = None) -> dict:
         raise Fallo(f"No existe el formato «{fmt}». Hay: {', '.join(FORMATOS)}")
     ext, marca = extension(), lee(sitio().raiz / "marca.json", {})
     est = estilos.resuelve(m.get("estilo"), marca)
+    m = voz.prepara(codigo, m, est["voz"])  # con «narra», cada plano dura lo que se tarda en decirlo
+    m = _al_pulso(codigo, m, est)
     planos = linea(codigo, m)
     for i, p in enumerate(planos):
         if ab := p.get("abajo"):

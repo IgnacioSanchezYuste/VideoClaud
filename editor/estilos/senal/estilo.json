@@ -16,7 +16,8 @@
  "subtitulos": {"modo": "maquina", "y": 1230, "palabras": 5, "letras": 24},
  "siempre": [{"tipo": "hud"}],
  "transicion": {"normal": "glitch", "fuerte": "bloques", "suave": "parpadeo"},
- "musica": {"genero": "sintes", "vol": -13, "agacha": 8},
- "efectos": {"titular": ["digital-processing", -12], "gancho": ["digital-blip-subtle", -8], "palabra": ["digital-glitch-clear", -6], "rotulo": ["digital-blip-subtle", -11], "lista": ["digital-blip-subtle", -10, "paso"]},
+ "voz": "hugo",
+  "musica": {"genero": "sintes", "vol": -13, "agacha": 8},
+ "efectos": {"titular": ["digital-process-subtle", -12], "gancho": ["digital-blip-subtle", -8], "palabra": ["digital-glitch-clear", -6], "rotulo": ["digital-blip-subtle", -11], "lista": ["digital-blip-subtle", -10, "paso"]},
  "ritmo": {"plano_max": 3, "algo_cada": 2.4}
 }

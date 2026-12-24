@@ -80,7 +80,9 @@ def _palabras(x: np.ndarray) -> list[dict]:
         dur = list(getattr(r, "durations", []) or [])
         for k, (tok, t) in enumerate(zip(r.tokens, r.timestamps)):
             fin = t + (dur[k] if k < len(dur) and dur[k] > 0 else 0.08)
-            if tok.startswith((" ", "▁")) or not salen or salen[-1].get("_t") != inicio:
+            # A veces la cifra viene pegada a la palabra de antes («En1519»)
+            pegada = tok[:1].isdigit() and salen and salen[-1]["t"][-1:].islower() and salen[-1]["t"].isalpha()
+            if tok.startswith((" ", "▁")) or not salen or salen[-1].get("_t") != inicio or pegada:
                 if not tok.strip(" ▁"):
                     continue
                 salen.append({"t": tok.strip(" ▁"), "en": t0 + t, "fin": t0 + fin, "_t": inicio})

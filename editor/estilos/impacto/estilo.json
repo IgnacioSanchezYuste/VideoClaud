@@ -15,7 +15,8 @@
  "look": "vivo",
  "subtitulos": {"modo": "bloque", "y": 1180, "palabras": 4, "letras": 19},
  "transicion": {"normal": "latigo", "fuerte": "golpe", "suave": "zoom"},
- "musica": {"genero": "trap", "vol": -11, "agacha": 9},
+ "voz": "leo",
+  "musica": {"genero": "trap", "vol": -11, "agacha": 9},
  "efectos": {"titular": ["boom-hit-soft", -7], "palabra": ["boom-hit-medium", -6], "gancho": ["impact-deep-soft", -8]},
  "ritmo": {"plano_max": 2.6, "algo_cada": 2.2}
 }

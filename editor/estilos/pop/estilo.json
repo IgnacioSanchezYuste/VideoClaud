@@ -15,7 +15,8 @@
  "look": "pop",
  "subtitulos": {"modo": "salta", "y": 1190, "palabras": 4, "letras": 19},
  "transicion": {"normal": "circulo", "fuerte": "carrusel", "suave": "empuja"},
- "musica": {"genero": "funk", "vol": -10, "agacha": 9},
+ "voz": "vera",
+  "musica": {"genero": "funk", "vol": -10, "agacha": 9},
  "efectos": {"titular": ["pop-large-bubble", -7], "gancho": ["pop-large-in", -7], "palabra": ["pop-large-bubble", -5], "vitrina": ["pop-large-in", -7]},
  "ritmo": {"plano_max": 2.2, "algo_cada": 1.8}
 }

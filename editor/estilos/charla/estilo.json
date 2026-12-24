@@ -15,7 +15,8 @@
  "look": "calido",
  "subtitulos": {"modo": "caja", "y": 1190, "palabras": 4, "letras": 20},
  "transicion": {"normal": "zoom", "fuerte": "carrusel", "suave": "fundido"},
- "musica": {"genero": "lofi", "vol": -17, "agacha": 9},
+ "voz": "nora",
+  "musica": {"genero": "lofi", "vol": -17, "agacha": 9},
  "efectos": {"titular": ["swish-medium", -11], "gancho": ["pop-medium-in", -9], "cita": ["pop-small-bubble", -11]},
  "ritmo": {"plano_max": 5, "algo_cada": 4}
 }

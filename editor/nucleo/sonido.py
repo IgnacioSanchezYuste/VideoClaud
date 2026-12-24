@@ -38,6 +38,20 @@ def bordes(x: np.ndarray, s: float = 0.03) -> np.ndarray:
     return x
 
 
+def _banda(x: np.ndarray, lo: float, hi: float) -> np.ndarray:
+    """Lo que hay entre dos frecuencias, por tramos con solape para no gastar memoria en vídeos largos."""
+    n, paso = 1 << 17, (1 << 17) - 8192
+    w = np.fft.rfftfreq(n, 1 / SR)
+    g = (1 / np.sqrt(1 + (lo / np.maximum(w, 1)) ** 4) / np.sqrt(1 + (w / hi) ** 4))[:, None].astype(np.float32)
+    y = np.zeros_like(x)
+    for i in range(0, len(x), paso):
+        a = max(0, i - 4096)
+        t = np.fft.irfft(np.fft.rfft(x[a : a + n], n, axis=0) * g, n, axis=0)
+        k = min(paso, len(x) - i)
+        y[i : i + k] = t[i - a : i - a + k]
+    return y
+
+
 class Mezcla:
     def __init__(self, dura: float):
         self.n = int(round(dura * SR))
@@ -74,32 +88,40 @@ class Mezcla:
         x *= db(VOZ_DB + vol_db - nivel(x))
         k = min(int(fuera * SR), len(x))
         x[-k:] *= np.linspace(1, 0, k)[:, None]
-        x *= (1 - self.envolvente()[-libre:, None] * (1 - db(-abs(agacha_db))))
+        voz = self.envolvente()[-libre:, None]
+        if voz.any():  # donde vive la voz (1–4,5 kHz) se aparta un poco más: se entiende todo sin tener que bajar la música entera
+            x -= _banda(x, 1100, 4500) * voz * (1 - db(-5))
+        x *= 1 - voz * (1 - db(-abs(agacha_db)))
         self.pon(x, en, False)
 
     def total(self) -> np.ndarray:
         return self.voz + self.resto
 
 
-LIMPIA = "highpass=f=80,afftdn=nr=12:nf=-40:tn=1,deesser=i=0.25"
-
-
-def trozo(p: Path, de: float, a: float, velocidad: float = 1, limpiar: bool = False, voz: bool = False, vol_db: float = 0, igualar: bool = True) -> np.ndarray:
-    filtros = [LIMPIA] if limpiar else []
-    v = velocidad
+def trozo(p: Path, de: float, a: float, velocidad: float = 1, limpiar=False, voz: bool = False, vol_db: float = 0, igualar: bool = True) -> np.ndarray:
+    """Un trozo de un archivo, listo para mezclar. La voz pasa por la limpieza (`limpiar`: true, suave, fuerte o false)."""
+    if voz:
+        from . import limpieza
+        x = limpieza.voz(p, de, a, limpiar)
+    else:
+        x = medios.sonido(p, de, a)
+    if not len(x):
+        return np.zeros((0, 2), np.float32)
+    tempo, v = [], velocidad
     while v > 2:
-        filtros.append("atempo=2")
+        tempo.append("atempo=2")
         v /= 2
     while v < 0.5:
-        filtros.append("atempo=0.5")
+        tempo.append("atempo=0.5")
         v *= 2
     if abs(v - 1) > 1e-3:
-        filtros.append(f"atempo={v:.4f}")
-    x = medios.sonido(p, de, a, filtros=",".join(filtros))
-    if not len(x):
-        return x
+        tempo.append(f"atempo={v:.4f}")
+    if tempo:
+        x = medios.pasa(x, ",".join(tempo))
+    if x.ndim == 1:
+        x = np.repeat(x[:, None], 2, 1)
     if voz and igualar:
-        x *= db(float(np.clip(VOZ_DB - nivel(x), -18, 24)))
+        x = x * db(float(np.clip(VOZ_DB - nivel(x), -18, 24)))
     return bordes(x * db(vol_db))
 
 

@@ -16,7 +16,8 @@
  "grano": 4,
  "subtitulos": {"modo": "palabras", "y": 1330, "palabras": 6, "letras": 28},
  "transicion": {"normal": "papel", "fuerte": "brocha", "suave": "tinta"},
- "musica": {"genero": "curiosidad", "vol": -13, "agacha": 8},
- "efectos": {"titular": ["foley-paper-slide", -8], "gancho": ["foley-paper-slide", -7], "palabra": ["foley-paper-slide", -5], "recorte": ["foley-paper-slide", -6], "dato": ["impact-soft-soft", -9], "lista": ["foley-card-slide", -9, "paso"]},
+ "voz": "nora",
+  "musica": {"genero": "curiosidad", "vol": -13, "agacha": 8},
+ "efectos": {"titular": ["foley-paper-slide", -8], "gancho": ["foley-paper-slide", -7], "palabra": ["foley-paper-slide", -5], "recorte": ["foley-paper-slide", -6], "dato": ["impact-light-soft", -9], "lista": ["foley-card-slide", -9, "paso"]},
  "ritmo": {"plano_max": 4, "algo_cada": 2.5}
 }

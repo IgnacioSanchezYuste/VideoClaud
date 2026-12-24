@@ -16,7 +16,8 @@
  "subtitulos": {"modo": "linea", "y": 1330, "palabras": 7, "letras": 30},
  "siempre": [{"tipo": "camara_casera", "donde": "video"}],
  "transicion": {"normal": "luz", "fuerte": "parpadeo", "suave": "fundido"},
- "musica": {"genero": "lofi", "vol": -11, "agacha": 8},
+ "voz": "nora",
+  "musica": {"genero": "lofi", "vol": -11, "agacha": 8},
  "efectos": {"titular": ["mechanical-shutter-light", -13], "gancho": ["mechanical-shutter-heavy", -10], "foto": ["mechanical-shutter-heavy", -7]},
  "ritmo": {"plano_max": 4, "algo_cada": 4}
 }

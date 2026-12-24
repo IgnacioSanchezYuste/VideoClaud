@@ -54,6 +54,13 @@ def sonido(p: Path, de: float = 0, a: float | None = None, sr: int = SR, canales
     return np.frombuffer(crudo, np.float32).reshape(-1, canales).copy()
 
 
+def pasa(x: np.ndarray, filtros: str, sr: int = SR) -> np.ndarray:
+    """Muestras → filtros de ffmpeg → muestras."""
+    canales = 1 if x.ndim == 1 else x.shape[1]
+    s = np.frombuffer(corre(["ffmpeg", "-v", "error", "-f", "f32le", "-ar", sr, "-ac", canales, "-i", "-", "-af", filtros, "-f", "f32le", "-ac", canales, "-ar", sr, "-"], entrada=np.ascontiguousarray(x, np.float32).tobytes()).stdout, np.float32).copy()
+    return s if x.ndim == 1 else s.reshape(-1, canales)
+
+
 def fotograma(p: Path, t: float, alto: int = 320) -> bytes:
     """Un PNG del segundo t."""
     return corre(["ffmpeg", "-v", "error", "-ss", f"{max(0, t):.3f}", "-i", p, "-frames:v", 1, "-vf", f"scale=-2:{alto}", "-f", "image2pipe", "-c:v", "png", "-"]).stdout
