@@ -20,7 +20,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from nucleo import archivo, canal, comun, efectos, entrega, estilos, largo, marcaweb, montar, musica, redes, referencia, texto, voz
+from nucleo import archivo, canal, comun, efectos, entrega, estilos, generos, largo, marcaweb, montar, musica, redes, referencia, texto, voz
 from nucleo.comun import APP, FORMATOS, Fallo, ajustes_ordenador, calla, carpeta, carpetas, clips, codigo_de, de_url, di, dos, escribe, extension, lee, sitio, url
 
 from . import agente, piloto as mod_piloto, tablero
@@ -223,7 +223,7 @@ def _tablero(p):
 @ruta("GET", "/api/catalogo")
 def _catalogo(p):
     cat = montar._catalogo()
-    return {"piezas": cat, "sonidos": {k: {x: v.get(x) for x in ("g", "d", "que", "para")} for k, v in efectos.catalogo().items()}, "voces": {k: list(v[1:3]) for k, v in voz.VOCES.items()}, "generos": {k: v.get("nombre") or [k.capitalize(), k.capitalize()] for k, v in musica.GENEROS.items()}, "transiciones": montar.TRANSICIONES}
+    return {"piezas": cat, "sonidos": {k: {x: v.get(x) for x in ("g", "d", "que", "para")} for k, v in efectos.catalogo().items()}, "voces": {k: list(v[1:3]) for k, v in voz.VOCES.items()}, "generos": generos.NOMBRES, "transiciones": montar.TRANSICIONES}
 
 
 @ruta("GET", "/api/voz")
@@ -240,7 +240,7 @@ def _voz(p):
 def _musica(p):
     """Doce segundos de un género, compuestos aquí."""
     g = p.q["genero"]
-    if g not in musica.GENEROS:
+    if g not in generos.GENEROS:
         raise Fallo("?")
     f = sitio().trabajo / f"musica/muestra_{g}.wav"
     with tablero.pesado:

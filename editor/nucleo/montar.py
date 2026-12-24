@@ -645,6 +645,30 @@ def _mascaras(c: dict, trozos: list, fino: bool, ya: bool = False) -> dict[int, 
     return salen
 
 
+REJA = 36  # columnas de la rejilla con la que la página sabe dónde está la persona (`capa.js` usa la misma)
+
+
+@lru_cache(64)
+def _tapado(mascara: Path, de: float, dura: float, filas: int) -> np.ndarray:
+    crudo = corre(["ffmpeg", "-v", "error", "-ss", de, "-t", dura, "-i", mascara, "-vf", f"fps=6,scale={REJA}:{filas}:flags=area:in_range=tv:out_range=pc,format=gray", "-f", "rawvideo", "-"]).stdout
+    x = np.frombuffer(crudo, np.uint8)
+    return x[: len(x) // (REJA * filas) * REJA * filas].reshape(-1, filas, REJA).mean(0) / 255 if len(x) >= REJA * filas else np.zeros((filas, REJA))
+
+
+def _ocupacion(c: dict, mask: dict[int, Path]) -> None:
+    """Qué zona de la pantalla tapa la persona mientras se ve cada cosa que va detrás de ella: la página coloca el texto donde se lea."""
+    F = FORMATOS[c["formato"]]
+    filas = round(REJA * F["alto"] / F["ancho"])
+    for e in c["elementos"]:
+        suma, dura = 0.0, 0.0
+        for p in c["planos"] if e.get("detras") else ():
+            a, b = max(e["en"] + 0.2, p["en"]), min(e["en"] + e["dura"] - 0.1, p["en"] + p["nf"] / FPS)
+            if p["n"] in mask and b - a > 0.1:
+                suma, dura = suma + _tapado(mask[p["n"]], round(a - p["en"], 2), round(b - a, 2), filas) * (b - a), dura + b - a
+        if dura:
+            e["ocupa"] = "".join(map(str, (suma / dura * 9.99).astype(int).flatten()))
+
+
 def _nombre_mascara(p: dict, clave_: str, fino: bool) -> str:
     return f"m_{clave_}_{huella(1, [(a - p['f0'], b - p['f0']) for a, b in p['masc']], fino)}.mp4"
 
@@ -726,7 +750,9 @@ def _sal(datos: dict) -> str:
 
 def pinta(c: dict, W: int, H: int, trozos: list, base: Path, avance=lambda x, que: None, solo: list[int] | None = None) -> tuple[Path, dict]:
     """Dibuja la capa: un PNG por fotograma, transparente donde se ve el vídeo tal cual."""
-    obra, datos = c["obra"], datos_capa(c, W, H)
+    obra, mask = c["obra"], _mascaras(c, trozos, c["m"].get("persona_fina", False))
+    _ocupacion(c, mask)
+    datos = datos_capa(c, W, H)
     capa, almacen = obra / f"capa_{'suelta' if solo else W}", obra / f"dibujos_{W}"
     ests = [huella_archivo(f) for f in c["estilo"]["archivos"]] + [huella_archivo(de) for u in datos["modulos"] if (de := _de(u))]
     sal = huella(_sal(datos), ests)
@@ -735,7 +761,6 @@ def pinta(c: dict, W: int, H: int, trozos: list, base: Path, avance=lambda x, qu
         return capa, lee(capa / "hecha.json")
     cuadros = obra / f"cuadros_{'suelta' if solo else W}"
     shutil.rmtree(cuadros, ignore_errors=True)
-    mask = _mascaras(c, trozos, c["m"].get("persona_fina", False))
     en = (lambda a, b: [[i, i + 1] for i in solo if a <= i < b]) if solo else (lambda a, b: [[a, b]] if b > a else [])
     tareas = []
     dentro = _junta([t for a, b in [*(t for p in c["planos"] for t in [*p["dom"], *p["masc"]]), *_usa_base(c)] for t in en(a, b)])
@@ -855,6 +880,8 @@ def vista(video: str, m: dict | None = None, ya: bool = False) -> dict:
         acaba(tmp, junto)
         for viejo in sorted(obra.glob("*.*"), key=lambda f: -f.stat().st_mtime)[24:]:
             viejo.unlink(missing_ok=True)
+    if "mascara" in cs:  # ya están hechas: solo hay que saber dónde
+        _ocupacion(c, _mascaras(c, _planos(c, W, H), False, bool(ya_im)))
     for x in c["insertos"]:
         f = obra / f"x_{huella(huella_archivo(x['ruta']), x['de'], x['v'], x['nf'])}.mp4"
         if not f.exists():
@@ -864,7 +891,7 @@ def vista(video: str, m: dict | None = None, ya: bool = False) -> dict:
         x["url"] = url(f)
     limpio = lambda x: {k: (v.name if isinstance(v, Path) else dict(v, ruta=v["ruta"].name) if k == "oye" else v) for k, v in x.items() if k not in ("abajo", "x", "palabras", "escena_", "masc", "dom", "cara", "piezas")}
     return {"video": c["codigo"], "archivo": url(junto), "total": c["total"], "formato": c["formato"], "capa": datos_capa(c, F["ancho"], F["alto"]), "planos": [limpio(p) for p in c["planos"]],
-            "dichos": [limpio(d) for d in c["dichos"]], "voces": [limpio(v) for v in c["voces"]], "sonidos": c["sonidos"], "elementos": c["elementos"], "dicho": [{k: w[k] for k in ("t", "en", "fin", "de")} for w in c["ws"]],
+            "dichos": [limpio(d) for d in c["dichos"]], "voces": [limpio(v) for v in c["voces"]], "sonidos": c["sonidos"], "elementos": [{k: v for k, v in e.items() if k != "ocupa"} for e in c["elementos"]], "dicho": [{k: w[k] for k in ("t", "en", "fin", "de")} for w in c["ws"]],
             "estilo": c["estilo"]["id"], "musica": mezcla.musica_de(c), "provisional": bool(ya_im or ya_so)}
 
 

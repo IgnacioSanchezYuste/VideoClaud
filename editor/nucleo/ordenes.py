@@ -209,7 +209,7 @@ def main(argv: list[str] | None = None) -> int:
     orden("montar", "hace el vídeo", ("--rapido", si), ("--formato", {"choices": list(FORMATOS)}))
     orden("revisar", "control de calidad y hojas para mirarlo", ("--rapido", si))
     orden("portada", "saca la portada", ("--en", num), ("--texto", {}), ("--formato", {"choices": list(FORMATOS)}))
-    orden("entregar", "final, revisión, portada, subtítulos y textos a publicar/", ("--formatos", {"help": "1:1,16:9…"}))
+    orden("entregar", "final, revisión, portada, subtítulos y textos a publicar/", ("--formatos", {"help": "1:1,16:9…"}), ("--igual", {"action": "store_true", "help": "aunque la revisión encuentre fallos: solo si lo pide la persona"}))
     orden("subtitulos", "los subtítulos en un archivo aparte", ("--ext", {"choices": ["srt", "vtt"], "default": "srt"}))
     orden("paquete", "carpeta para seguir en Premiere, DaVinci o Final Cut")
     orden("nuevo", "crea un vídeo", "titulo", ("--tipo", {"default": "idea"}), ("--encargo", {"help": "JSON"}), video=False)
@@ -328,7 +328,7 @@ def _haz(a) -> int | None:
         portada(v, a.en, a.texto, a.formato)
     elif o == "entregar":
         from .entrega import entrega
-        entrega(v, a.formatos.split(",") if a.formatos else None, avance)
+        entrega(v, a.formatos.split(",") if a.formatos else None, avance, a.igual)
     elif o == "subtitulos":
         from .entrega import subtitulos
         di(nombra(subtitulos(v, a.ext)))

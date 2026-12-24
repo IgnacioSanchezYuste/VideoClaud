@@ -84,8 +84,9 @@ def revisa(video: str, rapido: bool = False) -> dict:
     d, mal, ojo = medios.datos(v), [], []
     total, planos, est = l["total"], l["planos"], estilos.resuelve(m.get("estilo"), lee(sitio().raiz / "marca.json", {}))
     F, ritmo = FORMATOS[l.get("formato", "9:16")], est["ritmo"] or {}
-    no = lambda es, en, t=None: mal.append({"que": dos(es, en), "t": t})
-    quizas = lambda es, en, t=None: ojo.append({"que": dos(es, en), "t": t})
+    limpio = lambda s: re.sub(r"\s+", " ", s.replace("*", ""))
+    no = lambda es, en, t=None, **k: mal.append({"que": limpio(dos(es, en)), "t": t, **k})
+    quizas = lambda es, en, t=None, **k: ojo.append({"que": limpio(dos(es, en)), "t": t, **k})
 
     # ---- El archivo
     if abs(d["dura"] - total) > 0.12:
@@ -163,9 +164,10 @@ def revisa(video: str, rapido: bool = False) -> dict:
         if g["fin"] - g["en"] < 0.18 or letras / max(0.01, g["fin"] - g["en"]) > 34:
             quizas(f"subtítulo muy rápido: «{' '.join(w['t'] for w in g['palabras'])}»", f"subtitle too fast: “{' '.join(w['t'] for w in g['palabras'])}”", g["en"])
     for que, caja in l["fuera"].items():
-        no(f"{que} cae donde las redes ponen sus botones {caja}", f"{que} falls where the apps put their buttons {caja}")
+        no(f"{que} cae donde las redes ponen sus botones", f"{que} falls where the apps put their buttons", caja=caja)
     for que, t in l.get("avisos", {}).items():
-        quizas(que, que.replace("tapa la cara", "covers the face").replace("se monta con los subtítulos", "overlaps the subtitles").replace("se pisan", "overlap"), t)
+        ingles = re.sub(r"^la persona tapa (.+) y no se lee$", r"the person hides \1 and it can't be read", que)
+        quizas(que, ingles.replace("tapa la cara", "covers the face").replace("se monta con los subtítulos", "overlaps the subtitles").replace("se pisan", "overlap"), t)
     for e in salen:
         t = " ".join(str(e.get(k) or "") for k in ("sobre", "texto", "sub", "titulo")).strip()
         if t and e["tipo"] != "documento" and len(t) / max(0.1, e["dura"]) > 26:
@@ -209,7 +211,7 @@ def cuenta(video: str, r: dict) -> None:
     di(f"{codigo_de(video)} · {r['dura']:.1f} s · {r['lufs']} LUFS · pico {r['pico']} dB" + (f" · se entiende el {r['entiende'] * 100:.0f} %" if r["entiende"] is not None else "") + f" · nota {r['nota']}")
     marca = lambda x: f"[{x['t']:.1f} s] " if x["t"] is not None else ""
     for x in r["mal"]:
-        di("  ✗", marca(x) + x["que"])
+        di("  ✗", marca(x) + x["que"] + (f" (ocupa x {x['caja'][0]}–{x['caja'][2]}, y {x['caja'][1]}–{x['caja'][3]})" if x.get("caja") else ""))
     for x in r["ojo"]:
         di("  ·", marca(x) + x["que"])
     if not r["mal"] and not r["ojo"]:

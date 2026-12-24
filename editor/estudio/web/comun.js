@@ -153,3 +153,5 @@ export function tarjetaEstilo(e, si, onclick) {
     h('div.muestra', { style: { background: p.fondo, color: p.tinta } }, vid || h('strong', { style: { fontFamily: `'${e.fuentes?.titulo}'` } }, L(e.nombre))),
     h('b', L(e.nombre)), h('small', L(e.lema)))
 }
+// Una miniatura que no se ha podido sacar no deja un dibujo roto
+addEventListener('error', (e) => { if (e.target?.tagName === 'IMG') e.target.style.visibility = 'hidden' }, true)

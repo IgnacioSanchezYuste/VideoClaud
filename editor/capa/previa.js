@@ -80,7 +80,8 @@ addEventListener('pointerdown', (e) => {
     const centro = p.offsetLeft + dx + p.offsetWidth / 2 - datos.W / 2, imana = Math.abs(centro) < 16
     if (imana) dx -= centro
     guia.style.display = imana ? 'block' : 'none'; guia.style.left = datos.ancho / 2 + 'px'
-    p.style.translate = `${dx}px ${dy}px`; recuadra()
+    for (const n of document.querySelectorAll(`[data-i="${p.dataset.i}"]`)) n.style.translate = `${dx}px ${dy}px`
+    recuadra()
   }
   const arriba = (ev) => {
     removeEventListener('pointermove', mueve); removeEventListener('pointerup', arriba); removeEventListener('pointercancel', arriba)

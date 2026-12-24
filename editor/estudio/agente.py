@@ -295,7 +295,7 @@ class Cola:
                     self.dice("fallo", "\n".join(l.replace("✗", "").strip() for l in mal))
                 return False
         self.corrige(m, estado="hecho")
-        if ojo := [l.strip(" ·") for l in "\n".join(todo).splitlines() if l.startswith("  ·")]:
+        if ojo := [l.strip(" ·✗") for l in "\n".join(todo).splitlines() if l.startswith(("  ·", "  ✗"))]:
             self.dice("aviso", dos("Hecho. Por si quieres mirarlo:", "Done. In case you want to check:") + "\n" + "\n".join(f"– {x}" for x in ojo[:8]))
         return True
 
@@ -379,7 +379,7 @@ class Cola:
 
 def orden_final(cola: Cola, video: str, formatos: list[str] | None = None) -> dict:
     v = codigo_de(video)
-    return cola.orden(v, [["entregar", v, *(["--formatos", ",".join(formatos)] if formatos else [])]], dos("Hace el vídeo final, lo revisa y prepara la portada", "Renders the final video, checks it and makes the cover"))
+    return cola.orden(v, [["entregar", v, "--igual", *(["--formatos", ",".join(formatos)] if formatos else [])]], dos("Hace el vídeo final, lo revisa y prepara la portada", "Renders the final video, checks it and makes the cover"))
 
 
 def en_marcha(cola: Cola, video: str) -> bool:

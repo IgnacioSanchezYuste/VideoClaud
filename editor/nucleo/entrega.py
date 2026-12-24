@@ -231,8 +231,9 @@ def texto_para(video: str, red: str) -> str:
     return t if "#" in t or not et else f"{t}\n\n{et}"
 
 
-def entrega(video: str, formatos: list[str] | None = None, avance=lambda x, que: None) -> Path:
-    """Deja en publicar/ el vídeo final, sus otros formatos, la portada, los subtítulos y los textos. No pasa nada con fallos graves."""
+def entrega(video: str, formatos: list[str] | None = None, avance=lambda x, que: None, igual: bool = False) -> Path:
+    """Deja en publicar/ el vídeo final, sus otros formatos, la portada, los subtítulos y los textos. Con fallos graves no pasa,
+    salvo que lo pida una persona (`igual`): la IA tiene que arreglarlos."""
     from .revisar import cuenta, revisa
     codigo, d, s = codigo_de(video), carpeta(video), sitio()
     m = lee(d / "montaje.json")
@@ -242,7 +243,7 @@ def entrega(video: str, formatos: list[str] | None = None, avance=lambda x, que:
     avance(0.62, "revisa")
     r = revisa(codigo)
     cuenta(codigo, r)
-    if not r["ok"]:
+    if not r["ok"] and not igual:
         raise Fallo(dos("No se entrega con fallos: ", "It can't be delivered with errors: ") + " · ".join(x["que"] for x in r["mal"]))
     p = s.publicar / d.name
     p.mkdir(parents=True, exist_ok=True)

@@ -183,6 +183,77 @@ window.preparar = async (datos, video) => {
   }
   if (mio !== turno) return false
 
+  // ---- Lo que va detrás de la persona tiene que leerse. Se busca la altura y el tamaño con los que menos letras se pierden y, si aun
+  // así un renglón queda tapado, ese pasa delante, siempre que no le caiga en la cara
+  const COLS = 36, renglones = (n) => [...n.querySelectorAll('.antetitulo, .cuerpo:not(.eco) .linea, .subtitulo')]
+  const palabrasDe = (n) => { // el sitio de cada letra, por palabras
+    const r = document.createRange(), w = document.createTreeWalker(n, NodeFilter.SHOW_TEXT), s = [[]]
+    let de = null
+    while (w.nextNode()) {
+      const suya = w.currentNode.parentElement.closest('.pa')
+      if (suya !== de) { s.push([]); de = suya }
+      for (let i = 0; i < w.currentNode.length; i++) {
+        if (!w.currentNode.data[i].trim()) { s.push([]); continue }
+        r.setStart(w.currentNode, i); r.setEnd(w.currentNode, i + 1)
+        const c = r.getBoundingClientRect(); if (c.width) s.at(-1).push([c.left, c.top + c.height * 0.12, c.right, c.bottom - c.height * 0.12].map((v) => v * W / ancho))
+      }
+    }
+    return s.filter((x) => x.length)
+  }
+  const letrasDe = (n) => palabrasDe(n).flat()
+  const busca = (v) => {
+    const m = v.e.ocupa, filas = m.length / COLS, cara = planoDe(v.e)?.cara, fijo = Array.isArray(v.e.pos) || typeof v.e.pos === 'number'
+    const ls = renglones(v.n).map(palabrasDe), todas = ls.flat(2); if (!todas.length) return null
+    const y0 = Math.min(...todas.map((c) => c[1])), alto_ = Math.max(...todas.map((c) => c[3])) - y0, cx = (Math.min(...todas.map((c) => c[0])) + Math.max(...todas.map((c) => c[2]))) / 2
+    const tapa = ([a, b, c, d]) => {
+      let s = 0, n = 0
+      for (let j = Math.floor(b / H * filas); j <= Math.floor((d - 1) / H * filas); j++) for (let i = Math.floor(a / W * COLS); i <= Math.floor((c - 1) / W * COLS); i++, n++) s += +(m[j * COLS + i] && i >= 0 && i < COLS ? m[j * COLS + i] : 0)
+      return n ? s / n / 9 : 0
+    }
+    const cr = cara && [cara[0] * W - cara[2] * H * 0.42, (cara[1] - cara[2] * 0.55) * H, cara[0] * W + cara[2] * H * 0.42, (cara[1] + cara[2] * 0.55) * H]
+    const enCara = (r) => (cr ? Math.max(0, Math.min(r[2], cr[2]) - Math.max(r[0], cr[0])) * Math.max(0, Math.min(r[3], cr[3]) - Math.max(r[1], cr[1])) / ((cr[2] - cr[0]) * (cr[3] - cr[1])) : 0)
+    let mejor = null
+    for (const s of fijo ? [1] : [1, 0.88, 0.76, 0.64]) for (let y = fijo ? y0 : zona.arriba; y <= (fijo ? y0 : Math.min(H * 0.72, zona.abajo) - alto_ * s); y += 24) {
+      const pon_ = (c) => [cx + (c[0] - cx) * s, y + (c[1] - y0) * s, cx + (c[2] - cx) * s, y + (c[3] - y0) * s]
+      let coste = (1 - s) * 1.1 + Math.abs(y - y0) / H * 0.8, juega = false, perdido = 0
+      const sale = ls.map((ps) => {
+        if (!ps.length) return false
+        let van = 0, mal = false
+        for (const l of ps) { // se lee si a ninguna palabra le faltan demasiadas letras; en las muy cortas, ninguna
+          const ks = l.map((c) => tapa(pon_(c))), t = ks.filter((k) => k > (l.length <= 3 ? 0.28 : 0.5)).length / l.length + (l.length > 3 && ks[0] > 0.5 ? 0.12 : 0)
+          juega ||= ks.some((k) => k > 0.12)
+          mal ||= t > (l.length <= 3 ? 0 : l.length <= 5 ? 0.21 : 0.34); van = Math.max(van, t)
+        }
+        if (!mal) { coste += van * 0.5; return false }
+        const l = ps.flat(), r = pon_([Math.min(...l.map((c) => c[0])), Math.min(...l.map((c) => c[1])), Math.max(...l.map((c) => c[2])), Math.max(...l.map((c) => c[3]))])
+        if (fijo || enCara(r) > 0.12) { coste += 2 + van; perdido = Math.max(perdido, van); return false }
+        coste += 0.4; return true
+      })
+      if (juega) coste -= 0.15
+      if (!mejor || coste < mejor.coste - 1e-6) mejor = { coste, s, y, y0, sale, perdido }
+    }
+    return mejor
+  }
+  const sinLeer = {}
+  for (const v of [...vivos]) {
+    const q = v.e.detras && v.e.ocupa && v.e.texto ? busca(v) : null
+    if (!q) continue
+    const mueve = (x) => {
+      if (q.s < 1) x.d.style.zoom = (parseFloat(x.d.style.zoom) || 1) * q.s
+      const ys = renglones(x.n).flatMap(letrasDe).map((c) => c[1])
+      if (ys.length) x.n.style.top = (parseFloat(x.n.style.top) || 0) + q.y - Math.min(...ys) + 'px'
+    }
+    if (q.y !== q.y0 || q.s < 1) mueve(v)
+    if (q.perdido) sinLeer[`${v.e.tipo} «${N.llano(v.e.texto).slice(0, 30)}»`] = v.e.en
+    if (!q.sale.some(Boolean)) continue
+    const o = await monta({ ...v.e }, +v.n.dataset.i, delante)
+    if (mio !== turno) return false
+    o.listo?.(); o.d.style.zoom = v.d.style.zoom; o.n.style.top = v.n.style.top
+    const a = renglones(v.n), b = renglones(o.n)
+    q.sale.forEach((s, i) => { (s ? a : b)[i].style.visibility = 'hidden' })
+    vivos.push(o)
+  }
+
   // ---- Lo que se pinta en cada fotograma
   const marcoEn = (p, t) => {
     const antes = planos[planos.indexOf(p) - 1]
@@ -216,6 +287,7 @@ window.preparar = async (datos, video) => {
   }
   window.trae = (i) => (F.trae ? F.trae(i, window.necesita(i)) : null)
   window.fuera = {}; window.avisos = {}
+  for (const [k, t] of Object.entries(sinLeer)) window.avisos[`la persona tapa ${k} y no se lee`] = t
   const esc = ancho / W
   const caja = (n) => { const r = n.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map((v) => v / esc) }
   const TEXTO = '.pa, .le, .linea, .sub .w, .tx, .cta, .url, .dice, .cifra, .que'

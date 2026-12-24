@@ -11,11 +11,12 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from urllib.parse import quote
 
 import numpy as np
 
 from nucleo import canal, entrega, habla, medios, montar, texto, toques, vistas
-from nucleo.comun import FORMATOS, Fallo, a_medias, acaba, calla, carpeta, carpetas, clips, codigo_de, de_url, di, dos, escribe, ffmpeg, huella, huella_archivo, lee, sitio, url
+from nucleo.comun import AUDIO, FORMATOS, Fallo, a_medias, acaba, calla, carpeta, carpetas, clips, codigo_de, de_url, di, dos, escribe, ffmpeg, huella, huella_archivo, lee, sitio, url
 
 pesado = threading.RLock()  # ffmpeg, la transcripción y las caras, de uno en uno
 PLANO = re.compile(r"p(\d+)_")
@@ -38,11 +39,12 @@ def tablero() -> list[dict]:
         f = canal.ficha(d.name)
         c, g = f["id"], lee(d / "guion.json", {})
         mios = clips(c)
+        se_ven = [x for x in mios if x.suffix.lower() not in AUDIO]
         hechos = {de_que_plano(x) for x in mios} - {None}
         final = s.publicar / d.name / f"{c}.mp4"
         portada = next((p for p in (final.with_name("portada.jpg"), s.obra(c) / "asoma.jpg") if p.exists()), None)
         salen.append({"id": c, "titulo": f["titulo"], "tipo": f["tipo"], "estado": canal.estado(c, pub), "creado": f.get("creado", ""), "version_de": f.get("version_de"), "que": f.get("que"), "clips": len(mios),
-                      "mini": f"/api/mini?ruta={url(mios[0])}" if mios and not portada else None, "planos": len(g.get("planos", [])), "hechos": len([i for i in range(1, len(g.get("planos", [])) + 1) if i in hechos]), "montaje": (d / "montaje.json").exists(),
+                      "mini": f"/api/mini?ruta={quote(url(se_ven[0]))}" if se_ven and not portada else None, "planos": len(g.get("planos", [])), "hechos": len([i for i in range(1, len(g.get("planos", [])) + 1) if i in hechos]), "montaje": (d / "montaje.json").exists(),
                       "propuestas": (d / "propuestas.json").exists() and not f["encargo"].get("propuesta"), "portada": web(portada) if portada else None, "final": web(final), "estilo": f["encargo"].get("estilo"), "formato": f["encargo"].get("formato"),
                       "redes": pub.get(c, {}).get("redes", {}), "notas": len([n for n in lee(d / "notas.json", []) if not n.get("hecha")])})
     return salen

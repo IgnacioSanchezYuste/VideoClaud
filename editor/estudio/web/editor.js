@@ -6,7 +6,10 @@ import { eligePieza, eligeClip, eligeSonido, eligeIcono, sube1 } from '/web/eleg
 const FPS = 30, YO = Math.random().toString(36).slice(2)
 const copia = (x) => structuredClone(x), igual = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 const limpia = (t) => String(t ?? '').replace(/[*_\n]+/g, ' ').trim()
-const nombrePieza = (tipo) => limpia(tipo).replace(/_/g, ' ')
+let CAT = null
+const nombrePieza = (tipo) => L(CAT?.piezas?.[tipo]?.nombre) || limpia(tipo).replace(/_/g, ' ')
+const PASOS = { fundido: ['Fundido', 'Dissolve'], negro: ['Por negro', 'Through black'], blanco: ['Por blanco', 'Through white'], desenfoque: ['Desenfoque', 'Blur'], latigo: ['Látigo', 'Whip pan'], zoom: ['Zoom', 'Zoom'], golpe: ['Golpe', 'Punch'], empuja: ['Empuja', 'Push'], lamina: ['Lámina', 'Slide'], papel: ['Papel rasgado', 'Torn paper'], brocha: ['Brocha', 'Brush'], tinta: ['Tinta', 'Ink'], circulo: ['Círculo', 'Circle'], bloques: ['Bloques', 'Blocks'], persiana: ['Persiana', 'Blinds'], diagonal: ['Diagonal', 'Diagonal'], glitch: ['Interferencia', 'Glitch'], luz: ['Fuga de luz', 'Light leak'], parpadeo: ['Parpadeo', 'Blink'], carrusel: ['Carrusel', 'Carousel'] }
+const nombrePaso = (k) => (PASOS[k] ? T(...PASOS[k]) : nombrePieza(k))
 
 export class Editor {
   constructor(d) {
@@ -14,7 +17,7 @@ export class Editor {
     this.hace()
     this.oido = (e) => this.previa(e); addEventListener('message', this.oido)
     this.tecla = (e) => this.teclas(e); addEventListener('keydown', this.tecla)
-    catalogo().then((c) => { this.cat = c; this.trae(); this.pintaLado() })
+    catalogo().then((c) => { this.cat = CAT = c; this.trae(); this.pintaLado() })
   }
   cierra() { this.vivo = false; removeEventListener('keydown', this.tecla); removeEventListener('message', this.oido); this.ojo?.disconnect(); this.flota?.remove() }
 
@@ -359,11 +362,12 @@ export class Editor {
     c.push(this.entrada(x, i))
     return { titulo: `${T('Plano', 'Shot')} ${i + 1}`, campos: c }
   }
-  entrada(x, i) { const e = typeof x.entra === 'object' ? x.entra?.tipo : x.entra; return i > 0 ? campo(T('Cómo entra', 'Transition in'), boton(e ? nombrePieza(e) : T('Corte seco', 'Hard cut'), () => this.transicion(i), { ic: 'capas' })) : '' }
+  entrada(x, i) { const e = typeof x.entra === 'object' ? x.entra?.tipo : x.entra; return i > 0 ? campo(T('Cómo entra', 'Transition in'), boton(e ? nombrePaso(e) : T('Corte seco', 'Hard cut'), () => this.transicion(i), { ic: 'capas' })) : '' }
   transicion(i) {
     const pon = (v) => { d.cierra(); this.toca([{ que: 'cambia', ruta: ['planos', i], cambios: { entra: v } }], { sel: { pista: 'planos', i }, ir: Math.max(0, this.vista.planos[i].en - 0.3) }).then(() => this.di('play')) }
-    const N = { fundido: ['Fundido', 'Dissolve'], negro: ['Por negro', 'Through black'], blanco: ['Por blanco', 'Through white'], desenfoque: ['Desenfoque', 'Blur'], latigo: ['Látigo', 'Whip pan'], zoom: ['Zoom', 'Zoom'], golpe: ['Golpe', 'Punch'], empuja: ['Empuja', 'Push'], lamina: ['Lámina', 'Slide'], papel: ['Papel rasgado', 'Torn paper'], brocha: ['Brocha', 'Brush'], tinta: ['Tinta', 'Ink'], circulo: ['Círculo', 'Circle'], bloques: ['Bloques', 'Blocks'], persiana: ['Persiana', 'Blinds'], diagonal: ['Diagonal', 'Diagonal'], glitch: ['Interferencia', 'Glitch'], luz: ['Fuga de luz', 'Light leak'], parpadeo: ['Parpadeo', 'Blink'], congela: ['Foto fija', 'Freeze'] }
-    const d = ventana(T('Cómo se pasa de un plano al otro', 'How one shot becomes the next'), h('div.elige.fichas', h('button', { type: 'button', onclick: () => pon(null) }, T('Corte seco', 'Hard cut')), Object.keys(this.cat.transiciones).map((k) => h('button', { type: 'button', onclick: () => pon(k) }, N[k] ? T(...N[k]) : nombrePieza(k)))), h('p.suave-t', T('Lo normal es el corte seco. Las transiciones, para cambiar de sitio, de tiempo o de tema.', 'A hard cut is the norm. Use transitions to change place, time or topic.')))
+    const ahora = this.m.planos[i].entra, puesta = ahora?.tipo || ahora
+    const d = ventana(T('Cómo se pasa de un plano al otro', 'How one shot becomes the next'), h('div.pasos-g', h('button' + (puesta ? '' : '.si'), { type: 'button', onclick: () => pon(null) }, h('div.foto', icono('tijeras', 26)), T('Corte seco', 'Hard cut')),
+      Object.keys(this.cat.transiciones).map((k) => h('button' + (puesta === k ? '.si' : ''), { type: 'button', onclick: () => pon(k) }, h('video.foto', { src: `/web/pasos/${k}.mp4`, muted: true, loop: true, autoplay: true, playsInline: true }), nombrePaso(k)))), h('p.suave-t', T('Lo normal es el corte seco. Las transiciones, para cambiar de sitio, de tiempo o de tema.', 'A hard cut is the norm. Use transitions to change place, time or topic.')))
   }
 
   /** Una pieza: sus campos salen del catálogo, así que las nuevas funcionan solas */
