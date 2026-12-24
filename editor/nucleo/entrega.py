@@ -116,7 +116,8 @@ def lineas(l: dict, letras: int = 40) -> list[dict]:
 def subtitulos(video: str, ext: str = "srt") -> Path:
     codigo = codigo_de(video)
     c = montar.compone(codigo)
-    ls = lineas({"dicho": c["ws"], "total": c["total"]})
+    t = c["m"].get("subtitulos")
+    ls = lineas({"dicho": habla.traducido(c["ws"], t["traduce"])[0] if isinstance(t, dict) and t.get("traduce") else c["ws"], "total": c["total"]})
     if not ls:
         raise Fallo(dos("En este vídeo no habla nadie", "Nobody talks in this video"))
     s = sitio().obra(codigo) / f"{codigo}.{ext}"

@@ -1,0 +1,247 @@
+{
+ "historia": {
+  "nombre": {"es": "Algo que me pasó", "en": "Something that happened"}, "icono": "message-circle",
+  "lema": {"es": "Entra a mitad del lío y no suelta hasta el final", "en": "Starts mid-mess and never lets go"},
+  "grupos": ["camara", "documental"], "estilos": ["diario", "charla", "impacto", "cine"], "dura": [25, 70],
+  "pasos": [
+   {"hasta": 8, "es": "En mitad del lío", "en": "Mid-mess", "que": "La frase más tensa de toda la historia, sin explicar nada. Quien mira tiene que preguntarse cómo se ha llegado ahí."},
+   {"hasta": 20, "es": "Cómo empezó", "en": "How it began", "que": "Dónde, cuándo y qué querías, en una frase. Lo justo para entender qué se puede perder."},
+   {"hasta": 45, "es": "Se tuerce", "en": "It goes wrong", "que": "Lo primero que sale mal. Con detalles que solo sabe quien estuvo: la hora, lo que llevaba puesto, lo que dijo el otro."},
+   {"hasta": 68, "es": "Se tuerce más", "en": "It gets worse", "que": "Cuando parecía que ya estaba. Aquí el plano se acerca y la música crece."},
+   {"hasta": 80, "es": "El momento", "en": "The moment", "que": "Medio segundo de silencio y lo que lo cambió todo, dicho despacio y sin nada encima."},
+   {"hasta": 100, "es": "Lo que quedó", "en": "What stayed", "que": "Qué es distinto ahora, en una frase. La última imagen se parece a la primera, pero ya significa otra cosa."}],
+  "ojo": "No la resumas: revívela. En presente gana mucho. Y sin moraleja al final."
+ },
+ "documental": {
+  "nombre": {"es": "Una historia real", "en": "A true story"}, "icono": "book-open",
+  "lema": {"es": "Un detalle imposible, y lo que había detrás", "en": "One impossible detail, and what was behind it"},
+  "grupos": ["documental"], "estilos": ["atlas", "expediente", "cine", "editorial"], "dura": [40, 120],
+  "pasos": [
+   {"hasta": 7, "es": "El detalle imposible", "en": "The impossible detail", "que": "Un dato concreto que no encaja: «Salieron 239. Volvieron 18.» En pantalla, solo eso."},
+   {"hasta": 18, "es": "Dónde y cuándo", "en": "Where and when", "que": "Mapa o lugar, y la fecha. Se vuela hasta allí mientras se dice."},
+   {"hasta": 32, "es": "Quién", "en": "Who", "que": "Una persona, no «la gente»: su nombre, su cara o su firma, y qué quería."},
+   {"hasta": 55, "es": "El problema", "en": "The problem", "que": "Lo que lo hacía imposible, con pruebas a la vista: la carta, el plano, la cifra. Cada prueba, una pieza distinta."},
+   {"hasta": 78, "es": "Lo que hicieron", "en": "What they did", "que": "La decisión, paso a paso y cada vez más corta. Que se entienda lo que costó."},
+   {"hasta": 90, "es": "La vuelta", "en": "The turn", "que": "Lo que nadie esperaba. Silencio antes, golpe después."},
+   {"hasta": 100, "es": "Lo que queda hoy", "en": "What remains today", "que": "Un objeto, un sitio o una palabra que sigue aquí. Se cierra con el mismo detalle del principio."}],
+  "ojo": "Cada dato, con su fuente en pequeño. Si dos fuentes no coinciden, se dice. Nunca una cita que no se dijo."
+ },
+ "tutorial": {
+  "nombre": {"es": "Cómo se hace", "en": "How it's done"}, "icono": "list-checks",
+  "lema": {"es": "El resultado primero, y ni un paso de más", "en": "Result first, and not one step extra"},
+  "grupos": ["camara", "producto"], "estilos": ["cuaderno", "senal", "charla", "impacto"], "dura": [20, 60],
+  "pasos": [
+   {"hasta": 8, "es": "Ya hecho", "en": "Already done", "que": "El resultado terminado y funcionando, muy cerca. Se dice en cuánto tiempo o con qué poco."},
+   {"hasta": 16, "es": "Lo que hace falta", "en": "What you need", "que": "Todo en una sola imagen, dos segundos. Sin recitarlo: que se lea."},
+   {"hasta": 60, "es": "Los pasos", "en": "The steps", "que": "Uno por plano, cada uno con un verbo. Las manos, muy cerca. El número del paso, siempre en el mismo sitio."},
+   {"hasta": 80, "es": "Donde falla todo el mundo", "en": "Where everyone fails", "que": "Se para el ritmo. El error común enseñado de verdad, y el gesto que lo evita, a cámara lenta si hace falta."},
+   {"hasta": 100, "es": "En uso", "en": "In use", "que": "El resultado otra vez, pero usándolo. Se pide que lo guarden, si se pide algo: aquí sí tiene sentido."}],
+  "ojo": "Si un paso se entiende sin voz, quita la voz. Tiene que servir a quien lo ve sin sonido y con las manos ocupadas."
+ },
+ "antes_despues": {
+  "nombre": {"es": "Antes y después", "en": "Before and after"}, "icono": "columns-2",
+  "lema": {"es": "De verte y no creerlo, a entender cómo", "en": "From not believing it to seeing how"},
+  "grupos": ["producto", "camara"], "estilos": ["escaparate", "bruto", "cuaderno", "editorial"], "dura": [15, 45],
+  "pasos": [
+   {"hasta": 8, "es": "Un segundo del después", "en": "A second of after", "que": "Se ve un trozo del resultado, no entero. Se corta de golpe."},
+   {"hasta": 25, "es": "El antes, sin piedad", "en": "Before, no mercy", "que": "Lo peor, con luz fea y muy cerca. Cuanto peor esté, mejor vídeo."},
+   {"hasta": 38, "es": "La decisión", "en": "The decision", "que": "Qué se va a cambiar y qué no. Una frase."},
+   {"hasta": 70, "es": "El camino, deprisa", "en": "The way there, fast", "que": "Planos de menos de un segundo, siempre desde el mismo sitio si se puede, siguiendo la música."},
+   {"hasta": 78, "es": "Pausa", "en": "Pause", "que": "Medio segundo en negro o con la mano tapando."},
+   {"hasta": 100, "es": "El después entero", "en": "After, in full", "que": "El mismo encuadre que el antes. Aguanta dos segundos: es lo que la gente ha venido a ver. Después, la comparación deslizando."}],
+  "ojo": "Mismo encuadre antes y después, o la comparación no vale. Y nada de trucar la luz para engañar."
+ },
+ "errores": {
+  "nombre": {"es": "Errores que cometías", "en": "Mistakes you were making"}, "icono": "circle-x",
+  "lema": {"es": "Quien lo ve se reconoce antes de que digas nada", "en": "They see themselves before you say a word"},
+  "grupos": ["camara"], "estilos": ["impacto", "cuaderno", "senal", "charla"], "dura": [20, 50],
+  "pasos": [
+   {"hasta": 10, "es": "El error, pasando", "en": "The mistake, happening", "que": "Se ve a alguien cometiéndolo, sin presentarlo. La primera frase lo nombra."},
+   {"hasta": 38, "es": "El primero y su arreglo", "en": "The first and its fix", "que": "Mal, y enseguida bien, con el mismo encuadre. Tacha y pon encima lo bueno."},
+   {"hasta": 65, "es": "El segundo, más rápido", "en": "The second, faster", "que": "La misma estructura en la mitad de tiempo: ya saben cómo va."},
+   {"hasta": 92, "es": "El que nadie ve", "en": "The one nobody notices", "que": "El más importante, el último. Se avisa antes de que «este lo comete hasta quien sabe»."},
+   {"hasta": 100, "es": "Fuera", "en": "Out", "que": "Una frase que se pueda repetir. Sin resumen."}],
+  "ojo": "Dos o tres errores, nunca siete. Y que el arreglo se pueda hacer hoy."
+ },
+ "explica": {
+  "nombre": {"es": "Por qué pasa", "en": "Why it happens"}, "icono": "lightbulb",
+  "lema": {"es": "Una pregunta de todos los días y un solo dibujo que crece", "en": "An everyday question and one drawing that grows"},
+  "grupos": ["camara", "documental"], "estilos": ["cuaderno", "senal", "atlas", "charla"], "dura": [25, 75],
+  "pasos": [
+   {"hasta": 10, "es": "La pregunta, con su imagen", "en": "The question, with its picture", "que": "Algo que todo el mundo ha visto y nadie ha preguntado en voz alta."},
+   {"hasta": 24, "es": "Lo que crees", "en": "What you think", "que": "La respuesta que daría cualquiera, dicha con respeto."},
+   {"hasta": 34, "es": "Pero", "en": "But", "que": "Un dato o una prueba que la rompe."},
+   {"hasta": 80, "es": "Cómo funciona", "en": "How it works", "que": "Un solo dibujo al que se le van añadiendo partes. Una idea por paso. Aquí va la animación hecha a medida."},
+   {"hasta": 100, "es": "Lo que cambia para ti", "en": "What it means for you", "que": "La próxima vez que lo vean, verán otra cosa. Se vuelve a la imagen del principio."}],
+  "ojo": "Una comparación buena vale más que tres definiciones. Ninguna palabra que haya que buscar."
+ },
+ "mito": {
+  "nombre": {"es": "Eso no es verdad", "en": "That's not true"}, "icono": "ban",
+  "lema": {"es": "Lo que todo el mundo repite, desmontado", "en": "What everyone repeats, taken apart"},
+  "grupos": ["camara", "documental"], "estilos": ["impacto", "bruto", "expediente", "senal"], "dura": [18, 45],
+  "pasos": [
+   {"hasta": 12, "es": "El mito, en serio", "en": "The myth, straight", "que": "Se dice como si fuera cierto, con toda la seguridad del mundo."},
+   {"hasta": 18, "es": "Falso", "en": "False", "que": "Un golpe: sello, tachón o corte seco. Una palabra."},
+   {"hasta": 40, "es": "De dónde sale", "en": "Where it comes from", "que": "Por qué se cree. Quien lo creía no es tonto."},
+   {"hasta": 75, "es": "La prueba", "en": "The proof", "que": "Un documento, un número o hacerlo delante de la cámara. Con su fuente."},
+   {"hasta": 100, "es": "Lo que sí", "en": "What's true", "que": "Con qué se queda la gente en vez del mito. Tiene que ser útil."}],
+  "ojo": "Solo con pruebas de verdad. En salud, dinero o leyes, la fuente en pantalla y sin prometer nada."
+ },
+ "opinion": {
+  "nombre": {"es": "Lo que pienso de…", "en": "My take on…"}, "icono": "megaphone",
+  "lema": {"es": "Una frase incómoda, bien defendida", "en": "One uncomfortable line, well defended"},
+  "grupos": ["camara"], "estilos": ["editorial", "impacto", "charla"], "dura": [20, 60],
+  "pasos": [
+   {"hasta": 10, "es": "La frase incómoda", "en": "The uncomfortable line", "que": "Sin «yo creo que». Entera y clara."},
+   {"hasta": 22, "es": "Por qué yo", "en": "Why me", "que": "Una línea: qué has visto o hecho para poder decirlo."},
+   {"hasta": 42, "es": "Lo mejor del otro lado", "en": "The other side, at its best", "que": "El argumento contrario, dicho como lo diría quien lo defiende."},
+   {"hasta": 85, "es": "La respuesta", "en": "The answer", "que": "Una razón y un ejemplo concreto. No tres."},
+   {"hasta": 100, "es": "La pregunta", "en": "The question", "que": "Una de verdad, de las que se contestan con una historia, no con un sí."}],
+  "ojo": "Contra la idea, nunca contra una persona. La cara llena la pantalla: aquí mandan los ojos."
+ },
+ "lista": {
+  "nombre": {"es": "Los mejores…", "en": "The best…"}, "icono": "trophy",
+  "lema": {"es": "Una clasificación con el primero tapado", "en": "A ranking with number one covered"},
+  "grupos": ["camara", "producto", "documental"], "estilos": ["pop", "bruto", "impacto", "atlas"], "dura": [25, 60],
+  "pasos": [
+   {"hasta": 8, "es": "El primero, tapado", "en": "Number one, covered", "que": "Se dice que el primero no lo adivina nadie. Se ve borroso o a medias."},
+   {"hasta": 65, "es": "Hacia arriba", "en": "On the way up", "que": "Del último al segundo, cada uno con una razón y no un adjetivo. Uno de ellos tiene que dar rabia: por eso comentan."},
+   {"hasta": 72, "es": "Se para", "en": "Hold", "que": "La lista entera a la vista, con el hueco arriba."},
+   {"hasta": 92, "es": "El primero", "en": "Number one", "que": "Con el doble de tiempo que los demás. Se entiende por qué."},
+   {"hasta": 100, "es": "El que falta", "en": "The missing one", "que": "Cuál has dejado fuera a propósito."}],
+  "ojo": "Cinco como mucho. La lista en pantalla todo el rato, para que quien entra a mitad sepa por dónde va."
+ },
+ "resena": {
+  "nombre": {"es": "Lo he probado", "en": "I tried it"}, "icono": "star",
+  "lema": {"es": "Lo bueno, lo que nadie cuenta y para quién es", "en": "The good, what nobody says, and who it's for"},
+  "grupos": ["producto", "camara"], "estilos": ["escaparate", "senal", "charla", "bruto"], "dura": [25, 60],
+  "pasos": [
+   {"hasta": 10, "es": "Medio veredicto", "en": "Half a verdict", "que": "«Lo devolvería, salvo por una cosa.» Con el objeto en la mano."},
+   {"hasta": 22, "es": "Qué es y cuánto vale", "en": "What it is, what it costs", "que": "Una imagen limpia, el nombre y el precio de verdad."},
+   {"hasta": 48, "es": "Lo bueno, usándolo", "en": "The good, in use", "que": "Dos cosas, enseñadas, no dichas."},
+   {"hasta": 72, "es": "Lo que nadie cuenta", "en": "What nobody says", "que": "El fallo, muy cerca y sin adornos. Es lo que hace creíble todo lo demás."},
+   {"hasta": 100, "es": "Para quién", "en": "Who it's for", "que": "Para quién sí y para quién no, en dos columnas. Y se cierra la primera frase."}],
+  "ojo": "Si es colaboración, se dice. No inventes pruebas ni notas de otros."
+ },
+ "anuncio": {
+  "nombre": {"es": "Vender sin que se note", "en": "Sell without selling"}, "icono": "shopping-bag",
+  "lema": {"es": "El problema en una escena y el producto en su sitio", "en": "The problem as a scene, the product in its place"},
+  "grupos": ["producto"], "estilos": ["escaparate", "bruto", "pop", "editorial"], "dura": [12, 35],
+  "pasos": [
+   {"hasta": 15, "es": "La escena que duele", "en": "The scene that hurts", "que": "El problema pasando, sin nombrarlo. Se tiene que reconocer en un segundo."},
+   {"hasta": 28, "es": "Lo de siempre no vale", "en": "The usual doesn't work", "que": "Un plano: lo que ya han probado."},
+   {"hasta": 40, "es": "Aparece", "en": "It shows up", "que": "El producto, solo, con espacio alrededor. Cambia la luz y cambia la música. Un nombre, nada más."},
+   {"hasta": 80, "es": "Tres pruebas", "en": "Three proofs", "que": "Se ve funcionar tres veces, cada una más corta. Un detalle de cerca en cada una."},
+   {"hasta": 100, "es": "Lo que tienes que hacer", "en": "What to do", "que": "Una sola cosa: dónde, cuánto y hasta cuándo si es verdad."}],
+  "ojo": "Ni un superlativo. Nada de «revolucionario». Solo se dice lo que se puede ver o demostrar."
+ },
+ "lanzamiento": {
+  "nombre": {"es": "Presentar algo nuevo", "en": "Launch something"}, "icono": "rocket",
+  "lema": {"es": "Silencio, una silueta y el nombre", "en": "Silence, a silhouette and the name"},
+  "grupos": ["producto"], "estilos": ["escaparate", "cine", "senal", "bruto"], "dura": [15, 45],
+  "pasos": [
+   {"hasta": 18, "es": "La frase", "en": "The line", "que": "Lo que estaba mal hasta hoy, en seis palabras y sobre fondo liso."},
+   {"hasta": 30, "es": "La silueta", "en": "The silhouette", "que": "Un borde, un reflejo, un trozo. Todavía no se ve entero."},
+   {"hasta": 42, "es": "El nombre", "en": "The name", "que": "Entra con el golpe de la música. Entero, girando despacio."},
+   {"hasta": 82, "es": "Tres razones", "en": "Three reasons", "que": "Cada una, un detalle de cerca y tres palabras. El ritmo se acelera."},
+   {"hasta": 100, "es": "Nombre, precio, fecha", "en": "Name, price, date", "que": "Quieto y limpio, dos segundos. Que dé tiempo a hacer una captura."}],
+  "ojo": "La mitad de texto de la que te pide el cuerpo. El vacío es lo que lo hace parecer caro."
+ },
+ "dia": {
+  "nombre": {"es": "Un día conmigo", "en": "A day with me"}, "icono": "sun",
+  "lema": {"es": "Hora a hora, con lo que sale mal", "en": "Hour by hour, including what goes wrong"},
+  "grupos": ["camara"], "estilos": ["diario", "charla", "editorial"], "dura": [25, 75],
+  "pasos": [
+   {"hasta": 8, "es": "El momento raro", "en": "The odd moment", "que": "Lo más inesperado del día, fuera de sitio."},
+   {"hasta": 25, "es": "Empieza", "en": "It begins", "que": "La hora en pantalla y un gesto pequeño, no el despertador."},
+   {"hasta": 60, "es": "Hora a hora", "en": "Hour by hour", "que": "Planos cortos con su sonido de verdad: el café, la puerta, la calle. La voz va por encima, a su aire."},
+   {"hasta": 80, "es": "Lo que sale mal", "en": "What goes wrong", "que": "Aquí se para la música. Es la razón de que alguien se quede."},
+   {"hasta": 100, "es": "De noche", "en": "At night", "que": "Una frase dicha bajito y una imagen quieta."}],
+  "ojo": "Menos lo que haces y más lo que notas. Si se puede cambiar por el día de cualquiera, falta algo."
+ },
+ "respuesta": {
+  "nombre": {"es": "Contesto a un comentario", "en": "Answering a comment"}, "icono": "message-square-reply",
+  "lema": {"es": "Una pregunta real y una respuesta con prueba", "en": "A real question, an answer with proof"},
+  "grupos": ["camara"], "estilos": ["charla", "impacto", "cuaderno"], "dura": [12, 40],
+  "pasos": [
+   {"hasta": 12, "es": "El comentario", "en": "The comment", "que": "En pantalla, tal cual, faltas incluidas. Solo si es de verdad."},
+   {"hasta": 25, "es": "La respuesta corta", "en": "The short answer", "que": "Sí, no o un número. Sin rodeos."},
+   {"hasta": 72, "es": "La prueba", "en": "The proof", "que": "Se hace o se enseña delante de la cámara."},
+   {"hasta": 90, "es": "El matiz", "en": "The nuance", "que": "Cuándo no es así."},
+   {"hasta": 100, "es": "La siguiente", "en": "The next one", "que": "Qué otra pregunta te gustaría que te hicieran."}],
+  "ojo": "Tapa el nombre de quien comenta si no es para bien. Nunca un comentario inventado."
+ },
+ "entrevista": {
+  "nombre": {"es": "Lo mejor de una charla", "en": "The best of a talk"}, "icono": "mic",
+  "lema": {"es": "Una frase que se queda, y lo justo para entenderla", "en": "One line that stays, and just enough to get it"},
+  "grupos": ["camara", "documental"], "estilos": ["editorial", "charla", "cine", "impacto"], "dura": [25, 75],
+  "pasos": [
+   {"hasta": 10, "es": "La frase", "en": "The line", "que": "La más fuerte de la conversación, entera. Si acaba a medias, mejor."},
+   {"hasta": 18, "es": "Quién habla", "en": "Who's talking", "que": "Nombre y una cosa que ha hecho, en pequeño. Nadie lo dice en voz alta."},
+   {"hasta": 30, "es": "La pregunta", "en": "The question", "que": "Resumida en pantalla si quien pregunta tarda."},
+   {"hasta": 80, "es": "La respuesta", "en": "The answer", "que": "Con imágenes de lo que cuenta por encima y vuelta a su cara justo en lo importante."},
+   {"hasta": 100, "es": "La reacción", "en": "The reaction", "que": "Un segundo de quien escucha, o de la persona cuando ya ha dicho la frase y calla."}],
+  "ojo": "No juntes frases para que diga otra cosa. Si cortas por dentro, que siga queriendo decir lo mismo."
+ },
+ "noticia": {
+  "nombre": {"es": "Qué ha pasado", "en": "What just happened"}, "icono": "newspaper",
+  "lema": {"es": "En un minuto, y por qué te importa", "en": "In a minute, and why it matters to you"},
+  "grupos": ["documental", "camara"], "estilos": ["atlas", "senal", "expediente", "editorial"], "dura": [25, 60],
+  "pasos": [
+   {"hasta": 10, "es": "En una frase", "en": "In one line", "que": "Qué ha pasado, con lo que cambia para quien mira. No el titular del periódico."},
+   {"hasta": 30, "es": "Los hechos", "en": "The facts", "que": "Quién, dónde y cuándo, con la fecha y la fuente en pantalla. Mapa, documento o captura real."},
+   {"hasta": 55, "es": "Por qué ahora", "en": "Why now", "que": "La causa, en una línea de tiempo de tres puntos."},
+   {"hasta": 85, "es": "A quién le toca", "en": "Who it affects", "que": "Un ejemplo con números de una persona normal."},
+   {"hasta": 100, "es": "Qué mirar", "en": "What to watch", "que": "La próxima fecha o la señal que dirá si va a mejor o a peor."}],
+  "ojo": "Lo que se sabe y lo que no, por separado. Comprueba la fecha: una noticia vieja hace más daño que ninguna."
+ },
+ "reto": {
+  "nombre": {"es": "A ver si sale", "en": "Let's see if it works"}, "icono": "swords",
+  "lema": {"es": "Una apuesta, unas reglas y un final que no se sabe", "en": "A bet, some rules, and no idea how it ends"},
+  "grupos": ["camara"], "estilos": ["impacto", "pop", "bruto", "diario"], "dura": [25, 75],
+  "pasos": [
+   {"hasta": 10, "es": "La apuesta", "en": "The bet", "que": "Qué vas a intentar y qué pasa si no sale. Algo que cueste."},
+   {"hasta": 20, "es": "Las reglas", "en": "The rules", "que": "Dos o tres, en pantalla. El reloj o el contador empieza y ya no se va."},
+   {"hasta": 50, "es": "Va bien", "en": "Going well", "que": "Rápido. Se coge confianza."},
+   {"hasta": 72, "es": "Va mal", "en": "Going badly", "que": "El primer fallo gordo, entero y sin cortar."},
+   {"hasta": 88, "es": "El último intento", "en": "The last try", "que": "Sin música, sonido real. El contador, enorme."},
+   {"hasta": 100, "es": "Resultado", "en": "Result", "que": "La reacción antes que la explicación. Si has perdido, mejor vídeo."}],
+  "ojo": "El contador siempre a la vista. Nada peligroso, y nunca trucar el resultado."
+ },
+ "caso": {
+  "nombre": {"es": "Cómo lo consiguió", "en": "How they did it"}, "icono": "trending-up",
+  "lema": {"es": "Un número, y las decisiones que hay detrás", "en": "A number, and the decisions behind it"},
+  "grupos": ["camara", "documental", "producto"], "estilos": ["senal", "editorial", "atlas", "escaparate"], "dura": [30, 75],
+  "pasos": [
+   {"hasta": 10, "es": "El número", "en": "The number", "que": "Grande, con la unidad y el plazo. «De 12 a 340 pedidos en cinco meses.»"},
+   {"hasta": 25, "es": "El punto de partida", "en": "Starting point", "que": "Qué había, sin maquillarlo."},
+   {"hasta": 70, "es": "Tres decisiones", "en": "Three decisions", "que": "Qué se hizo y qué se dejó de hacer. Una gráfica que crece con cada una."},
+   {"hasta": 85, "es": "Lo que no funcionó", "en": "What didn't work", "que": "Un intento fallido. Sin esto parece publicidad."},
+   {"hasta": 100, "es": "Lo que te llevas", "en": "What you take away", "que": "La decisión que puede copiar cualquiera mañana."}],
+  "ojo": "Solo números reales y con permiso de quien sale. Si falta uno, se pregunta; no se rellena."
+ },
+ "visita": {
+  "nombre": {"es": "Ven, te lo enseño", "en": "Come, let me show you"}, "icono": "map-pin",
+  "lema": {"es": "Un sitio contado desde lo que no se ve al pasar", "en": "A place, told from what you'd walk past"},
+  "grupos": ["camara", "documental", "producto"], "estilos": ["editorial", "diario", "atlas", "pop"], "dura": [20, 60],
+  "pasos": [
+   {"hasta": 10, "es": "El detalle", "en": "The detail", "que": "Algo muy pequeño y muy cerca, sin decir dónde estás."},
+   {"hasta": 22, "es": "La puerta", "en": "The door", "que": "Se entra sin corte. El nombre y la calle, en pequeño, o un mapa de dos segundos."},
+   {"hasta": 62, "es": "El recorrido", "en": "The walk", "que": "Siempre en la misma dirección. Cada parada, una cosa que oler, tocar o probar."},
+   {"hasta": 82, "es": "Lo que no sale en ningún sitio", "en": "What no one tells you", "que": "La persona que lleva allí toda la vida, la mesa buena, la hora buena."},
+   {"hasta": 100, "es": "Cómo ir", "en": "How to go", "que": "Dirección, precio y mejor hora, quietos dos segundos para la captura."}],
+  "ojo": "El sonido del sitio vale tanto como la imagen: déjalo oír dos segundos sin música."
+ },
+ "detras": {
+  "nombre": {"es": "Lo que no se ve", "en": "What you don't see"}, "icono": "eye",
+  "lema": {"es": "De lo que ve todo el mundo a cómo se hace", "en": "From what everyone sees to how it's made"},
+  "grupos": ["producto", "camara"], "estilos": ["cuaderno", "editorial", "diario", "escaparate"], "dura": [20, 60],
+  "pasos": [
+   {"hasta": 10, "es": "Lo que ve todo el mundo", "en": "What everyone sees", "que": "Perfecto y terminado. Un segundo y medio."},
+   {"hasta": 18, "es": "Marcha atrás", "en": "Rewind", "que": "Se rebobina de verdad hasta el principio."},
+   {"hasta": 65, "es": "Lo que hay detrás", "en": "What's behind", "que": "Tres cosas que nadie imagina: el tiempo, la mano, el fallo. Con su sonido."},
+   {"hasta": 82, "es": "El que no salió", "en": "The one that failed", "que": "El roto, el quemado, el que se tiró. Aguanta el plano."},
+   {"hasta": 100, "es": "Otra vez lo que ve todo el mundo", "en": "What everyone sees, again", "que": "El mismo plano del principio. Ahora se mira de otra manera."}],
+  "ojo": "Las manos cuentan más que las palabras. Si lo puedes contar sin voz, mejor."
+ }
+}

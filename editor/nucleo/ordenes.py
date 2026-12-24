@@ -48,7 +48,7 @@ def preparar(baja: bool = True) -> int:
 # ---------------------------------------------------------------- enseñar cosas
 def comprobar(video: str) -> None:
     """La línea de tiempo en texto: qué hay en cada segundo. Falla si algo del montaje está mal, sin renderizar nada."""
-    from . import mezcla, montar
+    from . import habla, mezcla, montar
     c = montar.compone(video)
     est, mu = c["estilo"], mezcla.musica_de(c)
     di(f"{c['codigo']} · {c['total']:.2f} s · {c['formato']} · estilo {est['id']} · {len(c['planos'])} planos · música: {(mu.get('genero') or mu.get('archivo')) if mu else 'no'}")
@@ -64,6 +64,9 @@ def comprobar(video: str) -> None:
             di(f"        dice: {' '.join(d)}")
     for s in c["sonidos"]:
         di(f"  ♪ {s['en']:6.2f}  {s.get('sonido') or s.get('archivo')}")
+    if (t := c["m"].get("subtitulos")) and isinstance(t, dict) and t.get("traduce"):
+        for f in habla.traducido(c["ws"], t["traduce"])[1]:
+            di(f"  ! sin traducir, {f['en']:.1f} s: {f['t']}")
 
 
 def fotos(video: str, tiempos: list[float], ancho: int = 270) -> Path:
@@ -196,6 +199,7 @@ def main(argv: list[str] | None = None) -> int:
     orden("preparar", "comprueba (e instala) lo que hace falta", video=False)
     orden("estado", "en qué punto está cada vídeo", video=False)
     orden("contexto", "lo que hay que saber antes de editar: canal, marca, gustos y encargo", ("video", {"nargs": "?"}), video=False)
+    orden("guia", "las guías del oficio: editar, jugadas, ganchos, guion… (sin nada, la lista)", ("tema", {"nargs": "?"}), ("detalle", {"nargs": "?"}), video=False)
     orden("material", "qué hay en los clips: lo que se dice, lo que se ve y hojas de fotogramas")
     orden("ver", "un tramo de un clip al detalle: fotogramas, onda y palabras", "clip", ("--de", {"type": float, "default": 0}), ("--a", num))
     orden("buscar", "dónde se dice algo en los clips", "que")
@@ -205,6 +209,7 @@ def main(argv: list[str] | None = None) -> int:
     orden("limpiar", "quita silencios, muletillas, tartamudeos y tomas repetidas del montaje", ("--que", {"default": "silencio,muletilla,tartamudeo,repetida"}), ("--silencio", {"type": float, "default": 0.35}), ("--prueba", si))
     orden("tocar", 'cambia el montaje sin romper lo que cuelga de cada plano: \'{"que": "corta", "t": 3.2}\'', "cambio")
     orden("comprobar", "la línea de tiempo en texto; falla si algo está mal")
+    orden("frases", "lo que se dice en el vídeo ya montado, frase a frase y con su segundo")
     orden("foto", "cómo queda en unos segundos concretos, sin hacer el vídeo", ("tiempos", {"nargs": "+", "type": float}))
     orden("montar", "hace el vídeo", ("--rapido", si), ("--formato", {"choices": list(FORMATOS)}))
     orden("revisar", "control de calidad y hojas para mirarlo", ("--rapido", si))
@@ -260,6 +265,16 @@ def _haz(a) -> int | None:
         estado()
     elif o == "contexto":
         di(canal.contexto(v))
+    elif o == "guia":
+        from . import guias
+        di(guias.guia(a.tema, a.detalle))
+    elif o == "frases":
+        from . import habla, montar
+        ws = montar.compone(v)["ws"]
+        for x in habla.frases(ws):
+            di(f"[{x['en']:6.2f}–{x['fin']:6.2f}] {x['t']}")
+        if not ws:
+            di("No se dice nada")
     elif o == "material":
         from . import vistas
         vistas.material(v)

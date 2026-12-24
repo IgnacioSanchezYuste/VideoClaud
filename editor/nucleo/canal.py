@@ -31,7 +31,7 @@ PERFIL = {
     "auto.preguntar": ("si", None, True), "auto.montar": ("si", None, False), "auto.ideas": ("si", None, False), "auto.dia": ("uno", DIAS, "lunes"), "auto.numeros": ("si", None, True), "auto.hora": ("t", None, "20:00"), "auto.copia": ("si", None, False),
 }
 MARCA = {"nombre", "usuario", "web", "logo", "logo_claro", "color", "color2", "voz", "idioma", "lema", "fuentes", "paleta"}
-ENCARGO = {"cuenta", "objetivo", "publico", "formato", "duracion", "estilo", "paleta", "ritmo", "voz", "musica", "subtitulos", "cta", "incluye", "evita", "referencia", "propuesta", "cuantos", "idioma", "fuente", "gancho"}
+ENCARGO = {"cuenta", "objetivo", "publico", "formato", "duracion", "estilo", "paleta", "ritmo", "voz", "musica", "subtitulos", "cta", "incluye", "evita", "referencia", "propuesta", "cuantos", "idioma", "fuente", "gancho", "forma"}
 
 
 # ---------------------------------------------------------------- canales
@@ -257,6 +257,9 @@ def contexto(video: str | None = None) -> str:
         partes.append(_md(f"El encargo de {c}: {f['titulo']}", [("Situación", TIPOS.get(f["tipo"])), ("De qué va", e.get("cuenta")), ("Para conseguir", e.get("objetivo")), ("Público", e.get("publico")), ("Primera frase que quiere", e.get("gancho")), ("Formato", e.get("formato") or p["formato"]),
                       ("Duración", f"{e.get('duracion') or p['duracion']} s, más o menos"), ("Estilo", "el que mejor le vaya: elígelo tú" if e.get("estilo") in (None, "", "auto") else e["estilo"]), ("Paleta", e.get("paleta")), ("Ritmo", e.get("ritmo")), ("Voz", e.get("voz")), ("Música", e.get("musica")), ("Subtítulos", e.get("subtitulos")),
                       ("Tiene que salir", e.get("incluye")), ("Que no salga", e.get("evita")), ("Al final se pide", e.get("cta") or p["cta"]), ("Referencia", e.get("referencia")), ("Cuántos cortos", e.get("cuantos")), ("Idioma", e.get("idioma") or p["idioma"]), ("Otra versión de", f.get("version_de") and f"{f['version_de']}: {f.get('que')}")]))
+        if e.get("forma") not in (None, "", "auto"):
+            from .guias import forma
+            partes.append("## La forma que ha elegido\n" + forma(e["forma"], e.get("duracion") or p["duracion"]))
         if prop:
             partes.append(_md("La dirección que ha elegido", [(k, prop.get(k)) for k in ("titulo", "gancho", "estructura", "estilo", "por_que")]))
         hay = clips(c)

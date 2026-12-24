@@ -30,6 +30,26 @@ def frases(ws: list[dict], hueco: float = 0.7) -> list[dict]:
     return salen
 
 
+def traducido(ws: list[dict], tabla: dict) -> tuple[list[dict], list[dict]]:
+    """Lo mismo que se dice, en otro idioma: {frase: su traducción}. Cada una ocupa el tiempo de la suya. Devuelve también las que faltan."""
+    llave = lambda s: "".join(llana(x) for x in s.split())
+    tabla, salen, faltan = {llave(k): v for k, v in tabla.items()}, [], []
+    for f in frases(ws):
+        suyas, x = ws[f["i"] : f["j"]], tabla.get(llave(f["t"]))
+        if x is None:
+            faltan.append(f)
+            salen += suyas
+            continue
+        ps = x.split()
+        largo, a = sum(len(p) + 1 for p in ps), f["en"]
+        for p in ps:
+            b = a + (f["fin"] - f["en"]) * (len(p) + 1) / largo
+            de = min(suyas, key=lambda w: abs(w["en"] + w["fin"] - a - b))
+            salen.append({**de, "t": p, "en": round(a, 3), "fin": round(b, 3)})
+            a = b
+    return salen, faltan
+
+
 def _igual(a: list[str], b: list[str]) -> float:
     return difflib.SequenceMatcher(None, "".join(a), "".join(b), autojunk=False).ratio()
 

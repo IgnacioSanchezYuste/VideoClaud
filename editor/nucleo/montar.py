@@ -12,8 +12,8 @@ from pathlib import Path
 
 import numpy as np
 
-from . import camara, color, estilos, medios, mezcla, musica, vision, voz
-from .comun import APP, FORMATOS, FPS, Fallo, a_medias, acaba, aviso, busca, carpeta, codigo_de, corre, di, escribe, extension, ffmpeg, huella, huella_archivo, lee, nombra, sitio, url
+from . import camara, color, estilos, habla, medios, mezcla, musica, vision, voz
+from .comun import APP, FORMATOS, FPS, Fallo, a_medias, acaba, aviso, busca, carpeta, codigo_de, corre, de_url, di, escribe, extension, ffmpeg, huella, huella_archivo, lee, nombra, sitio, url
 from .texto import transcribe
 
 VERSION = 8  # súbela si cambia cómo se hacen los planos: invalida la caché
@@ -374,17 +374,19 @@ def subtitulos(m: dict, planos: list[dict], ws: list[dict], voces: list[dict], d
     cfg = m.get("subtitulos", {})
     if cfg is False:
         return []
+    if isinstance(cfg, dict) and cfg.get("traduce"):
+        ws, _ = habla.traducido(ws, cfg["traduce"])
     cfg = {**est["subtitulos"], **(cfg if isinstance(cfg, dict) else {})}
     claves, fuera = {_plana(c) for c in cfg.get("resaltar", [])}, {_plana(k): v for k, v in cfg.get("corrige", {}).items()}
     tope, letras, idioma = cfg.get("palabras", 4), cfg.get("letras", 20), m.get("idioma", "*")
     por = {"p": {p["n"]: p for p in planos}, "v": dict(enumerate(voces)), "d": dict(enumerate(dichos))}
-    habla = getattr(extension(), "quien", lambda clase, origen, w: origen.get("quien"))
+    de_quien = getattr(extension(), "quien", lambda clase, origen, w: origen.get("quien"))
     grupos, tandas = [], []
     for w in ws:
         origen = por[w["de"][0]][w["de"][1]]
         if origen.get("subtitulos" if w["de"][0] == "p" else "subtitulo", True) is False:
             continue
-        quien = habla(w["de"][0], origen, w)
+        quien = de_quien(w["de"][0], origen, w)
         k = (w["de"], quien)
         if not tandas or tandas[-1][0] != k:
             tandas.append((k, []))
@@ -455,12 +457,22 @@ def _parecido(k: str, hay) -> str:
     return f" ¿Querías «{c[0]}»?" if c else ""
 
 
-def valida(e: dict, donde: str) -> None:
-    """Un campo mal escrito no se ignora: se dice cuál, y cuáles hay."""
+def _propios(dir_: Path) -> list[Path]:
+    """Las piezas hechas a medida: las de este vídeo y las del canal."""
+    return [f for d in (dir_ / "escenas", sitio().raiz / "marca/piezas") if d.exists() for f in sorted(d.glob("*.js"))]
+
+
+def valida(e: dict, donde: str, propias: str = "") -> None:
+    """Un campo mal escrito no se ignora: se dice cuál, y cuáles hay. `propias`: el código de las piezas hechas a medida."""
     cat = _catalogo()
-    f = cat.get(e.get("tipo"))
+    f, tipo = cat.get(e.get("tipo")), str(e.get("tipo"))
     if not f:
-        return  # una pieza propia del canal, o una que no existe: eso lo dice la página
+        if re.search(rf"\b{re.escape(tipo)}\b['\"]?\s*[(:,}}]", propias):
+            return
+        piezas = {k: x for k, x in cat.items() if k[0] != "_"}
+        cerca = dict.fromkeys([*difflib.get_close_matches(tipo, piezas, 3, 0.6), *[k for k, x in piezas.items() if len(tipo) > 3 and tipo.lower()[:6] in _plana(json.dumps([x["nombre"], x["que"]], ensure_ascii=False))]])
+        cuales = " o ".join(f"«{k}» ({piezas[k]['que']['es']})" for k in list(cerca)[:3])
+        raise Fallo(f"{donde}: no existe la pieza «{tipo}»." + (f" ¿Será {cuales}?" if cerca else f" Hay: {', '.join(piezas)}"))
     libres = set(cat["_comunes"]) | {"tipo", "o", "al"}
     for k, x in e.items():
         if k in libres:
@@ -533,16 +545,16 @@ def compone(video: str, m: dict | None = None, formato: str | None = None) -> di
     sueltas = [dict(e, o=[-1, j]) for j, e in enumerate(m.get("elementos", []))] + [dict(e, plano=p["n"], o=[p["n"] - 1, j]) for p in planos for j, e in enumerate(p.get("piezas", []))]
     # Lo que el estilo lleva todo el rato (bandas de cine, visor…), salvo que se diga que no: "estilo": {"id": "cine", "siempre": false}
     sueltas = [{"en": 0, "dura": total, **e, "o": None, "capa": -1} for e in est["siempre"]] + sueltas
-    elementos = []
+    elementos, propias = [], "\n".join(f.read_text("utf-8") for f in [*_propios(dir_), *map(de_url, [*getattr(ext, "MODULOS", []), *est.get("modulos", [])])] if f)
     for e in sueltas:
         if o := e.get("o"):
-            valida(e, f"Plano {o[0] + 1}, pieza {o[1] + 1}" if o[0] >= 0 else f"Pieza {o[1] + 1}")
+            valida(e, f"Plano {o[0] + 1}, pieza {o[1] + 1}" if o[0] >= 0 else f"Pieza {o[1] + 1}", propias)
         e = _interior(situa(e, planos, total, ws), ws)
         if e["dura"] > 0:
             elementos.append(_archivos(e, codigo, usados, insertos, (e["en"], e["dura"])))
     for p in planos:
         if "escena" in p:
-            valida(p["escena"], f"Plano {p['n']}")
+            valida(p["escena"], f"Plano {p['n']}", propias)
             e = _interior({"en": p["en"], **p["escena"]}, ws)
             p["escena_"] = _archivos({k: v for k, v in e.items() if k != "en" or "en" in p["escena"]}, codigo, usados, insertos, (p["en"], p["nf"] / FPS))
     if hasattr(ext, "elementos"):
@@ -635,8 +647,7 @@ def datos_capa(c: dict, W: int, H: int) -> dict:
         clips_ = [(huella_archivo(x["ruta"]), x["de"], x["v"], x["f0"]) for x in c["insertos"] if f'"k": {x["k"]}, "w"' in s]
         return huella(s, [huella_archivo(p) for p in c["usados"] if url(p) in s], clips_, extra)
 
-    propios = [f for d in (c["dir"] / "escenas", sitio().raiz / "marca/piezas") if d.exists() for f in sorted(d.glob("*.js"))]
-    ext = getattr(extension(), "MODULOS", [])
+    propios, ext = _propios(c["dir"]), getattr(extension(), "MODULOS", [])
     planos = [{"n": p["n"], "f0": p["f0"], "nf": p["nf"], "en": p["en"], "clase": p["clase"], "dom": p["dom"], "marco": p.get("marco"), "persona": p.get("persona"), "cara": p.get("cara"),
                **({"entra": p["entra"]} if p.get("entra") else {}), **({"e": p["escena_"]} if p["clase"] == "escena" else {}), "h": firma(p.get("escena_"), "") if p["clase"] == "escena" else clave(p, W, H, p["sigue"]) + firma(p.get("marco"))} for p in c["planos"]]
     est = {k: v for k, v in c["estilo"].items() if k in ("id", "clase", "vars", "mov", "hojas", "modulos")}

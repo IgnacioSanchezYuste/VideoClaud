@@ -198,6 +198,9 @@ def revisa(video: str, rapido: bool = False) -> dict:
     hojas = [hoja_revision(v, tiempos[:40], obra / "revision_cortes.png"), hoja_revision(v, [*medios_, (total - 0.1, "final")][:40], obra / "revision_planos.png")]
     c = curva(l)
     unicos = lambda xs: list({x["que"]: x for x in xs}.values())
+    if isinstance(m.get("subtitulos"), dict) and m["subtitulos"].get("traduce"):
+        for f in habla.traducido(l.get("dicho", []), m["subtitulos"]["traduce"])[1]:
+            quizas(f"Falta traducir: «{f['t']}»", f"Not translated yet: “{f['t']}”", f["en"])
     mal, ojo = unicos(mal), unicos(ojo)
     # Una nota orientativa: lo que falla pesa, lo dudoso menos, y los valles de atención también
     valles = sum(x < 0.16 for x in c[1:-2]) / max(1, len(c))

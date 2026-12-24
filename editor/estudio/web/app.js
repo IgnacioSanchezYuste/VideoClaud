@@ -102,7 +102,7 @@ async function anda() {
   const [que, id, sub] = location.hash.slice(2).split('/'), hoja = $('#hoja')
   if (!estado.canal || !estado.idioma || estado.faltan.includes('que') || que === 'bienvenida') { if (que !== 'bienvenida') history.replaceState(null, '', '#/bienvenida'); document.body.className = 'solo'; cierraVideo(); return bienvenida(hoja, async () => { await carga(); document.body.className = ''; location.hash === '#/inicio' ? anda() : (location.hash = '#/inicio') }) }
   if (que !== 'video') cierraVideo()
-  document.body.classList.remove('solo'); document.body.classList.toggle('dentro', que === 'video'); document.body.classList.toggle('pregunta', que === 'nuevo')
+  document.body.classList.remove('solo'); document.body.classList.toggle('dentro', que === 'video'); document.body.classList.toggle('preguntando', que === 'nuevo')
   barra(); sugiere()
   hoja.scrollTop = 0
   if (que === 'video') await abreVideo(hoja, id, sub); else if (que === 'nuevo') entrevista(hoja, id || 'clips', sub); else await ({ videos, ideas, resultados, marca, ajustes }[que] || inicio)(hoja)

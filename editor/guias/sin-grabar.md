@@ -1,0 +1,60 @@
+# Un vídeo entero sin grabar nada
+
+Voz de IA, escenas dibujadas, mapas, documentos, fotos libres y música compuesta. Hecho con ganas gana a mucho vídeo grabado; hecho con prisa es relleno. La diferencia está en tener **algo concreto que enseñar en cada frase**.
+
+## 1. Saber de qué se habla
+- Si hay internet, busca. Dos fuentes que no se copien entre sí para cada dato. Apunta de dónde sale cada uno: irá en pantalla.
+- Quédate con lo concreto y raro: un nombre, una hora, un precio, un objeto. Con diez datos corrientes no hay vídeo; con tres raros, sí.
+- Si la persona te ha pasado un texto o un enlace, esa es la historia. No la cambies por otra.
+- Lo que no puedas confirmar no se dice, o se dice que no se sabe.
+
+## 2. El texto
+Sigue `vc guia guion` y la forma que toque (`vc guia estructuras`). Para que una voz de IA suene bien:
+- Una idea por frase, y frases de 5 a 14 palabras. Alterna largas y muy cortas.
+- Números, siglas y nombres raros, como se dicen: «mil quinientos diecinueve», «ce o dos», «Maicrosoft».
+- Nada de paréntesis ni de guiones. Los puntos son las pausas; `respira` añade medio segundo donde haga falta.
+- Léelo en voz alta. Si suena a enciclopedia o a anuncio, otra vez.
+
+## 3. Una imagen para cada frase
+Reparte el texto: un plano por frase, con `narra`. La duración sale sola. Para cada uno decide **qué se ve que no se pueda oír**:
+
+| lo que se dice | lo que se ve |
+|---|---|
+| un sitio, un viaje | `mapa` que vuela hasta allí, con su ruta |
+| una cifra | `dato` enorme; si se compara, `barras` o `linea`; si son personas, `proporcion` |
+| un papel, una ley, una carta | `documento` con la frase subrayada, y la fuente |
+| una persona | su foto recortada sobre papel, con el nombre |
+| una época | foto de archivo tratada, `fecha`, una portada (`periodico`) |
+| cómo funciona algo | un dibujo hecho para eso: `vc guia propia` |
+| una idea sin imagen | una frase sola en pantalla, muy grande. Una vez, no tres |
+| una conversación | `chat` o `correo`, con «Recreación» |
+
+Así queda el principio de uno:
+
+```json montaje
+{
+  "estilo": "atlas",
+  "narracion": {"voz": "bruno", "velocidad": 1.02},
+  "musica": {"partes": [{"en": 0, "pasa": "suave"}, {"plano": 3, "pasa": "fuerte"}]},
+  "planos": [
+    {"escena": {"tipo": "dato", "hasta": 239, "texto": "salieron", "fuente": "Archivo General de Indias"}, "narra": "Salieron doscientos treinta y nueve.", "respira": 0.3},
+    {"escena": {"tipo": "mapa", "vista": "ES", "puntos": [{"lugar": [-6.35, 36.78], "t": "Sanlúcar"}]}, "narra": "De un pueblo de Cádiz, en cinco barcos.", "entra": "normal", "piezas": [{"tipo": "fecha", "texto": "1519", "en": 0.4}]},
+    {"escena": {"tipo": "titular", "texto": "Volvieron *18*"}, "narra": "Volvieron dieciocho.", "entra": "fuerte", "respira": 0.6}
+  ]
+}
+```
+
+## 4. Que no parezca un pase de diapositivas
+- Ninguna escena igual a la anterior: cambia el tamaño, el fondo y de dónde entra. Mapa, papel, número, foto, dibujo: alterna.
+- Algo se mueve siempre, aunque sea despacio. Las fotos, con `encuadre` que se acerca o se desplaza; las importantes, por capas (`"persona"` las separa del fondo).
+- Encadena: que lo último de una escena sea lo primero de la siguiente (el punto del mapa se vuelve el punto de la gráfica).
+- Las transiciones, en los cambios de capítulo. Entre frases, corte.
+- Efectos de sonido de lo que se ve: el papel, el sello, el viento, el mar.
+- Los subtítulos sobran en las escenas que ya llevan escrito lo que se dice.
+
+## 5. Imágenes de verdad
+`vc archivo "tema en inglés"` busca fotos y vídeos libres; mira la hoja antes de elegir y baja con `vc bajar`. Nada de gente sonriendo a cámara: busca el objeto, el sitio, el archivo histórico. Los que piden crédito salen solos en el texto para publicar.
+Si no aparece nada bueno, dibújalo. Una foto floja es peor que un dibujo bien hecho.
+
+## 6. Mirarlo y entregarlo
+Igual que cualquier otro: pasos 6 y 7 de `vc guia editar`. Fíjate sobre todo en si la voz dice bien los nombres propios: si uno suena mal, escríbelo como se pronuncia.

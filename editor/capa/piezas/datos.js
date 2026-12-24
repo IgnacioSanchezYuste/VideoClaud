@@ -43,7 +43,7 @@ export default {
     const de = e.desde ?? 0, dura = e.cuenta ?? Math.min(1.3, Math.max(0.6, e.dura * 0.45))
     return {
       n, d, texto: true,
-      listo() { const m = e.tam ?? (ctx.movil ? 330 : 260); txt.style.fontSize = '100px'; txt.style.fontSize = Math.floor(Math.min(m, (w * (e.tarjeta ? 0.88 : 0.98) * 100) / txt.offsetWidth)) + 'px' },
+      listo() { const m = e.tam ?? (ctx.movil ? 330 : 260) * (ctx.hueco(e).escena && !e.tarjeta ? 1.85 : 1); txt.style.fontSize = '100px'; txt.style.fontSize = Math.floor(Math.min(m, (w * (e.tarjeta ? 0.88 : 0.98) * 100) / txt.offsetWidth)) + 'px' },
       pinta(t) {
         const k = rampa(t, 0.05, 0.05 + dura), f = ctx.aparece(d, e, t, { desde: 0.86, sube: 30 }); let g = ''
         if (r) g = r.pon(k); else { const x = mezcla(de, v, curva.sale5(k)); g = cifra(x, dec, ctx.idioma); const s = [...txt.childNodes].find((y) => y.nodeType === 3); s.data = g }
