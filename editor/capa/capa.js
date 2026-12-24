@@ -135,7 +135,7 @@ window.preparar = async (datos, video) => {
     e.ya = e.en <= 0.05 && e.ya !== false
     let v
     try { v = await tipos[e.tipo](e, { ...ctx, r: N.azar(`${e.tipo}${i}${e.semilla ?? ''}`), semilla: (e.semilla ?? 0) + (typeof i === 'number' ? i : 500 + +i.slice(1)) * 17 + 3 }) } catch (x) { throw Error(`La pieza «${e.tipo}» del segundo ${pon(e.en)} falla: ${x.message}`) }
-    v.n.classList.add('el')
+    v.n.classList.add('el'); v.n.dataset.i = i // la vista previa de la app sabe así qué se ha tocado
     if (e.enPlano || planoDe(e)?.clase === 'escena' || sobreTelon(e, planoDe(e))) v.n.classList.add('en-escena')
     const T = tonoDe(e); if (T) v.n.classList.add('tono', 'tono-' + T)
     if (e.enPlano) v.luz ??= luz(ctx.vars(e)['--fondo'])
@@ -307,3 +307,4 @@ window.preparar = async (datos, video) => {
 }
 const rgb = (c) => { const n = parseInt(c.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255].map((v) => v / 255) }
 window.listo = true
+if (location.hash === '#previa') import('./previa.js' + version)

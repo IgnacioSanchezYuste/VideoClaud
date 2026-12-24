@@ -142,6 +142,35 @@ def mide(p: Path) -> dict:
     return json.loads(re.findall(r"\{[^{}]*\"input_i\"[^{}]*\}", s)[-1])  # según la versión de ffmpeg, detrás viene más texto o no
 
 
+def lufs(x: np.ndarray) -> float:
+    """Volumen percibido (BS.1770 con la curva aproximada). Para la vista previa: tarda milésimas y se queda a medio decibelio."""
+    from .musica import _k
+    b, e = SR * 10, []
+    for i in range(0, max(1, len(x)), b):
+        y = x[i : i + b]
+        if len(y) < SR // 5:
+            break
+        y = np.fft.irfft(np.fft.rfft(y, axis=0) * _k(np.fft.rfftfreq(len(y), 1 / SR))[:, None], len(y), axis=0)
+        p = SR // 10
+        e.append((y[: len(y) // p * p] ** 2).sum(1).reshape(-1, p).mean(1))
+    if not e:
+        return -90.0
+    e = np.concatenate(e)
+    e = np.convolve(e, np.ones(4) / 4, "valid") if len(e) >= 4 else e
+    e = e[e > 10 ** ((-70 + 0.691) / 10)]
+    if not len(e):
+        return -90.0
+    e = e[e > e.mean() * 0.1]
+    return float(10 * np.log10(e.mean()) - 0.691)
+
+
+def acaba_ya(x: np.ndarray, final: Path) -> None:
+    """Lo mismo que `acaba`, a ojo: es para oír la vista previa sin esperar."""
+    from .musica import limita
+    n = lufs(x)
+    escribe_wav(final, limita(x * db(min(30.0, -14 - n)), 0.88) if n > -60 else x)
+
+
 def acaba(crudo: Path, final: Path) -> dict:
     """Dos pasadas de loudnorm y un limitador: −14 LUFS y −1 dB de pico, lo que piden las redes."""
     m = mide(crudo)

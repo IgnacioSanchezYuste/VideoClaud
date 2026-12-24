@@ -9,7 +9,7 @@ export const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '.
 
 /** El de Playwright va mucho más deprisa; si no está, el Edge o el Chrome del ordenador. */
 export async function navegador(opciones = {}) {
-  const args = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--force-color-profile=srgb', '--autoplay-policy=no-user-gesture-required', ...(opciones.args || [])]
+  const args = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--force-color-profile=srgb', '--autoplay-policy=no-user-gesture-required', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost', ...(opciones.args || [])]
   const intentos = [{}, { channel: 'msedge' }, { channel: 'chrome' }]
   if (process.env.VC_NAVEGADOR) intentos.unshift({ executablePath: process.env.VC_NAVEGADOR })
   let fallo

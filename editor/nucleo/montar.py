@@ -197,7 +197,7 @@ def plano(p: dict, W: int, H: int, cache: Path, sigue: int = 0) -> tuple[Path, P
     if s.exists() and (not r or r.exists()):
         return s, r
     todo = nf + sigue
-    codec = ["-r", FPS, *(["-g", 15] if min(W, H) < 1080 else []), "-c:v", "libx264", "-preset", "veryfast", "-crf", 14, "-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709",
+    codec = ["-r", FPS, *(["-g", 15, "-c:v", "libx264", "-preset", "ultrafast", "-crf", 16] if min(W, H) < 1080 else ["-c:v", "libx264", "-preset", "veryfast", "-crf", 14]), "-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709",
              "-color_trc", "bt709", "-color_range", "tv", "-video_track_timescale", 30000]
     tmp, tmp2 = a_medias(s), a_medias(r) if r else None
     fin = f"tpad=stop_mode=clone:stop_duration={3 + sigue / FPS:.2f},trim=end_frame={todo},setsar=1,format=yuv420p"
@@ -620,18 +620,49 @@ def _une(trozos: list[Path], sale: Path) -> Path:
 def _planos(c: dict, W: int, H: int) -> list[tuple[Path, Path | None]]:
     cache = c["obra"] / "cache"
     cache.mkdir(parents=True, exist_ok=True)
-    with ThreadPoolExecutor(3) as ex:
+    with ThreadPoolExecutor(4) as ex:
         return list(ex.map(lambda p: plano(p, W, H, cache, p["sigue"]), c["planos"]))
 
 
-def _mascaras(c: dict, trozos: list, fino: bool) -> dict[int, Path]:
-    """n de plano → vídeo en gris con la silueta, del mismo largo que el plano."""
+def _mascaras(c: dict, trozos: list, fino: bool, ya: bool = False) -> dict[int, Path]:
+    """n de plano → vídeo en gris con la silueta, del mismo largo que el plano. Con `ya`, si falta la de un plano recién recortado, la de antes."""
     salen = {}
     for p, (s, _) in zip(c["planos"], trozos):
         if p["masc"]:
             t = [(a - p["f0"], b - p["f0"]) for a, b in p["masc"]]
-            salen[p["n"]] = vision.mascara(s, t, s.with_name(f"m_{s.stem[2:]}_{huella(1, t, fino)}.mp4"), fino)
+            sale = s.with_name(_nombre_mascara(p, s.stem[2:], fino))
+            if ya and not sale.exists() and (g := _mascara_prima(p, s.parent, fino)):
+                de, f = g
+                x = sale.with_name(f"mm_{huella(sale.name, de, f.name)}.mp4")
+                if not x.exists():
+                    tmp, antes = a_medias(x), f"tpad=start={-de}:start_mode=clone," if de < 0 else f"trim=start_frame={de},setpts=PTS-STARTPTS," if de else ""
+                    ffmpeg("-i", f, "-vf", f"{antes}tpad=stop_mode=clone:stop_duration=20,trim=end_frame={p['nf']}", "-frames:v", p["nf"], "-c:v", "libx264", "-preset", "ultrafast", "-crf", 14, "-pix_fmt", "yuv420p", tmp)
+                    acaba(tmp, x)
+                salen[p["n"]] = x
+                continue
+            salen[p["n"]] = vision.mascara(s, t, sale, fino)
+            escribe(sale.with_suffix(".json"), {"es": _es_mascara(p, fino), "de": p["de"], "a": p["a"]})
     return salen
+
+
+def _nombre_mascara(p: dict, clave_: str, fino: bool) -> str:
+    return f"m_{clave_}_{huella(1, [(a - p['f0'], b - p['f0']) for a, b in p['masc']], fino)}.mp4"
+
+
+def _es_mascara(p: dict, fino: bool) -> str:
+    return huella(fino, str(p.get("ruta")), {k: p.get(k) for k in ("velocidad", "encuadre", "estabilizar", "fondo", "abajo", "congela")})
+
+
+def _mascara_prima(p: dict, cache: Path, fino: bool) -> tuple[int, Path] | None:
+    """La silueta ya hecha del mismo clip con otros cortes que más se parezca, y en qué fotograma suyo empieza este plano."""
+    es, mejor = _es_mascara(p, fino), (0.3, None)
+    for f in cache.glob("m_*.json"):
+        d = lee(f, {})
+        if d.get("es") == es and (g := f.with_suffix(".mp4")).exists():
+            comun_ = min(d["a"], p["a"]) - max(d["de"], p["de"])
+            if comun_ > mejor[0]:
+                mejor = (comun_, (round((p["de"] - d["de"]) / p.get("velocidad", 1) * FPS), g))
+    return mejor[1]
 
 
 def monta(video: str, rapido: bool = False, hasta: float | None = None, avance=lambda x, que: None, formato: str | None = None) -> Path:
@@ -717,7 +748,7 @@ def pinta(c: dict, W: int, H: int, trozos: list, base: Path, avance=lambda x, qu
     for p in c["planos"]:
         if p["n"] in mask and (t := _junta([x for a, b in p["masc"] for x in en(a, b)])):
             tareas.append((mask[p["n"]], [[a - p["f0"], b - p["f0"]] for a, b in t], cuadros / "mascara", "", 3, p["f0"]))
-    with ThreadPoolExecutor(3) as ex:
+    with ThreadPoolExecutor(4) as ex:
         list(ex.map(lambda t: vision.cuadros(*t), tareas))
         list(ex.map(lambda x: _fotos_inserto(x, cuadros / f"x{x['k']}", solo), c["insertos"]))
     encargo = a_medias(obra / "capa.json")
@@ -779,29 +810,45 @@ def foto(video: str, tiempos: list[float], ancho: int = 540, m: dict | None = No
     return salen
 
 
-def vista(video: str, m: dict | None = None) -> dict:
+def adelanta(video: str, m: dict | None = None) -> None:
+    """Deja hecho lo más lento de la vista previa (música y siluetas), que puede ir preparándose mientras se sigue tocando."""
+    c = compone(video, m)
+    F = FORMATOS[c["formato"]]
+    with ThreadPoolExecutor(1) as ex:
+        va = ex.submit(lambda: _mascaras(c, _planos(c, F["ancho"] // 2, F["alto"] // 2), False)) if any(p["masc"] for p in c["planos"]) else None
+        if mu := mezcla.musica_de(c):
+            mezcla._musica(c, mu, c["total"] - mu.get("en", 0))
+        if va:
+            va.result()
+
+
+def vista(video: str, m: dict | None = None, ya: bool = False) -> dict:
     """La vista previa del Estudio: los planos y el sonido en un solo archivo pequeño. Lo demás lo pinta el navegador encima con
-    el mismo código, así que se ve igual que el final sin esperar a renderizar."""
+    el mismo código, así que se ve igual que el final sin esperar a renderizar. Con `ya`, si la música o las siluetas de esta
+    versión no están todavía, se ponen las de antes (`provisional`)."""
     c = compone(video, m)
     F, cs = FORMATOS[c["formato"]], capas(c)
     W, H = F["ancho"] // 2, F["alto"] // 2
     obra = c["obra"] / "vista"
     obra.mkdir(parents=True, exist_ok=True)
-    h_im = huella(VERSION, W, H, cs, [(clave(p, W, H, p["sigue"]), p["masc"]) for p in c["planos"]])
-    h_so = mezcla.huella_sonido(c)
+    cache = c["obra"] / "cache"
+    ya_im = ya and any(p["masc"] and not (cache / _nombre_mascara(p, clave(p, W, H, p["sigue"]), False)).exists() and _mascara_prima(p, cache, False) for p in c["planos"])
+    ya_so = ya and not mezcla.lista(c)
+    h_im = huella(VERSION, W, H, cs, [(clave(p, W, H, p["sigue"]), p["masc"]) for p in c["planos"]], bool(ya_im))
+    h_so = huella(mezcla.huella_sonido(c), "previa", ya_so)
     im, so, junto = obra / f"i_{h_im}.mp4", obra / f"s_{h_so}.wav", obra / f"v_{huella(h_im, h_so)}.mp4"
 
     def imagen():
         trozos = _planos(c, W, H)
         if len(cs) > 1:
-            trozos = _apila(c, trozos, _mascaras(c, trozos, False), cs, W, H)
+            trozos = _apila(c, trozos, _mascaras(c, trozos, False, bool(ya_im)), cs, W, H)
         tmp = a_medias(im)
         _une([s for s, _ in trozos], tmp)
         acaba(tmp, im)
 
     if not junto.exists():
         with ThreadPoolExecutor(2) as ex:
-            for x in [ex.submit(imagen)] * (not im.exists()) + [ex.submit(mezcla.sonoriza, c, so)] * (not so.exists()):
+            for x in [ex.submit(imagen)] * (not im.exists()) + [ex.submit(mezcla.sonoriza, c, so, previa=True, ya=ya_so)] * (not so.exists()):
                 x.result()
         tmp = a_medias(junto)
         ffmpeg("-i", im, "-i", so, "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", tmp)
@@ -818,7 +865,7 @@ def vista(video: str, m: dict | None = None) -> dict:
     limpio = lambda x: {k: (v.name if isinstance(v, Path) else dict(v, ruta=v["ruta"].name) if k == "oye" else v) for k, v in x.items() if k not in ("abajo", "x", "palabras", "escena_", "masc", "dom", "cara", "piezas")}
     return {"video": c["codigo"], "archivo": url(junto), "total": c["total"], "formato": c["formato"], "capa": datos_capa(c, F["ancho"], F["alto"]), "planos": [limpio(p) for p in c["planos"]],
             "dichos": [limpio(d) for d in c["dichos"]], "voces": [limpio(v) for v in c["voces"]], "sonidos": c["sonidos"], "elementos": c["elementos"], "dicho": [{k: w[k] for k in ("t", "en", "fin", "de")} for w in c["ws"]],
-            "estilo": c["estilo"]["id"], "musica": mezcla.musica_de(c)}
+            "estilo": c["estilo"]["id"], "musica": mezcla.musica_de(c), "provisional": bool(ya_im or ya_so)}
 
 
 def _apila(c: dict, trozos: list, mask: dict, cs: list[str], W: int, H: int) -> list:
@@ -843,9 +890,9 @@ def _apila(c: dict, trozos: list, mask: dict, cs: list[str], W: int, H: int) -> 
             if graf.count("[1:v]") > 1:
                 graf = graf.replace("[1:v]", "[n1]", 1).replace("[1:v]", "[n2]", 1)
                 graf = "[1:v]split[n1][n2];" + graf
-            ffmpeg(*ent, "-filter_complex", f"{graf}{''.join(pilas)}vstack={len(cs)},setsar=1[v]", "-map", "[v]", "-frames:v", nf, "-r", FPS, "-g", 15, "-c:v", "libx264", "-preset", "veryfast", "-crf", 17, "-pix_fmt", "yuv420p",
+            ffmpeg(*ent, "-filter_complex", f"{graf}{''.join(pilas)}vstack={len(cs)},setsar=1[v]", "-map", "[v]", "-frames:v", nf, "-r", FPS, "-g", 15, "-c:v", "libx264", "-preset", "ultrafast", "-crf", 18, "-pix_fmt", "yuv420p",
                    "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv", "-video_track_timescale", 30000, tmp)
             acaba(tmp, sale)
         return sale, None
-    with ThreadPoolExecutor(3) as ex:
+    with ThreadPoolExecutor(4) as ex:
         return list(ex.map(uno, enumerate(c["planos"])))

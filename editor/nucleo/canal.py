@@ -157,7 +157,8 @@ def nuevo(titulo: str, tipo: str = "clips", encargo: dict | None = None, **k) ->
     with _cerrojo:
         s = sitio()
         s.videos.mkdir(parents=True, exist_ok=True)
-        usados = [int(codigo_de(d.name)[1:]) for d in carpetas()] + [int(m[1]) for d in s.publicar.glob("V*") if (m := re.match(r"V0*(\d+)", d.name))]
+        antes = [d.name for x in (s.publicar.glob("V*"), s.trabajo.glob("V*"), (s.trabajo / "papelera").glob("*-V*")) for d in x]  # el número de uno que se tiró no se usa otra vez
+        usados = [int(codigo_de(d.name)[1:]) for d in carpetas()] + [int(m[1]) for n in antes if (m := re.search(r"(?:^|-)V0*(\d+)", n))]
         codigo = f"V{max(usados, default=0) + 1:0{s.cifras}d}"
         d = s.videos / f"{codigo}-{limpia_nombre(titulo)[:48] or 'video'}"
         (d / "clips").mkdir(parents=True)
@@ -178,7 +179,20 @@ def hermano(video: str, que: str, titulo: str | None = None, montaje: dict | Non
     m = montaje or lee(d / "montaje.json")
     if m:
         escribe(carpeta(c) / "montaje.json", m)
+    for k in ("cache", "vista"):  # lo que ya está cortado sirve para los dos
+        if (a := sitio().obra(o["id"]) / k).is_dir():
+            try:
+                shutil.copytree(a, sitio().obra(c) / k, copy_function=_enlaza, dirs_exist_ok=True)
+            except (OSError, shutil.Error):
+                pass  # se vuelve a hacer y ya está
     return c
+
+
+def _enlaza(de: str, a: str) -> None:
+    try:
+        os.link(de, a)
+    except OSError:
+        shutil.copy2(de, a)
 
 
 def borra(video: str) -> Path:
@@ -187,6 +201,10 @@ def borra(video: str) -> Path:
     p = sitio().trabajo / "papelera" / f"{dt.datetime.now():%Y%m%d-%H%M%S}-{d.name}"
     p.parent.mkdir(parents=True, exist_ok=True)
     shutil.move(str(d), str(p))
+    obra = sitio().obra(codigo_de(d.name))
+    if (obra / "versiones.json").exists():
+        shutil.move(str(obra / "versiones.json"), str(p / "versiones.json"))
+    shutil.rmtree(obra, ignore_errors=True)
     return p
 
 

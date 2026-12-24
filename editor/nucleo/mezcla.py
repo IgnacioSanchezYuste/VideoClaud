@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 
 from . import efectos, medios, sonido, voz
-from .comun import FPS, SR, Fallo, busca, carpeta, extension, huella, huella_archivo, sitio
+from .comun import FPS, SR, Fallo, a_medias, acaba, busca, carpeta, extension, huella, huella_archivo, sitio
 from .texto import transcribe
 
 VERSION = 5
@@ -108,30 +108,52 @@ def _momentos(c: dict) -> list[list]:
     return [[k, v] for k, v in sorted(salen.items())]
 
 
-def _musica(c: dict, mu: dict, dura: float) -> np.ndarray:
+def lista(c: dict) -> bool:
+    """¿Está ya compuesta la música de este montaje? Con `False`, `sonoriza(..., ya=True)` pone la de antes mientras tanto."""
+    mu = musica_de(c)
+    return not mu or bool(mu.get("base") or mu.get("archivo")) or _cual(c, mu, c["total"] - mu.get("en", 0))[1].exists() or not _prima(mu).exists()
+
+
+def _prima(mu: dict) -> Path:
+    return sitio().trabajo / "musica" / f"ultima_{huella({k: v for k, v in mu.items() if k not in ('vol', 'agacha', 'partes', 'en')})}.txt"
+
+
+def _cual(c: dict, mu: dict, dura: float) -> tuple[tuple, Path]:
+    from . import musica
+    en = mu.get("en", 0)
+    habla = sum(v["a"] - v["de"] for v in c["voces"]) + sum(w["fin"] - w["en"] for w in c["ws"] if w["de"][0] == "p")
+    quien = (musica.VERSION, {k: v for k, v in mu.items() if k not in ("vol", "agacha")}, dura, [[round(t - en, 3), f] for t, f in _momentos(c) if t >= en], habla > 0.35 * dura)
+    return quien, sitio().trabajo / "musica" / f"{huella(*quien)}.npy"
+
+
+def _musica(c: dict, mu: dict, dura: float, ya: bool = False) -> np.ndarray:
     propias = getattr(extension(), "BASES", None)
     if mu.get("base") and propias:
         return propias(mu["base"], dura)
     if mu.get("archivo"):
         return medios.sonido(busca(c["codigo"], mu["archivo"]), mu.get("de", 0))
     from . import musica
-    en = mu.get("en", 0)
-    habla = sum(v["a"] - v["de"] for v in c["voces"]) + sum(w["fin"] - w["en"] for w in c["ws"] if w["de"][0] == "p")
-    quien = (musica.VERSION, {k: v for k, v in mu.items() if k not in ("vol", "agacha")}, dura, [[round(t - en, 3), f] for t, f in _momentos(c) if t >= en], habla > 0.35 * dura)
-    f = sitio().trabajo / "musica" / f"{huella(*quien)}.npy"
+    (quien, f), prima = _cual(c, mu, dura), _prima(mu)
     if f.exists():
         f.touch()
+        prima.write_text(f.name, "utf-8")
         return np.load(f).astype(np.float32)
+    if ya and prima.exists() and (g := f.with_name(prima.read_text("utf-8"))).exists():
+        return np.load(g).astype(np.float32)  # la de la versión anterior: suena igual aunque no caiga justa en los cortes
     x = musica.compon(*quien[1:])
     f.parent.mkdir(parents=True, exist_ok=True)
-    np.save(f, x.astype(np.float16))
+    tmp = a_medias(f)
+    np.save(tmp, x.astype(np.float16))
+    acaba(tmp, f)
+    prima.write_text(f.name, "utf-8")
     for viejo in sorted(f.parent.glob("*.npy"), key=lambda p: -p.stat().st_mtime)[30:]:
         viejo.unlink(missing_ok=True)
     return x
 
 
-def sonoriza(c: dict, sale: Path, pistas: Path | None = None) -> Path:
-    """La mezcla completa: voces, efectos y música, a volumen de redes. Con `pistas`, cada cosa también en su archivo, al mismo volumen."""
+def sonoriza(c: dict, sale: Path, pistas: Path | None = None, previa: bool = False, ya: bool = False) -> Path:
+    """La mezcla completa: voces, efectos y música, a volumen de redes. Con `pistas`, cada cosa también en su archivo, al mismo volumen.
+    `previa`: el volumen final se calcula aquí mismo, sin las dos pasadas. `ya`: si la música no está compuesta, vale la de la versión anterior."""
     codigo, m, planos, total = c["codigo"], c["m"], c["planos"], c["total"]
     mz = sonido.Mezcla(total)
     for p in planos:
@@ -165,7 +187,10 @@ def sonoriza(c: dict, sale: Path, pistas: Path | None = None) -> Path:
             mz.pon(x * sonido.db(s.get("vol", -8)), s["en"], False)
     if mu := musica_de(c):
         en = mu.get("en", 0)
-        mz.musica(_musica(c, mu, total - en), mu.get("vol", -9), mu.get("agacha", 10), en)
+        mz.musica(_musica(c, mu, total - en, ya), mu.get("vol", -9), mu.get("agacha", 10), en)
+    if previa:
+        sonido.acaba_ya(mz.total(), sale)
+        return sale
     crudo = sale.with_suffix(".crudo.wav")
     sonido.escribe_wav(crudo, mz.total())
     medida = sonido.acaba(crudo, sale)

@@ -9,7 +9,7 @@ import sys
 import time
 from pathlib import Path
 
-from .comun import APP, FORMATOS, Fallo, busca, calla, carpeta, clips, codigo_de, di, dos, escribe, huella, lee, nombra, sitio, usa
+from .comun import APP, FORMATOS, Fallo, avance, busca, calla, carpeta, clips, codigo_de, di, dos, escribe, huella, lee, nombra, sitio, usa
 
 
 # ---------------------------------------------------------------- lo que hace falta tener instalado
@@ -317,7 +317,7 @@ def _haz(a) -> int | None:
         fotos(v, a.tiempos)
     elif o == "montar":
         from .montar import monta
-        monta(v, a.rapido, formato=a.formato)
+        monta(v, a.rapido, formato=a.formato, avance=avance)
     elif o == "revisar":
         from . import revisar
         r = revisar.revisa(v, a.rapido)
@@ -328,13 +328,13 @@ def _haz(a) -> int | None:
         portada(v, a.en, a.texto, a.formato)
     elif o == "entregar":
         from .entrega import entrega
-        entrega(v, a.formatos.split(",") if a.formatos else None)
+        entrega(v, a.formatos.split(",") if a.formatos else None, avance)
     elif o == "subtitulos":
         from .entrega import subtitulos
         di(nombra(subtitulos(v, a.ext)))
     elif o == "paquete":
         from .entrega import paquete
-        di(nombra(paquete(v)))
+        di(nombra(paquete(v, avance)))
     elif o == "nuevo":
         c = canal.nuevo(a.titulo, a.tipo, _json(a.encargo) if a.encargo else None)
         di(f"{c} en {nombra(carpeta(c))}")

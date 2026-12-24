@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unicodedata
 from functools import lru_cache
 from pathlib import Path
@@ -51,7 +52,7 @@ class Sitio:
         self.raiz = taller if propio else taller / "canales" / canal
         r = self.propio.get("rutas", {})
         self.videos = self.raiz / r.get("videos", "videos")
-        self.trabajo = self.raiz / r["trabajo"] if "trabajo" in r else taller / ".cache" / canal
+        self.trabajo = self.raiz / r["trabajo"] if "trabajo" in r else self.raiz / ".cache"
         self.publicar = self.raiz / r.get("publicar", "publicar")
         self.marca = self.raiz / "marca"
         self.musica = self.raiz / "musica"
@@ -275,6 +276,19 @@ def extension():
     """Lo particular de un repo que lleva el editor dentro (sus piezas, sus reglas, sus novedades)."""
     e = sitio().extension
     return _extension(str(e) if e else None)
+
+
+_ultimo = [0.0]
+
+
+def avance(x: float, que: str) -> None:
+    """Por dónde va algo largo. Lo enseña la app, lo haya lanzado quien lo haya lanzado."""
+    if x >= 1 or time.time() - _ultimo[0] > 0.25:
+        _ultimo[0] = time.time()
+        try:
+            escribe(sitio().trabajo / "avance.json", {"x": round(min(1.0, x), 3), "que": que, "en": time.time(), "video": os.environ.get("VC_VIDEO")})
+        except OSError:
+            pass
 
 
 def di(*a) -> None:
