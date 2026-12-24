@@ -139,7 +139,7 @@ def cuadros(video: Path, tramos: list[tuple[int, int]], d: Path, filtro: str = "
     d.mkdir(parents=True, exist_ok=True)
     elige = "+".join(f"between(n,{a},{b - 1})" for a, b in tramos)
     desde = min(a for a, _ in tramos)
-    ffmpeg("-i", video, "-vf", ",".join(x for x in (f"select='{elige}'", f"settb=1/{FPS},setpts=PTS+{suma}", filtro, "scale=in_color_matrix=bt709:in_range=tv:out_color_matrix=bt601:out_range=pc,format=yuvj420p") if x),
+    ffmpeg("-i", video, "-vf", ",".join(x for x in (f"select='{elige}'", f"settb=1/{FPS},setpts=PTS+{suma}", filtro, "scale=in_color_matrix=bt709:in_range=tv:out_color_matrix=bt601:out_range=pc:flags=bicubic+accurate_rnd+full_chroma_int,format=yuvj420p") if x),
            "-fps_mode", "passthrough", "-enc_time_base", f"1/{FPS}", "-frame_pts", 1, "-q:v", calidad, d / "%05d.jpg")
     if not (d / f"{desde + suma:05d}.jpg").exists():
         raise Fallo(f"No se han podido sacar los fotogramas de {video.name}")

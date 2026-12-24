@@ -607,7 +607,9 @@ def monta(video: str, rapido: bool = False, hasta: float | None = None, avance=l
     final = obra / f"{codigo}{'_rapido' if rapido else ''}.mp4"
     grano = c["m"].get("look", {}).get("grano") if isinstance(c["m"].get("look"), dict) else None
     grano = c["estilo"]["grano"] if grano is None else grano
-    graf, extra = "[1:v]scale=out_color_matrix=bt709:out_range=tv,format=yuva420p[t];[0:v][t]overlay=format=yuv420:eof_action=pass", []
+    # Sin `accurate_rnd`, ffmpeg oscurece un poco lo que pasa por la página y se nota el salto al acabar una transición
+    fino = "flags=bicubic+accurate_rnd+full_chroma_int"
+    graf, extra = f"[1:v]scale=out_color_matrix=bt709:out_range=tv:{fino},format=yuva420p[t];[0:v][t]overlay=format=yuv420:eof_action=pass", []
     if op := r.get("opacos"):  # los fotogramas dibujados enteros van en JPEG y aparte: cada tramo, a su sitio
         lista = obra / "opacos.txt"
         lista.write_text("".join(f"file '{(capa / 'o' / f'{i:05d}.jpg').resolve().as_posix()}'\nduration {1 / FPS:.6f}\n" for a, b in op for i in range(a, b)), "utf-8")
@@ -620,7 +622,7 @@ def monta(video: str, rapido: bool = False, hasta: float | None = None, avance=l
             return f"{sitios[i][1]}" if j - i == 1 else f"if(lt(N,{sitios[(i + j) // 2][0]}),{arbol(i, (i + j) // 2)},{arbol((i + j) // 2, j)})"
         ve = "+".join(f"between(n,{a},{b - 1})" for a, b in op)
         extra = ["-f", "concat", "-safe", 0, "-i", lista]
-        graf = (f"[3:v]settb=1/{FPS},setpts='{pts}+{arbol(0, len(sitios))}',scale=in_color_matrix=bt601:in_range=pc:out_color_matrix=bt709:out_range=tv,format=yuv420p[o];" + graf
+        graf = (f"[3:v]settb=1/{FPS},setpts='{pts}+{arbol(0, len(sitios))}',scale=in_color_matrix=bt601:in_range=pc:out_color_matrix=bt709:out_range=tv:{fino},format=yuv420p[o];" + graf
                 + f"[q];[q][o]overlay=format=yuv420:eof_action=repeat:enable='{ve}'")
     graf += f"{f',noise=c0s={grano}:c0f=t+u' if grano else ''},format=yuv420p[v]"
     ffmpeg("-i", base, "-framerate", FPS, "-i", capa / "%05d.png", "-i", obra / "sonido.wav", *extra, "-filter_complex", graf, "-map", "[v]", "-map", "2:a", *(["-t", hasta] if hasta else []),
