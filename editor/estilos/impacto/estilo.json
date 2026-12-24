@@ -1,0 +1,21 @@
+{
+ "nombre": {"es": "Impacto", "en": "Impact"},
+ "grupo": "camara",
+ "lema": {"es": "Letras enormes detrás de ti y cero pausas", "en": "Huge type behind you, zero pauses"},
+ "paletas": {
+  "acido": {"fondo": "#0b0c08", "tinta": "#ffffff", "acento": "#d9ff2b", "acento2": "#ff4b1f", "papel": "#f4f5ec", "negro": "#0b0c08"},
+  "bermellon": {"fondo": "#120604", "tinta": "#fff6ee", "acento": "#ff4a1c", "acento2": "#ffd23f", "papel": "#fff1e6", "negro": "#120604"},
+  "electrico": {"fondo": "#05060f", "tinta": "#ffffff", "acento": "#5b6cff", "acento2": "#2bffd0", "papel": "#eef0ff", "negro": "#05060f"},
+  "crema": {"fondo": "#17130d", "tinta": "#fff8ea", "acento": "#ffc53d", "acento2": "#ff6b4a", "papel": "#fff4dc", "negro": "#17130d"}
+ },
+ "color_marca": true,
+ "fuentes": {"titulo": "Anton", "texto": "Inter Tight", "mano": "Permanent Marker", "mono": "JetBrains Mono"},
+ "mov": {"tipo": "muelle", "f": 3.4, "z": 0.58, "paso": 0.055, "sale": 0.13, "texto": "salta"},
+ "vars": {"cartel": 1, "alinea": "centro", "tam-gancho": 104},
+ "look": "vivo",
+ "subtitulos": {"modo": "bloque", "y": 1180, "palabras": 4, "letras": 19},
+ "transicion": {"normal": "latigo", "fuerte": "golpe", "suave": "zoom"},
+ "musica": {"genero": "trap", "vol": -11, "agacha": 9},
+ "efectos": {"titular": ["boom-hit-soft", -7], "palabra": ["boom-hit-medium", -6], "gancho": ["impact-deep-soft", -8]},
+ "ritmo": {"plano_max": 2.6, "algo_cada": 2.2}
+}

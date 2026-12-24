@@ -1,0 +1,61 @@
+// Subtítulos. Los grupos de palabras vienen partidos desde Python; aquí cada estilo los enseña a su manera.
+import { crea, curva, lim, limpio, muelle } from './nucleo.js'
+
+/** Reparte un grupo en líneas de tamaños distintos: lo importante, grande. */
+function bloque(g) {
+  const lineas = []
+  let l = { ps: [], clave: false }
+  for (const p of g.palabras) {
+    if (p.clave !== l.clave && l.ps.length) { lineas.push(l); l = { ps: [], clave: p.clave } }
+    l.clave = p.clave; l.ps.push(p)
+  }
+  lineas.push(l)
+  return lineas
+}
+const MODOS = {
+  // palabra a palabra, la que suena destacada
+  palabras: { html: (g) => g.palabras.map((p, i) => `<span class="w${p.clave ? ' clave' : ''}" data-i="${i}">${limpio(p.t)}</span>`).join(' '), entra: 'grupo' },
+  // cada palabra aparece al decirla
+  salta: { html: (g) => g.palabras.map((p, i) => `<span class="w${p.clave ? ' clave' : ''}" data-i="${i}">${limpio(p.t)}</span>`).join(' '), entra: 'palabra' },
+  // líneas de tamaños distintos, lo importante enorme
+  bloque: { html: (g) => bloque(g).map((l) => `<div class="li${l.clave ? ' clave' : ''}">${l.ps.map((p) => `<span class="w${p.clave ? ' clave' : ''}" data-i="${g.palabras.indexOf(p)}">${limpio(p.t)}</span>`).join(' ')}</div>`).join(''), entra: 'palabra' },
+  // una caja que va saltando de palabra en palabra
+  caja: { html: (g) => g.palabras.map((p, i) => `<span class="w${p.clave ? ' clave' : ''}" data-i="${i}">${limpio(p.t)}</span>`).join(' '), entra: 'grupo' },
+  // una línea limpia, de cine
+  linea: { html: (g) => `<span class="fr">${g.palabras.map((p, i) => `<span class="w${p.clave ? ' clave' : ''}" data-i="${i}">${limpio(p.t)}</span>`).join(' ')}</span>`, entra: 'suave' },
+  // máquina de escribir
+  maquina: { html: (g) => `<span class="fr">${g.palabras.map((p, i) => `<span class="w${p.clave ? ' clave' : ''}" data-i="${i}">${[...p.t].map((c) => `<b>${limpio(c)}</b>`).join('')}</span>`).join(' ')}</span>`, entra: 'letra' },
+}
+
+export function subtitulos({ grupos, y, modo = 'palabras', ancho }, ctx) {
+  const m = MODOS[modo]
+  if (!m) throw Error(`No existe el modo de subtítulos «${modo}». Hay: ${Object.keys(MODOS).join(', ')}`)
+  const n = crea('el sub sub-' + modo), d = crea('dentro'), z = ctx.zona, an = ancho ?? z.der - z.izq
+  n.append(d); n.style.cssText = `left:${z.izq + (z.der - z.izq - an) / 2}px;width:${an}px;top:${y}px`
+  let puesto = -1, ws = []
+  return {
+    n, texto: true,
+    pinta(t) {
+      const i = grupos.findIndex((g) => t >= g.en - 1e-4 && t < g.fin - 1e-4)
+      n.style.display = i < 0 ? 'none' : ''
+      if (i < 0) return ''
+      const g = grupos[i]
+      if (puesto !== i) {
+        puesto = i; d.innerHTML = m.html(g); d.className = 'dentro' + (g.quien ? ' quien-' + limpio(g.quien) : '') + (g.y ? ' movido' : ''); ws = [...d.querySelectorAll('.w')]
+        n.style.top = (g.y ?? y) + 'px'
+        // Lo que no quepa a lo ancho se encoge: mejor pequeño que cortado
+        d.style.zoom = ''; const w = Math.max(...[...d.querySelectorAll('.li'), d].map((x) => x.scrollWidth)); if (w > an + 2) d.style.zoom = an / w
+      }
+      let activa = 0, f = ''
+      g.palabras.forEach((p, k) => { if (t >= p.en - 0.02) activa = k })
+      const e = ctx.tq(t)
+      if (m.entra === 'palabra') ws.forEach((w) => { const p = g.palabras[+w.dataset.i], k = ctx.entra(e - p.en + 0.03), v = t >= p.en - 0.03; w.style.opacity = v ? lim(k * 3) : 0; w.style.transform = v ? `translateY(${((1 - k) * 0.28).toFixed(3)}em) scale(${(0.7 + 0.3 * k).toFixed(3)})` : ''; f += v ? k.toFixed(2) : '-' })
+      else if (m.entra === 'letra') ws.forEach((w) => { const p = g.palabras[+w.dataset.i], v = Math.ceil(lim((t - p.en + 0.03) / Math.max(0.08, (p.fin - p.en) * 0.7)) * w.children.length); [...w.children].forEach((c, j) => { c.style.opacity = j < v ? 1 : 0 }); f += v })
+      else if (m.entra === 'suave') { const k = curva.sale(lim((t - g.en) / 0.18)); d.style.opacity = k; f = k.toFixed(2) }
+      else { const k = ctx.entra(e - g.en + 0.04); d.style.transform = `scale(${(0.88 + 0.12 * k).toFixed(3)})`; d.style.opacity = lim(k * 3); f = k.toFixed(2) }
+      ws.forEach((w) => { const k = +w.dataset.i; w.classList.toggle('activa', k === activa); w.classList.toggle('dicha', k < activa) })
+      if (modo === 'caja') { const p = g.palabras[activa], k = muelle(t - p.en + 0.03, 4, 0.5); ws.forEach((w) => { w.style.transform = +w.dataset.i === activa ? `scale(${(0.94 + 0.08 * k).toFixed(3)})` : '' }); f += k.toFixed(2) }
+      return `${i}.${activa}.${f}`
+    },
+  }
+}

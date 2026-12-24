@@ -1,0 +1,156 @@
+// Lo que se lee: titulares, palabras gigantes, rótulos, citas, fechas y capítulos.
+import { ajusta, crea, curva, lim, limpio, llano, mezcla, muelle, parte, pon, rampa, rico } from '../nucleo.js'
+
+/** Cómo entra cada trozo de texto. `k` es la entrada con el carácter del estilo. */
+export const entradas = {
+  sube: (n, k) => { n.style.transform = `translateY(${pon((1 - k) * 105, 1)}%)`; n.style.opacity = k > 0 ? 1 : 0 },
+  salta: (n, k) => { n.style.transform = `translateY(${pon((1 - k) * 0.35, 3)}em) scale(${pon(0.55 + 0.45 * k, 3)})`; n.style.opacity = lim(k * 3) },
+  cae: (n, k) => { n.style.transform = `translateY(${pon((k - 1) * 0.9, 3)}em) rotate(${pon((1 - k) * -9, 2)}deg)`; n.style.opacity = lim(k * 3) },
+  estampa: (n, k) => { n.style.transform = `scale(${pon(1 + (1 - k) * 0.9, 3)})`; n.style.opacity = lim(k * 2.4) },
+  borroso: (n, k) => { const b = (1 - lim(k)) * 18; n.style.filter = b > 0.4 ? `blur(${pon(b, 1)}px)` : ''; n.style.opacity = lim(k); n.style.transform = `translateY(${pon((1 - k) * 0.22, 3)}em)` },
+  lado: (n, k) => { n.style.transform = `translateX(${pon((1 - k) * -0.7, 3)}em)`; n.style.opacity = lim(k * 2) },
+  maquina: (n, k) => { n.style.opacity = k > 0 ? 1 : 0 },
+  gira: (n, k) => { n.style.transform = `perspective(900px) rotateX(${pon((1 - k) * -92, 1)}deg)`; n.style.transformOrigin = '50% 100%'; n.style.opacity = k > 0.02 ? 1 : 0 },
+  papel: (n, k) => { n.style.transform = `rotate(${pon((1 - k) * 14, 2)}deg) scale(${pon(1.35 - 0.35 * k, 3)})`; n.style.opacity = k > 0 ? 1 : 0 },
+}
+/** Hace entrar una lista de trozos uno detrás de otro. Devuelve la firma. */
+export function revela(ws, t, ctx, { modo = ctx.mov.texto || 'salta', paso, ya, retraso = 0 } = {}) {
+  const f = entradas[modo]
+  if (!f) throw Error(`No existe la entrada «${modo}». Hay: ${Object.keys(entradas).join(', ')}`)
+  let firma = ''
+  ws.forEach((w, i) => { const k = ya ? ctx.entra(t + 0.14) : ctx.entra(t - retraso - i * (paso ?? ctx.mov.paso)); f(w, k, i); firma += pon(k, 2) + ',' })
+  return firma
+}
+/** Cada renglón tan grande como quepa a lo ancho: el bloque queda como un cartel. */
+export function cartel(d, texto, w, { max = 330, min = 44, alto = 1000 } = {}) {
+  const ls = String(texto).split('\n').map((l) => { const n = crea('linea', rico(l)); d.append(n); return n })
+  for (const l of ls) { l.style.width = 'max-content'; l.style.fontSize = '100px'; l.style.fontSize = Math.floor(lim((w / l.offsetWidth) * 100, min, max)) + 'px' }
+  const h = d.offsetHeight
+  if (h > alto) for (const l of ls) l.style.fontSize = Math.floor(parseFloat(l.style.fontSize) * (alto / h)) + 'px'
+  return ls
+}
+
+const titular = (e, ctx) => {
+  const { n, d, w, h } = ctx.caja(e, 'titular' + (e.detras ? ' detras' : ''), { pos: e.detras ? 'arriba' : 'arriba', alinea: ctx.estilo.vars['--alinea'] || 'centro' })
+  const an = e.detras ? ctx.W * 0.98 : w
+  if (e.detras) Object.assign(n.style, { left: ctx.W * 0.01 + 'px', width: an + 'px', alignItems: 'center', textAlign: 'center' })
+  let encima
+  if (e.sobre) { encima = crea('antetitulo tx', rico(e.sobre)); d.append(encima) }
+  const cuerpo = crea('cuerpo'); d.append(cuerpo)
+  const enCartel = e.cartel ?? (ctx.estilo.vars['--cartel'] === '1' || e.detras)
+  let ls
+  const listo = () => {}
+  if (enCartel) ls = null
+  else { cuerpo.append(crea('linea', rico(e.texto))) }
+  if (e.sub) d.append(crea('subtitulo tx', rico(e.sub)))
+  let ws = []
+  return {
+    n, d, texto: true,
+    listo() {
+      if (enCartel) ls = cartel(cuerpo, e.texto, an, { max: e.tam ?? (e.detras ? 520 : 300), alto: e.alto ?? Math.min(h, ctx.H * (e.detras ? 0.42 : 0.36)) })
+      else { cuerpo.style.width = '100%'; ajusta(cuerpo, an, Math.min(h, e.alto ?? ctx.H * 0.34), e.tam ?? parseFloat(ctx.estilo.vars['--tam-titular'] || 128), 40) }
+      ws = parte(cuerpo, e.entrada === 'maquina' ? 'letra' : 'palabra'); listo()
+    },
+    pinta(t) {
+      const f = ctx.fin(t, e), r = revela(ws, t, ctx, { modo: e.entrada, paso: e.paso, ya: e.ya })
+      const z = 1 + 0.035 * lim(t / Math.max(1, e.dura)) // nunca se queda del todo quieto
+      d.style.opacity = f; d.style.transform = `scale(${pon(z * (0.94 + 0.06 * f), 4)})`
+      for (const x of d.querySelectorAll('.antetitulo, .subtitulo')) x.style.opacity = e.ya ? 1 : lim((t - 0.16) / 0.2)
+      return r + pon(f) + pon(z, 3)
+    },
+  }
+}
+
+export default {
+  titular,
+  /** Texto con fondo, para el primer segundo. */
+  gancho(e, ctx) {
+    const { n, d, w, h } = ctx.caja(e, 'gancho', { pos: 'arriba' })
+    d.innerHTML = `<span class="linea">${rico(e.texto)}</span>`
+    return { n, d, texto: true, listo() { d.style.width = '100%'; ajusta(d, w, Math.min(h, ctx.H * 0.3), e.tam ?? parseFloat(ctx.estilo.vars['--tam-gancho'] || 92), 40) }, pinta: (t) => ctx.aparece(d, e, t) }
+  },
+  /** Una palabra que llena la pantalla. */
+  palabra(e, ctx) {
+    const n = crea('palabra' + (e.detras ? ' detras' : '')), d = crea('dentro'), veces = e.repite ?? (ctx.estilo.vars['--repite'] | 0)
+    n.style.cssText = `left:0;top:0;width:${ctx.W}px;height:${ctx.H}px;display:flex;align-items:center;justify-content:center`
+    n.append(d); let ls
+    return {
+      n, d, texto: true,
+      listo() {
+        const cu = crea('cuerpo'); d.append(cu); ls = cartel(cu, e.texto, ctx.W * (e.detras ? 1.02 : 0.88), { max: e.tam ?? 900, alto: ctx.H * 0.62 })
+        for (let i = 1; i <= veces; i++) for (const s of [-1, 1]) { const c = cu.cloneNode(true); c.className = 'cuerpo eco'; c.style.cssText += `;position:absolute;left:0;top:0;width:100%`; c.dataset.i = i * s; d.append(c) }
+        d.style.position = 'relative'; d.style.marginTop = ((e.y ?? (ctx.movil ? 0.44 : 0.5)) - 0.5) * 2 * ctx.H + 'px'
+      },
+      pinta(t) {
+        const k = e.ya ? 1 : ctx.entra(t), f = ctx.fin(t, e)
+        d.style.transform = `scale(${pon(mezcla(1.7, 1, k) + 0.03 * t, 4)}) rotate(${e.giro ?? 0}deg)`; d.style.opacity = Math.min(lim(k * 2), f)
+        for (const c of d.querySelectorAll('.eco')) { const q = ctx.entra(t - 0.08 - Math.abs(c.dataset.i) * 0.05); c.style.transform = `translateY(${pon(c.dataset.i * 88 * q, 1)}%)`; c.style.opacity = lim(q) }
+        return pon(k, 3) + pon(f) + pon(t, 2)
+      },
+    }
+  },
+  /** Etiqueta pequeña. */
+  rotulo(e, ctx) {
+    const { n, d } = ctx.caja(e, 'rotulo', { pos: 'arriba', alinea: 'izq', html: `<span class="tx">${rico(e.texto)}</span>` })
+    return { n, d, texto: true, pinta: (t) => ctx.aparece(d, e, t, { desde: 0.94, sube: 14 }) }
+  },
+  /** Quién habla: nombre y cargo. */
+  nombre(e, ctx) {
+    const { n, d } = ctx.caja(e, 'nombre', { pos: 'abajo', alinea: 'izq', html: `<div class="raya"></div><div class="quien"><div class="v"><span class="tx">${rico(e.nombre || e.texto)}</span></div>${e.cargo ? `<div class="c"><span class="tx">${rico(e.cargo)}</span></div>` : ''}</div>` })
+    const [ra, q] = d.children, xs = [...q.children].map((x) => x.firstChild)
+    return { n, d, texto: true, pinta(t) { const f = ctx.fin(t, e, 0.25), k = curva.sale5(t / 0.45); ra.style.transform = `scaleY(${pon(k * f, 3)})`; const r = xs.map((x, i) => { const a = curva.sale5((t - 0.12 - i * 0.09) / 0.5); x.style.transform = `translateX(${pon((1 - a) * -104, 1)}%)`; return pon(a) }); d.style.opacity = f; return r + pon(k) + pon(f) } }
+  },
+  /** Una cita. El texto entra a la vez que se lee. */
+  cita(e, ctx) {
+    const { n, d, w } = ctx.caja(e, 'cita', { pos: 'centro', alinea: ctx.estilo.vars['--alinea'] || 'centro' })
+    d.innerHTML = `<div class="comillas">“</div><div class="cuerpo"><div class="linea">${rico(e.texto)}</div></div>${e.autor ? `<div class="autor tx">${rico(e.autor)}</div>` : ''}`
+    let ws = []; const c = d.children[1]
+    return {
+      n, d, texto: true,
+      listo() { ajusta(c, w - 40, ctx.H * 0.42, e.tam ?? 92, 38); ws = parte(c) },
+      pinta(t) {
+        const f = ctx.fin(t, e, 0.25), paso = Math.min(0.09, (e.dura * 0.55) / ws.length), r = revela(ws, t, ctx, { modo: e.entrada || 'borroso', paso, ya: false, retraso: 0.12 }), a = curva.sale(rampa(t, 0.1, 0.5))
+        d.style.opacity = f; d.firstChild.style.opacity = a; if (e.autor) d.lastChild.style.opacity = rampa(t, paso * ws.length + 0.2, paso * ws.length + 0.6)
+        return r + pon(f) + pon(a) + (e.autor ? pon(d.lastChild.style.opacity) : '')
+      },
+    }
+  },
+  /** Fecha y sitio, como sellados. */
+  fecha(e, ctx) {
+    const { n, d } = ctx.caja(e, 'fecha', { pos: 'arriba', alinea: 'izq', html: `<div class="f tx">${rico(e.texto || e.fecha)}</div>${e.lugar ? `<div class="l tx">${rico(e.lugar)}</div>` : ''}` })
+    let ws = []
+    return { n, d, texto: true, listo() { ws = parte(d, 'letra') }, pinta(t) { const f = ctx.fin(t, e), v = e.ya ? ws.length : Math.floor(ctx.tq(t) * (e.vel ?? 26)); ws.forEach((w, i) => { w.style.opacity = i < v ? 1 : 0 }); d.style.opacity = f; d.classList.toggle('cursor', v < ws.length + 12 && Math.floor(t * 4) % 2 === 0); return Math.min(v, ws.length) + pon(f) + d.className } }
+  },
+  /** Tarjeta de capítulo a pantalla completa. */
+  capitulo(e, ctx) {
+    const n = crea('escena capitulo'), d = crea('dentro', `${e.numero !== undefined ? `<div class="numero"><span>${limpio(e.numero)}</span></div>` : ''}<div class="cuerpo"><div class="linea">${rico(e.texto)}</div></div>${e.sub ? `<div class="subtitulo tx">${rico(e.sub)}</div>` : ''}`)
+    n.append(d); let ws = []; const c = d.querySelector('.cuerpo'), nu = d.querySelector('.numero')
+    return {
+      n, d, texto: true, fondo: true,
+      listo() { ajusta(c, ctx.zona.der - ctx.zona.izq, ctx.H * 0.4, e.tam ?? 170, 50); ws = parte(c) },
+      pinta(t) { const f = ctx.fin(t, { ...e, queda: e.enPlano }), r = revela(ws, t, ctx, { modo: e.entrada, retraso: 0.12, ya: e.ya }), k = ctx.entra(t); if (nu) nu.firstChild.style.transform = `translateY(${pon((1 - k) * 100, 1)}%)`; const s = d.querySelector('.subtitulo'); if (s) s.style.opacity = rampa(t, 0.5, 0.8); d.style.transform = `scale(${pon(1 + 0.03 * lim(t / e.dura), 4)})`; n.style.opacity = f; return r + pon(k) + pon(t, 2) + pon(f) },
+    }
+  },
+  /** Párrafo con marcador fluorescente en lo importante. */
+  texto(e, ctx) {
+    const { n, d, w, h } = ctx.caja(e, 'texto', { pos: 'centro', alinea: 'izq', html: `<div class="cuerpo">${rico(e.texto)}</div>` })
+    return { n, d, texto: true, listo() { ajusta(d.firstChild, w, h * 0.8, e.tam ?? 64, 30); parte(d.firstChild) }, pinta(t) { const f = ctx.fin(t, e), k = e.ya ? 1 : curva.sale(t / 0.4), m = curva.suave(rampa(t, 0.35, 0.95)); d.style.opacity = Math.min(k, f); d.style.transform = `translateY(${pon((1 - k) * 26, 1)}px)`; d.style.setProperty('--m', pon(m * 100, 1) + '%'); return pon(k) + pon(m) + pon(f) } }
+  },
+  /** Bandas de texto que corren. */
+  marquesina(e, ctx) {
+    const n = crea('marquesina'), filas = e.filas ?? 3, tx = limpio(llano(e.texto)) + '&nbsp;<i>●</i>&nbsp;'
+    n.style.cssText = `left:0;top:${e.y ?? ctx.H * 0.36}px;width:${ctx.W}px;transform:rotate(${e.giro ?? -4}deg) scale(1.12)`
+    n.innerHTML = Array.from({ length: filas }, (_, i) => `<div class="banda b${i % 2}">${tx.repeat(12)}</div>`).join('')
+    return { n, fondo: true, pinta(t) { const f = ctx.fin(t, e); [...n.children].forEach((b, i) => { const k = ctx.entra(t, i); b.style.transform = `translateX(${pon((i % 2 ? -1 : 1) * -((t * (e.vel ?? 260)) % 900) - (i % 2 ? 0 : 900) + (1 - k) * (i % 2 ? 1 : -1) * ctx.W * 1.4, 1)}px)` }); n.style.opacity = f; return pon(t, 3) + pon(f) } }
+  },
+  /** Número enorme con su frase: para listas de «3 errores». */
+  numeral(e, ctx) {
+    const { n, d, w } = ctx.caja(e, 'numeral', { pos: 'arriba', alinea: 'izq', html: `<div class="num"><span>${limpio(e.numero)}</span></div><div class="cuerpo"><div class="linea">${rico(e.texto)}</div></div>` })
+    let ws = []
+    return { n, d, texto: true, listo() { ajusta(d.lastChild, w - d.firstChild.offsetWidth - 40, ctx.H * 0.2, e.tam ?? 96, 36); ws = parte(d.lastChild) }, pinta(t) { const f = ctx.fin(t, e), k = e.ya ? 1 : ctx.entra(t); d.firstChild.firstChild.style.transform = `translateY(${pon((1 - k) * 110, 1)}%)`; d.style.opacity = f; return revela(ws, t, ctx, { retraso: 0.1, ya: e.ya, modo: e.entrada }) + pon(k) + pon(f) } }
+  },
+  cuenta_atras(e, ctx) {
+    const { n, d } = ctx.caja(e, 'cuenta', { pos: 'centro', html: '<span class="tx"></span>' }), s = d.firstChild, de = e.desde ?? 3
+    return { n, d, texto: true, pinta(t) { const q = Math.min(de - 1, Math.floor((t / e.dura) * de)), l = t - (q * e.dura) / de, k = muelle(l + 0.02, 3.4, 0.5); s.textContent = de - q; d.style.transform = `scale(${pon(1.6 - 0.6 * k, 3)})`; d.style.opacity = lim(k * 3); return q + pon(k, 3) } }
+  },
+}

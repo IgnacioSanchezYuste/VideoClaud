@@ -1,0 +1,270 @@
+"""Rutas, órdenes y utilidades que usa todo el editor.
+
+El programa (APP) y lo que hace cada creador (el taller) van separados: actualizar uno no toca lo otro.
+  taller/canales/<canal>/{canal.md, marca.json, marca/, musica/, videos/V001 Título/{clips/, escenas/, montaje.json, …}}
+Un repo puede llevar el editor dentro con `sitio.json` en la raíz; entonces el taller es el propio repo y hay un solo canal.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import threading
+import unicodedata
+from functools import lru_cache
+from pathlib import Path
+from urllib.parse import quote
+
+APP = Path(__file__).resolve().parents[2]
+CASA = Path(os.environ.get("VC_CASA") or Path.home() / ".videoclaud")  # ajustes del ordenador y modelos de IA bajados
+VIDEO, FOTO, AUDIO = {".mp4", ".mov", ".mkv", ".webm", ".m4v", ".avi", ".3gp", ".mts"}, {".jpg", ".jpeg", ".png", ".webp", ".heic", ".avif"}, {".wav", ".mp3", ".m4a", ".aac", ".ogg", ".opus", ".flac"}
+FPS = 30
+SR = 48_000
+# Medida y zona segura de cada formato: lo que no tapan los botones ni el texto de TikTok, Reels y Shorts
+FORMATOS = {
+    "9:16": {"ancho": 1080, "alto": 1920, "zona": {"izq": 60, "der": 960, "arriba": 220, "abajo": 1540}},
+    "16:9": {"ancho": 1920, "alto": 1080, "zona": {"izq": 96, "der": 1824, "arriba": 64, "abajo": 1000}},
+    "1:1": {"ancho": 1080, "alto": 1080, "zona": {"izq": 56, "der": 1024, "arriba": 56, "abajo": 1024}},
+    "4:5": {"ancho": 1080, "alto": 1350, "zona": {"izq": 56, "der": 1024, "arriba": 80, "abajo": 1270}},
+}
+
+
+def modelos() -> Path:
+    """Donde se bajan los modelos de IA: una vez por ordenador, para todos los canales."""
+    return Path(os.environ.get("VC_MODELOS") or sitio().propio.get("modelos") or CASA / "modelos").expanduser()
+
+
+class Fallo(Exception):
+    """Error que se le cuenta a quien usa el editor, sin traza."""
+
+
+# ---------------------------------------------------------------- dónde está cada cosa
+class Sitio:
+    """Las carpetas del canal con el que se trabaja."""
+
+    def __init__(self, taller: Path, canal: str, propio: dict | None = None):
+        self.taller, self.canal, self.propio = taller, canal, propio or {}
+        self.raiz = taller if propio else taller / "canales" / canal
+        r = self.propio.get("rutas", {})
+        self.videos = self.raiz / r.get("videos", "videos")
+        self.trabajo = self.raiz / r["trabajo"] if "trabajo" in r else taller / ".cache" / canal
+        self.publicar = self.raiz / r.get("publicar", "publicar")
+        self.marca = self.raiz / "marca"
+        self.musica = self.raiz / "musica"
+        self.grabaciones = [self.raiz / x for x in r.get("grabaciones", [])]  # carpetas con clips de todos los vídeos, por código
+        self.extension = APP / self.propio["extension"] if self.propio.get("extension") else None
+        self.cifras = int(self.propio.get("cifras", 3))  # V001 o V01
+
+    def obra(self, video: str) -> Path:
+        """Donde se guarda lo intermedio de un vídeo. Se puede borrar siempre."""
+        return self.trabajo / codigo_de(video)
+
+
+_sitio, _cerrojo = None, threading.RLock()
+
+
+def ajustes_ordenador() -> dict:
+    return lee(CASA / "ordenador.json", {})
+
+
+def sitio() -> Sitio:
+    global _sitio
+    with _cerrojo:
+        if _sitio is None:
+            propio = lee(APP / "sitio.json")
+            if propio and not os.environ.get("VC_TALLER"):
+                _sitio = Sitio(APP, propio.get("canal", "canal"), propio)
+            else:
+                taller = Path(os.environ.get("VC_TALLER") or ajustes_ordenador().get("taller") or Path.home() / "VideoClaud")
+                canal = os.environ.get("VC_CANAL") or lee(taller / "taller.json", {}).get("canal") or next((d.name for d in sorted((taller / "canales").glob("*")) if d.is_dir()), "mi-canal")
+                _sitio = Sitio(taller, canal)
+        return _sitio
+
+
+def usa(taller: Path | None = None, canal: str | None = None) -> Sitio:
+    """Cambia de canal (o de taller) para el resto de la sesión."""
+    global _sitio
+    with _cerrojo:
+        s = sitio()
+        if not s.propio:
+            _sitio = Sitio(taller or s.taller, canal or s.canal)
+        return _sitio
+
+
+# ---------------------------------------------------------------- órdenes
+def calla(orden: list, **k) -> subprocess.CompletedProcess:
+    """Ejecuta sin enseñar nada y devuelve lo que ha dicho. Con archivos y no con tuberías: Edge deja procesos detrás en Windows
+    que heredan la tubería, y esperar a que se cierre sería esperar para siempre."""
+    with tempfile.TemporaryFile() as o, tempfile.TemporaryFile() as e:
+        p = subprocess.run([str(x) for x in orden], stdin=subprocess.DEVNULL, stdout=o, stderr=e, **k)
+        o.seek(0)
+        e.seek(0)
+        return subprocess.CompletedProcess(p.args, p.returncode, o.read(), e.read())
+
+
+def corre(orden: list, **k) -> subprocess.CompletedProcess:
+    p = calla(orden, **k)
+    if p.returncode:
+        cola = p.stderr.decode("utf-8", "replace").strip().splitlines()[-12:]
+        raise Fallo(f"Ha fallado {Path(str(orden[0])).name}:\n" + "\n".join(cola))
+    return p
+
+
+def ffmpeg(*a, cwd: Path | None = None) -> None:
+    corre(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", *a], cwd=cwd)
+
+
+def a_medias(s: Path) -> Path:
+    """Nombre para ir escribiendo: propio de cada hilo, porque dos pueden estar haciendo lo mismo a la vez."""
+    return s.with_name(f"{s.stem}.{os.getpid()}-{threading.get_ident()}.tmp{s.suffix}")
+
+
+def acaba(tmp: Path, s: Path) -> None:
+    try:
+        tmp.replace(s)
+    except OSError:  # en Windows no se puede pisar un archivo que alguien está leyendo, y es el mismo
+        if not s.exists():
+            raise
+        tmp.unlink(missing_ok=True)
+
+
+def huella(*cosas) -> str:
+    return hashlib.sha1(json.dumps(cosas, sort_keys=True, default=str).encode()).hexdigest()[:14]
+
+
+def huella_archivo(p: Path) -> str:
+    s = p.stat()
+    return f"{p.name}:{s.st_size}:{int(s.st_mtime)}"
+
+
+def nombra(p: Path) -> str:
+    """La ruta como se la enseñamos a la gente: desde la carpeta del canal si está dentro."""
+    for base in (sitio().raiz, sitio().taller, APP):
+        try:
+            return p.resolve().relative_to(base.resolve()).as_posix()
+        except ValueError:
+            continue
+    return str(p)
+
+
+def lee(p: Path, defecto=None):
+    if not p.exists():
+        return defecto
+    try:
+        return json.loads(p.read_text("utf-8-sig"))
+    except json.JSONDecodeError as e:
+        raise Fallo(f"{p.name} no es un JSON válido: {e}") from e
+
+
+def escribe(p: Path, datos) -> None:
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = a_medias(p)
+    tmp.write_text(json.dumps(datos, ensure_ascii=False, indent=1) + "\n", "utf-8")
+    acaba(tmp, p)
+
+
+# ---------------------------------------------------------------- vídeos y archivos
+def limpia_nombre(s: str) -> str:
+    s = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")
+
+
+def codigo_de(nombre: str) -> str:
+    m = re.match(r"[vV]\s*0*(\d+)", nombre)
+    if not m:
+        raise Fallo(f"«{nombre}» no parece un vídeo: se llaman V{1:0{sitio().cifras}d}, V{2:0{sitio().cifras}d}…")
+    return f"V{int(m[1]):0{sitio().cifras}d}"
+
+
+def carpetas() -> list[Path]:
+    return sorted((d for d in sitio().videos.glob("[vV]*") if d.is_dir() and re.match(r"[vV]\s*0*\d+", d.name)), key=lambda d: codigo_de(d.name))
+
+
+def carpeta(video: str) -> Path:
+    """videos/V007-loquesea a partir de «V7»."""
+    codigo = codigo_de(video)
+    for d in carpetas():
+        if codigo_de(d.name) == codigo:
+            return d
+    raise Fallo(f"No existe el vídeo {codigo}. Mira los que hay con: ./vc estado")
+
+
+def clips(video: str) -> list[Path]:
+    """Los archivos grabados para un vídeo: los de su carpeta `clips/` y los que estén en una carpeta común con su código en el nombre."""
+    codigo, salen = codigo_de(video), {}
+    propia = carpeta(video) / "clips"
+    for base in (propia, *sitio().grabaciones):
+        if not base.exists():
+            continue
+        for f in sorted(base.rglob("*")):
+            if f.suffix.lower() not in VIDEO | FOTO | AUDIO or f.name.startswith("."):
+                continue
+            if base == propia or any(re.match(r"[vV]\s*0*\d+", x) and codigo_de(x) == codigo for x in f.relative_to(base).parts):
+                salen.setdefault(f.name, f)
+    return sorted(salen.values(), key=lambda f: f.name.lower())
+
+
+def busca(video: str, nombre: str) -> Path:
+    """Un archivo del montaje: por nombre entre los clips, o por ruta desde la carpeta del vídeo, la del canal o la del programa."""
+    hay = clips(video)
+    for f in hay:
+        if f.name == nombre or f.stem == nombre:
+            return f
+    for base in (carpeta(video), sitio().raiz, sitio().musica, APP):
+        directo = base / nombre
+        if directo.is_file() and directo.resolve().is_relative_to(base.resolve()):
+            return directo
+    raise Fallo(f"No encuentro «{nombre}» para {codigo_de(video)}. Hay: {', '.join(f.name for f in hay) or 'nada todavía'}")
+
+
+def url(p: Path) -> str:
+    """Cómo pide la página un archivo: /editor y /node_modules son del programa, /_t lo intermedio y lo demás del canal."""
+    p = p.resolve()
+    for prefijo, base in (("/_t/", sitio().trabajo), ("/_c/", sitio().raiz), ("/", APP)):
+        if p.is_relative_to(base.resolve()):
+            return prefijo + quote(p.relative_to(base.resolve()).as_posix())
+    raise Fallo(f"{p} está fuera del taller")
+
+
+def de_url(u: str) -> Path | None:
+    """Lo contrario de `url`. None si se intenta salir de las carpetas permitidas."""
+    from urllib.parse import unquote
+    u = unquote(u.split("?")[0])
+    base, resto = (sitio().trabajo, u[4:]) if u.startswith("/_t/") else (sitio().raiz, u[4:]) if u.startswith("/_c/") else (APP, u.lstrip("/"))
+    if base == APP and not resto.startswith(("editor/", "node_modules/")):
+        base = sitio().raiz
+    f = (base / resto).resolve()
+    return f if f.is_relative_to(base.resolve()) and f.is_file() else None
+
+
+@lru_cache(maxsize=1)
+def _extension(ruta: str | None):
+    if not ruta:
+        return None
+    import importlib.util
+    f = Path(ruta) / "extension.py"
+    if not f.exists():
+        return None
+    spec = importlib.util.spec_from_file_location("nucleo.extension", f)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["nucleo.extension"] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def extension():
+    """Lo particular de un repo que lleva el editor dentro (sus piezas, sus reglas, sus novedades)."""
+    e = sitio().extension
+    return _extension(str(e) if e else None)
+
+
+def di(*a) -> None:
+    print(*a, flush=True)
+
+
+def aviso(*a) -> None:
+    print("⚠", *a, file=sys.stderr, flush=True)

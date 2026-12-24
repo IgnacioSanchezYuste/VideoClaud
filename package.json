@@ -1,0 +1,16 @@
+{
+ "name": "videoclaud",
+ "version": "1.0.0",
+ "private": true,
+ "description": "Edita vídeos con IA: tú grabas, preguntas y apruebas; el resto lo hace solo.",
+ "license": "SEE LICENSE IN LICENSE",
+ "type": "module",
+ "dependencies": {
+  "@mediapipe/tasks-vision": "1.5.0",
+  "d3-geo": "3.1.2",
+  "playwright": "1.63.0",
+  "three": "0.188.0",
+  "topojson-client": "3.1.0",
+  "world-atlas": "2.0.2"
+ }
+}

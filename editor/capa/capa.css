@@ -1,0 +1,23 @@
+/* Lo común a todos los estilos. Los colores, las letras y el carácter los pone cada uno en editor/estilos/. */
+* { margin: 0; box-sizing: border-box }
+html, body { background: transparent; overflow: hidden }
+#lienzo { position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: hidden; color: var(--tinta); font-family: var(--texto), sans-serif; font-kerning: normal; text-rendering: geometricPrecision; -webkit-font-smoothing: antialiased }
+.capa, .plano, .telon, .escena { position: absolute; inset: 0 }
+.planos { isolation: isolate }
+.plano { overflow: hidden; transform-origin: 50% 50% }
+.velo { pointer-events: none; opacity: 0 }
+.el { position: absolute }
+.caja { display: flex; flex-direction: column }
+.telon { background: var(--fondo) }
+.cuadro { position: absolute; overflow: hidden }
+.cuadro canvas, .persona canvas { position: absolute; display: block }
+.persona { position: absolute; inset: 0 }
+.cuadro.sombra { box-shadow: 0 30px 80px rgba(0,0,0,.38) }
+.cuadro.borde::after { content: ''; position: absolute; inset: 0; border: 7px solid var(--acento); border-radius: inherit }
+.cuadro.polaroid { overflow: visible; box-shadow: 0 0 0 26px #fbf8f0, 0 78px 0 26px #fbf8f0, 0 60px 70px 20px rgba(0,0,0,.45) }
+.cuadro.polaroid canvas { clip-path: inset(0) }
+.cuadro.telefono { box-shadow: 0 0 0 16px #17181b, 0 0 0 19px #4a4d55, 0 60px 120px rgba(0,0,0,.5) }
+em { font-style: normal; color: var(--acento) }
+.pa, .le { display: inline-block; will-change: transform }
+.pa { white-space: nowrap }
+b { font-weight: inherit }
