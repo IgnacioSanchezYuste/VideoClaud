@@ -17,6 +17,7 @@ from .comun import plana as _plana
 from .texto import transcribe
 
 VERSION = 16  # súbela si cambia cómo se hacen los planos: invalida la caché
+GRANDES = {"titular", "gancho", "palabra", "cita", "capitulo", "numeral", "dato", "precio", "cierre", "cuenta_atras"}  # piezas que mandan en la pantalla mientras salen
 MODOS_SUB = ("palabras", "salta", "bloque", "caja", "linea", "maquina", "franja")
 FONDOS = ("gris", "desenfoque", "oscuro", "color", "fuera")  # qué se hace con lo que hay detrás de la persona
 CLAVES_PLANO = {"narra", "espera", "respira", "pulsos", "piezas", "clip", "imagen", "escena", "de", "a", "dura", "velocidad", "encuadre", "abajo", "audio", "voz", "quien", "subtitulos", "limpiar", "look", "estabilizar",
@@ -576,6 +577,11 @@ def subtitulos(m: dict, planos: list[dict], ws: list[dict], voces: list[dict], d
     # Donde hay una pieza que ya lo dice en grande, el subtítulo estorba
     calla = [(e["en"], e["en"] + e["dura"]) for e in m.get("_elementos", []) if e.get("sin_subtitulos")]
     grupos = [g for g in grupos if not any(a - 0.05 <= (g["en"] + g["fin"]) / 2 <= b for a, b in calla)]
+    # Y mientras se lee un título, el subtítulo va sencillo: dos cosas enormes a la vez no se leen
+    manda = [(e["en"], e["en"] + e["dura"]) for e in m.get("_elementos", []) if e["tipo"] in GRANDES and e.get("capa", 0) >= 0] + [(p["en"], p["fin"]) for p in planos if (p.get("escena") or {}).get("tipo") in GRANDES]
+    for g in grupos:
+        if any(min(b, g["fin"]) - max(a, g["en"]) > min(0.25, (g["fin"] - g["en"]) / 2) for a, b in manda):
+            g["palabras"] = [w | {"clave": False} if w.get("clave") else w for w in g["palabras"]]
     for a, b in zip(grupos, grupos[1:]):
         a["fin"] = min(a["fin"], b["en"])
     if enteras:

@@ -724,7 +724,7 @@ def _clip(p, v):
     if destino.exists() and destino != f:
         raise Fallo(dos("Ya hay un clip con ese nombre", "There's already a clip with that name"))
     destino.parent.mkdir(parents=True, exist_ok=True)
-    shutil.move(f, destino)
+    comun.mueve(f, destino)
     if (m := lee(carpeta(c) / "montaje.json")) and not d.get("quita") and destino != f:  # que el montaje siga encontrándolo
         t = json.dumps(m, ensure_ascii=False).replace(json.dumps(f.name, ensure_ascii=False), json.dumps(destino.name, ensure_ascii=False))
         escribe(carpeta(c) / "montaje.json", json.loads(t))

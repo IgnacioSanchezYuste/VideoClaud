@@ -14,7 +14,7 @@ import threading
 from pathlib import Path
 
 from . import comun, estilos
-from .comun import APP, FORMATOS, Fallo, carpeta, carpetas, clips, codigo_de, dos, escribe, figuras, huella, lee, limpia_nombre, nombra, sitio, usa
+from .comun import APP, FORMATOS, Fallo, carpeta, carpetas, clips, codigo_de, dos, escribe, figuras, huella, lee, limpia_nombre, mueve, nombra, sitio, usa
 
 _cerrojo = threading.RLock()
 REDES = {"tiktok": "TikTok", "instagram": "Instagram", "youtube": "YouTube", "facebook": "Facebook", "linkedin": "LinkedIn", "twitter": "X", "threads": "Threads", "pinterest": "Pinterest"}
@@ -224,10 +224,10 @@ def borra(video: str) -> Path:
     d = carpeta(video)
     p = sitio().trabajo / "papelera" / f"{dt.datetime.now():%Y%m%d-%H%M%S}-{d.name}"
     p.parent.mkdir(parents=True, exist_ok=True)
-    shutil.move(str(d), str(p))
+    mueve(d, p)
     obra = sitio().obra(codigo_de(d.name))
     if (obra / "versiones.json").exists():
-        shutil.move(str(obra / "versiones.json"), str(p / "versiones.json"))
+        mueve(obra / "versiones.json", p / "versiones.json")
     shutil.rmtree(obra, ignore_errors=True)
     return p
 

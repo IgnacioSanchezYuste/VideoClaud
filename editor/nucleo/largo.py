@@ -151,7 +151,7 @@ def saca(video: str, trozos: list[dict], estilo: str | None = None) -> list[str]
         ws = [w for w in charla.oye(codigo, ruta) if t["de"] - 0.05 <= (w["en"] + w["fin"]) / 2 <= t["a"] + 0.05]
         if not ws:
             raise Fallo(f"Entre {t['de']} y {t['a']} s no se dice nada")
-        titulo = t.get("titulo") or " ".join(ws[i]["t"] for i in range(min(7, len(ws)))).rstrip(",.")
+        titulo = t.get("titulo") or habla.titular_de(ws) or " ".join(w["t"] for w in ws[:7]).rstrip(",.") + "…"  # con puntos suspensivos es un nombre, no un título: no sale en el vídeo
         encargo = {**{a: b for a, b in f["encargo"].items() if a not in ("cuantos", "duracion", "propuesta")}, "duracion": round(t["a"] - t["de"]), **({"gancho": t["gancho"]} if t.get("gancho") else {})}
         n = canal.nuevo(titulo, "clips", encargo, sale_de={"video": codigo, "clip": ruta.name, "de": t["de"], "a": t["a"]})
         # Cada corto se lleva solo su rato, de la cámara y de todo lo que grababa a la vez: así se analiza en segundos y no en minutos

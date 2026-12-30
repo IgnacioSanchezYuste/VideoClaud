@@ -9,7 +9,7 @@ import numpy as np
 from . import medios
 from .comun import Fallo, a_medias, acaba, corre, huella
 
-VERSION = 4
+VERSION = 5
 _M1 = np.array([[0.4122214708, 0.5363325363, 0.0514459929], [0.2119034982, 0.6806995451, 0.1073969566], [0.0883024619, 0.2817188376, 0.6299787005]])
 _M2 = np.array([[0.2104542553, 0.7936177850, -0.0040720468], [1.9779984951, -2.4285922050, 0.4505937099], [0.0259040371, 0.7827717662, -0.8086757660]])
 
@@ -145,5 +145,5 @@ def filtros(look, W: int, dir_: Path) -> str:
     if c["lut"] in ("vivo", "limpio", "pop"):
         pasos.append("unsharp=5:5:0.35")
     if v := c["vineta"]:
-        pasos.append(f"vignette=angle={v * 0.62:.3f}")
+        pasos.append(f"setsar=1,vignette=angle={v * 0.62:.3f}")  # con píxeles que no se dicen cuadrados pinta un óvalo negro en vez de una sombra suave
     return ",".join(pasos)

@@ -6,6 +6,7 @@ Un repo puede llevar el editor dentro con `sitio.json` en la raíz; entonces el 
 """
 from __future__ import annotations
 
+import errno
 import hashlib
 import json
 import os
@@ -191,6 +192,25 @@ def en_lista(p: Path, dura: float | None = None) -> str:
 def a_medias(s: Path) -> Path:
     """Nombre para ir escribiendo: propio de cada hilo, porque dos pueden estar haciendo lo mismo a la vez."""
     return s.with_name(f"{s.stem}.{os.getpid()}-{threading.get_ident()}.tmp{s.suffix}")
+
+
+def mueve(de: Path, a: Path, espera: float = 20) -> None:
+    """Cambia un archivo o una carpeta de sitio. Windows no deja mientras alguien lo lee, y la app mira cada clip en cuanto llega: se espera un
+    poco. Nunca queda a medias, con una parte en cada lado."""
+    fin = time.time() + espera
+    while True:
+        try:
+            os.rename(de, a)
+            return
+        except PermissionError:
+            if time.time() > fin:
+                raise Fallo(dos("Todavía estoy mirando esos archivos. Espera un momento y vuelve a intentarlo.", "I'm still reading those files. Wait a moment and try again.")) from None
+            time.sleep(0.25)
+        except OSError as e:
+            if e.errno != errno.EXDEV:
+                raise
+            shutil.move(str(de), str(a))  # a otro disco: copiar y borrar
+            return
 
 
 def acaba(tmp: Path, s: Path, igual: bool = True) -> None:

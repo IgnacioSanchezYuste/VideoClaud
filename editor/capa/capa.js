@@ -257,6 +257,7 @@ window.preparar = async (datos, video) => {
     for (const v of suyos) { const f = Math.round(baja * v.e.ocupa.length / COLS); v.e.ocupa = '0'.repeat(f * COLS) + v.e.ocupa.slice(0, -f * COLS || undefined) }
   }
   const PIERDE = (l) => (l.length <= 7 ? 0 : 0.13) // en una palabra corta no puede faltar ni una letra; en una larga, una
+  const ENLACE = /^(a|al|ante|con|contra|de|del|desde|e|el|en|entre|es|hacia|hasta|la|las|le|les|lo|los|me|mi|más|muy|ni|no|o|para|por|que|se|si|sin|sobre|su|sus|te|tu|tus|un|una|unas|unos|y|an|and|at|by|for|from|in|is|its|my|not|of|on|or|than|that|the|to|with|your)$/i
   const FALTA = (l) => (l.length <= 3 ? 0.18 : l.length <= 7 ? 0.28 : 0.4) // cuánto de una letra se puede tapar sin que haya que adivinarla
   const busca = (v) => {
     const m = v.e.ocupa, filas = m.length / COLS, cara = planoDe(v.e)?.cara, fijo = Array.isArray(v.e.pos) || typeof v.e.pos === 'number'
@@ -293,7 +294,10 @@ window.preparar = async (datos, video) => {
       if (juega) coste -= 0.15
       if (!mejor || coste < mejor.coste - 1e-6) mejor = { coste, s, y, y0, sale, perdido, sub }
     }
-    // Partido por la cara: los primeros renglones detrás de la cabeza y los demás delante, en el pecho
+    // Partido por la cara: los primeros renglones detrás de la cabeza y los demás delante, en el pecho. Solo si son grandes para el hueco que
+    // queda en medio y el corte tiene sentido: «una discusión en un [cara] puente» no hay quien lo lea de una vez
+    const renglon = altos.filter(Boolean).reduce((a, [y, z]) => a + z - y, 0) / Math.max(1, altos.filter(Boolean).length)
+    const cuelga = (k) => ENLACE.test(renglones(v.n)[k - 1].textContent.trim().split(/\s+/).at(-1))
     if (!fijo && cr) for (const s of [1, 0.88, 0.76]) for (let k = 1; k < ls.length; k++) {
       if (!altos[k] || !altos.slice(0, k).some(Boolean)) continue
       const y2 = cr[3] + 18, junta = altos[k][0], finB = y2 + (Math.max(...altos.slice(k).filter(Boolean).map((a) => a[1])) - junta) * s
@@ -301,7 +305,8 @@ window.preparar = async (datos, video) => {
       if (finB > zona.abajo - (ys === null ? 0 : 158)) continue
       for (let y = zona.arriba; y <= y2 - altoA; y += 16) {
         const pon_ = (c) => [cx + (c[0] - cx) * s, y + (c[1] - y0) * s, cx + (c[2] - cx) * s, y + (c[3] - y0) * s]
-        let coste = 0.3 + (1 - s) * 1.1 + (y2 - y - altoA) / H * 0.25, juega = false, mal = false
+        const aire = (y2 - y - altoA) / (renglon * s)
+        let coste = 0.3 + (1 - s) * 1.1 + (y2 - y - altoA) / H * 0.25 + Math.max(0, aire - 1.4) * 0.3 + (cuelga(k) ? 0.4 : 0), juega = false, mal = false
         for (const ps of ls.slice(0, k)) for (const l of ps) {
           const ks = l.map((c) => tapa(pon_(c))), t = ks.filter((k) => k > FALTA(l)).length / l.length + (l.length > 3 && ks[0] > FALTA(l) ? 0.12 : 0)
           juega ||= ks.some((k) => k > 0.12); mal ||= t > PIERDE(l); coste += t * 0.5
@@ -344,26 +349,37 @@ window.preparar = async (datos, video) => {
   const lineal = (v) => (v <= 0.04 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4), vuelta = (v) => (v <= 0.0031 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055)
   for (const v of [...vivos]) {
     const e = v.e, filas = (e.claro || '').length / COLS
-    if (!e.detras || !e.ocupa || !filas || !e.texto || planoDe(e)?.persona?.fondo) continue
-    let negro = 0, blanco = 0, conColor = false
-    const alturas = [], claras = []
+    if (!e.detras || v.n.parentElement !== detras || !e.ocupa || !filas || !e.texto || planoDe(e)?.persona?.fondo) continue
+    let negro = 0, blanco = 0
+    const alturas = [], ws = []
     for (const o of [v, ...vivos.filter((x) => x !== v && x.e.texto === e.texto && x.e.en === e.en && x.e.detras)]) for (const l of renglones(o.n)) {
-      const f = getComputedStyle(l)
-      if (l.style.visibility === 'hidden' || o.n.parentElement !== detras || f.backgroundImage !== 'none' || f.backgroundColor !== 'rgba(0, 0, 0, 0)') continue // con fondo propio ya se lee
-      const ve = letrasDe(l).flatMap(([a, b, c, d]) => { const i = Math.floor((a + c) / 2 / W * COLS), s = []; if (i >= 0 && i < COLS) for (let j = Math.max(0, Math.floor(b / H * filas)); j <= Math.min(filas - 1, Math.floor((d - 1) / H * filas)); j++) if (+e.ocupa[j * COLS + i] < 5) s.push(e.claro[j * COLS + i] / 9); return s }).sort((a, b) => a - b)
+      const f = getComputedStyle(l), tapada = o.n.parentElement === detras // el renglón que ha pasado delante es del mismo título: se arregla a la vez y con la misma cuenta
+      if (l.style.visibility === 'hidden' || f.backgroundImage !== 'none' || f.backgroundColor !== 'rgba(0, 0, 0, 0)') continue // con fondo propio ya se lee
+      const ve = letrasDe(l).flatMap(([a, b, c, d]) => { const i = Math.floor((a + c) / 2 / W * COLS), s = []; if (i >= 0 && i < COLS) for (let j = Math.max(0, Math.floor(b / H * filas)); j <= Math.min(filas - 1, Math.floor((d - 1) / H * filas)); j++) if (!tapada || +e.ocupa[j * COLS + i] < 5) s.push(e.claro[j * COLS + i] / 9); return s }).sort((a, b) => a - b)
       if (!ve.length) continue
-      const luma = (n) => { const [r, g, b] = getComputedStyle(n).color.match(/[\d.]+/g).map((x) => lineal(x / 255)); return 0.2126 * r + 0.7152 * g + 0.0722 * b }
+      const oscuro = ve[Math.floor(ve.length * 0.15)], claro = Math.max(0.01, ve[Math.floor(ve.length * 0.85)])
       for (const n of l.querySelectorAll('.pa').length ? l.querySelectorAll('.pa') : [l]) {
-        const t = luma(n), claro = t > 0.3, q = ve[Math.floor(ve.length * (claro ? 0.85 : 0.15))]
-        if (claro) { const k = 1 - vuelta(Math.max(0.01, (t + 0.05) / 2.8 - 0.05)) / Math.max(q, 0.01); negro = Math.max(negro, k); if (k > 0) { claras.push([n, ve[Math.floor(ve.length * 0.15)]]); const [r, g, b] = getComputedStyle(n).color.match(/[\d.]+/g); conColor ||= Math.max(r, g, b) - Math.min(r, g, b) > 48 } }
-        else blanco = Math.max(blanco, (vuelta(Math.min(0.9, (t + 0.05) * 2.8 - 0.05)) - q) / Math.max(1 - q, 0.05))
+        const [r, g, b] = getComputedStyle(n).color.match(/[\d.]+/g).map(Number), t = 0.2126 * lineal(r / 255) + 0.7152 * lineal(g / 255) + 0.0722 * lineal(b / 255)
+        // Cuánto hay que oscurecer lo de detrás para que se lea como letra clara, o cuánto aclararlo para que se lea como letra oscura
+        ws.push({ n, r, g, b, t, gris: Math.max(r, g, b) - Math.min(r, g, b) <= 48, pide: [Math.max(0, 1 - vuelta(Math.max(0, (t + 0.05) / 2.8 - 0.05)) / claro), t > 0.3 ? 9 : Math.max(0, (vuelta(Math.min(0.9, (t + 0.05) * 2.8 - 0.05)) - oscuro) / Math.max(1 - oscuro, 0.05))], deNegra: Math.max(0, (0.36 - oscuro) / Math.max(1 - oscuro, 0.05)) })
       }
       for (const c of letrasDe(l)) alturas.push(c[1] / H * 100, c[3] / H * 100)
     }
-    // Un título blanco sobre un cielo blanco se escribe en negro, si con eso basta: queda más limpio que apagar el cielo
-    if (negro > 0.12 && !conColor) {
-      const velo_ = Math.max(blanco, ...claras.map(([, q]) => (0.36 - q) / Math.max(1 - q, 0.05)))
-      if (velo_ + 0.12 < negro && velo_ < 0.2) { for (const [n] of claras) Object.assign(n.style, { color: '#0b0c0e', textShadow: 'none' }); negro = 0; blanco = Math.max(0, velo_) }
+    if (!ws.length) continue
+    const mas = (l, f) => Math.max(0, ...l.map(f)), claras = ws.filter((w) => w.t > 0.3), otras = ws.filter((w) => w.t <= 0.3)
+    const todo = mas(ws, (w) => w.pide[0]), deNegro = claras.length && claras.every((w) => w.gris) ? Math.max(mas(claras, (w) => w.deNegra), mas(otras, (w) => w.pide[1])) : 9
+    // Las cuatro maneras, de menos a más tocar la imagen: la letra blanca, en negro si detrás hay cielo; oscurecer; aclarar; o, si el título
+    // mezcla letra clara y de un color oscuro (blanco y rojo), oscurecer y darle a la de color su propio fondo
+    const como = [[deNegro < (otras.length ? 0.55 : 0.2) ? deNegro * 1.5 + 0.12 : 9, 'negra'], [todo <= 0.52 ? todo : 5 + todo, 'oscurece'], [claras.length ? 9 : mas(ws, (w) => w.pide[1]) * 1.3, 'aclara'],
+      [otras.length ? mas(claras, (w) => w.pide[0]) + 0.3 : 9, 'cartela']].sort((a, b) => a[0] - b[0])[0][1]
+    if (como === 'negra') { for (const w of claras) Object.assign(w.n.style, { color: '#0b0c0e', textShadow: 'none' }); blanco = deNegro }
+    else if (como === 'aclara') blanco = mas(ws, (w) => w.pide[1])
+    else if (como === 'oscurece') negro = todo
+    else {
+      negro = mas(claras, (w) => w.pide[0])
+      const letra = claras[0] ? `rgb(${claras[0].r},${claras[0].g},${claras[0].b})` : '#fff'
+      const juntas = (a, b) => a && b && a.n.parentElement === b.n.parentElement // entre dos seguidas, el fondo no se corta
+      otras.forEach(({ n, r, g, b }, i) => { const c = `rgb(${r},${g},${b})`; Object.assign(n.style, { color: letra, background: c, boxShadow: `${juntas(otras[i], otras[i + 1]) ? '.55em' : '.12em'} 0 0 ${c}${juntas(otras[i - 1], otras[i]) ? '' : `, -.12em 0 0 ${c}`}`, textShadow: 'none' }) })
     }
     const a = Math.min(0.52, Math.max(negro, blanco)); if (a < 0.07) continue
     const n = crea('capa'), corte = (x) => planos.some((p) => Math.abs(p.en - x) < 0.07) || x > datos.fotogramas / fps - 0.07, de = e.en < 0.05 || corte(e.en), a_ = corte(e.en + e.dura)

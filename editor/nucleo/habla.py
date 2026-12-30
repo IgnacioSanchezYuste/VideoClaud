@@ -303,12 +303,39 @@ def _cabe_detras(codigo: str, m: dict) -> bool:
     return len(cs) == 1 and 0.11 < cs[0][2] < 0.46
 
 
+# Lo que se escribe para pedir un vídeo, no para ponerlo encima: «quiero que se vea…», «un vídeo sobre…»
+PIDE = re.compile(r"^(quiero|quisiera|querr[ií]a|necesito|me gustar[ií]a|haz(me|lo)?|h[aá]zme|que (sea|se|quede)|un(os)? v[ií]deos?|v[ií]deos? (de|sobre|para|del)|es (un|una|el|la)|i want|i need|i'd like|make|please|a video|videos? (of|about|for)|it'?s (a|an|the))\b", re.I)
+RELLENO = re.compile(r"^((ok|okay|bueno|vale|entonces|pues|bien|ahora|mira|oye|a ver|hola|amigos|chicos|so|well|now|look|hey|hi|alright|right|guys)\b[\s,.:;]*)+", re.I)
+
+
+def _vale_de_titulo(t: str) -> bool:
+    """Se lee de un vistazo y dice algo entero: ni una frase cortada, ni un párrafo, ni las instrucciones de quien pide el vídeo."""
+    ps = t.split()
+    return 1 <= len(ps) <= 10 and len(t) <= 54 and not re.search(r"(…|\.\.\.)$", t) and llana(ps[-1]) not in CUELGAN and not PIDE.match(t)
+
+
+def titular_de(ws: list[dict]) -> str:
+    """Una frase de lo que se dice que sirva de título: una pregunta del principio o la primera, si es corta y está entera. Nada, si no la hay:
+    un título a medias confunde más que ninguno."""
+    fr = [f for f in frases(ws) if f["en"] < ws[0]["en"] + 12][:6] if ws else []
+    for vale in (lambda k, t: t.endswith("?"), lambda k, t: k == 0 and t[-1:] in ".!"):
+        for k, f in enumerate(fr):
+            entera, t = f["t"].strip(), f["t"].strip()
+            if entera[:1].islower() or any("duda" in w for w in ws[f["i"] : f["j"]]):
+                continue
+            t = "¿" + t.split("¿")[-1] if "¿" in t else RELLENO.sub("", t)
+            t = t[:1].upper() + t[1:] if not t.startswith("¿") else "¿" + t[1:2].upper() + t[2:]
+            if vale(k, t) and _vale_de_titulo(t.rstrip(".")) and 2 <= len(t.split()) <= 8:
+                return t.rstrip(".")
+    return ""
+
+
 def _titulo(codigo: str, f: dict) -> str:
-    """Lo que se lee en la primera imagen. «Vídeo nuevo» o el nombre de un archivo no le dicen nada a nadie: entonces, nada."""
+    """Lo que se lee en la primera imagen. «Vídeo nuevo», el nombre de un archivo o una frase a medias no le dicen nada a nadie: entonces, nada."""
     if g := (f["encargo"].get("gancho") or "").strip():
         return _dos_lineas(g)
     t = f["titulo"].strip()
-    return "" if llana(t) in {llana(x) for x in ("", "Vídeo", "Vídeo nuevo", "New video", codigo, *(c.stem for c in clips(codigo)))} else _dos_lineas(t)
+    return _dos_lineas(t) if _vale_de_titulo(t) and llana(t) not in {llana(x) for x in ("Vídeo nuevo", "New video", codigo, *(c.stem for c in clips(codigo)))} else ""
 
 
 def _remata(codigo: str, m: dict, dichas: list[dict]) -> dict:
@@ -470,7 +497,7 @@ def _dos_lineas(t: str) -> str:
     ws = t.split()
     if len(ws) < 3:
         return f"*{t}*"
-    k = min(range(1, len(ws)), key=lambda i: abs(len(" ".join(ws[:i])) - len(" ".join(ws[i:]))))
+    k = min(range(1, len(ws)), key=lambda i: abs(len(" ".join(ws[:i])) - len(" ".join(ws[i:]))) + 12 * (llana(ws[i - 1]) in CUELGAN))  # «una discusión en un / puente» no se lee bien
     return f"{' '.join(ws[:k])}\n*{' '.join(ws[k:])}*"
 
 

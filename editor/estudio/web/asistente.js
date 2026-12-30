@@ -168,7 +168,8 @@ export function entrevista(hoja, tipo) {
   const semilla = Object.fromEntries(Object.entries(estado.semilla || {}).filter(([, v]) => v !== undefined && v !== null && v !== '')); estado.semilla = null
   const p = estado.perfil, d = { tipo, estilo: 'auto', formato: p.formato, duracion: p.duracion, objetivo: p.objetivo, subidos: [], sale: p.sale === 'nada' ? 'voz' : p.sale, cuantos: 5, ...semilla }
   let creando
-  const asegura = () => (creando ??= pide('nuevo', { titulo: d.cuenta?.slice(0, 60) || T('Vídeo nuevo', 'New video'), tipo: tipo === 'copia' ? 'clips' : tipo }).then((r) => (d.video = r.id)))
+  const corta = (t, n) => (t.length <= n ? t : t.slice(0, n).replace(/\s+\S*$/, '') + '…'), suya = () => d.cuenta?.trim().split(/[.\n:]/)[0].trim() // un nombre a medias se nota que lo es
+  const asegura = () => (creando ??= pide('nuevo', { titulo: corta(suya() || T('Vídeo nuevo', 'New video'), 60), tipo: tipo === 'copia' ? 'clips' : tipo }).then((r) => (d.video = r.id)))
   const lista_ = h('div.subiendo')
   const mete = async (fs, para) => {
     const l = soloDeImagen(fs); if (!l.length) return avisa(T('Eso no es un vídeo, una foto, un audio ni un modelo 3D', "That isn't a video, a photo, audio or a 3D model"), { mal: true })
@@ -216,7 +217,7 @@ export function entrevista(hoja, tipo) {
     await asegura()
     const e = Object.fromEntries(['cuenta', 'objetivo', 'formato', 'duracion', 'estilo', 'ritmo', 'voz', 'musica', 'subtitulos', 'cta', 'incluye', 'evita', 'cuantos', 'gancho', 'fuente', 'forma', 'serie'].filter((k) => d[k] !== undefined && d[k] !== '' && (k !== 'cuantos' || tipo === 'largo')).map((k) => [k, d[k]]))
     if (tipo === 'idea') e.graba = d.sale
-    await pide('ficha/' + d.video, { titulo: (d.titulo || d.cuenta?.split(/[.\n:]/)[0] || (tipo === 'largo' && d.subidos[0]?.nombre?.replace(/\.\w+$/, '').replace(/[_-]+/g, ' ')) || T('Vídeo nuevo', 'New video')).slice(0, 70), encargo: e })
+    await pide('ficha/' + d.video, { titulo: corta(d.titulo || suya() || (tipo === 'largo' && d.subidos[0]?.nombre?.replace(/\.\w+$/, '').replace(/[_-]+/g, ' ')) || T('Vídeo nuevo', 'New video'), 70), encargo: e })
     const modo = d.modo || (estado.perfil['auto.preguntar'] ? 'antes' : 'ya')
     if (tipo === 'clips') await pide('borrador/' + d.video, { estilo: d.estilo })
     if (ia) await pide('pide', { tipo: tipo === 'idea' ? 'guion' : tipo === 'largo' ? 'largo' : modo === 'antes' ? 'direcciones' : tipo === 'ia' ? 'ia' : 'editar', video: d.video, extra: '' })
