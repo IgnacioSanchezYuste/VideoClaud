@@ -86,7 +86,7 @@ def portada(video: str, t: float | None = None, texto: str | None = None, format
         m["formato"] = formato
     for p in m["planos"]:
         p.pop("piezas", None)
-    m |= {"elementos": [], "subtitulos": False, "musica": False, "sonidos": []}
+    m |= {"elementos": [], "subtitulos": False, "musica": False, "sonidos": [], "_portada": True}
     if texto or pieza or cfg.get("pieza"):
         q = {"tipo": "titular", **estilos.resuelve(m.get("estilo"), lee(sitio().raiz / "marca.json", {}))["portada"], "texto": texto, **{k: v for k, v in cfg.items() if k in ("sobre", "sub", "detras", "pos", "tam", "alinea")}, **(cfg.get("pieza") or {}), **(pieza or {})}
         planos = montar.compone(codigo, m)["planos"]
@@ -194,8 +194,9 @@ def paquete(video: str, avance=lambda x, que: None) -> Path:
     if op:
         vacio.write_text("".join(f"file '{(capa / 'o' / f'{i if i in op else primero:05d}.jpg').resolve().as_posix()}'\nduration {1 / FPS:.6f}\n" for i in range(n)), "utf-8")
         ent += ["-f", "concat", "-safe", 0, "-i", vacio]
-    graf = f"[0:v]format=rgba[a];[1:v]settb=1/{FPS},setpts=N,format=rgba[b];[a][b]overlay=format=auto:enable='{ve}',format=yuva444p10le[v]" if op else "[0:v]format=yuva444p10le[v]"
-    ffmpeg(*ent, "-filter_complex", graf, "-map", "[v]", "-frames:v", n, "-r", FPS, "-c:v", "prores_ks", "-profile:v", "4444", "-vendor", "apl0", "-qscale:v", 11, tmp)
+    fin = medios.a_video("yuva444p10le") + "[v]"
+    graf = f"[0:v]format=rgba[a];[1:v]settb=1/{FPS},setpts=N,format=rgba[b];[a][b]overlay=format=auto:enable='{ve}',{fin}" if op else f"[0:v]{fin}"
+    ffmpeg(*ent, "-filter_complex", graf, "-map", "[v]", "-frames:v", n, "-r", FPS, "-c:v", "prores_ks", "-profile:v", "4444", "-vendor", "apl0", "-qscale:v", 11, "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv", tmp)
     acaba(tmp, d / "graficos.mov")
     avance(0.9, "sonido")
     mezcla.sonoriza(c, d / "mezcla.wav", d)

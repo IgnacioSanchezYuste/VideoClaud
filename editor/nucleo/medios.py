@@ -24,12 +24,35 @@ def _datos(ruta: str, _huella: str) -> dict:
             w, h = h, w
         n, m = (v.get("avg_frame_rate") or "0/1").split("/")
         sale |= {"ancho": w, "alto": h, "giro": giro, "fps": round(float(n) / max(1, float(m)), 2), "codec": v["codec_name"],
-                 "hdr": v.get("color_transfer") in ("arib-std-b67", "smpte2084")}
+                 "hdr": v.get("color_transfer") in ("arib-std-b67", "smpte2084"), "matriz": v.get("color_space"), "rango": v.get("color_range") or ("pc" if str(v.get("pix_fmt")).startswith("yuvj") else None)}
     return sale
 
 
 def datos(p: Path) -> dict:
     return dict(_datos(str(p), huella_archivo(p)))
+
+
+JUSTO = "flags=bicubic+accurate_rnd+full_chroma_int"
+SON_709 = "setparams=colorspace=bt709:range=tv"
+HDR = "zscale=t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p"
+
+
+def a_video(formato: str = "yuv420p") -> str:
+    """De RGB a los colores de un vídeo en alta definición. Si no se le dice, ffmpeg usa los de la tele antigua y el rojo cambia."""
+    return f"scale=out_color_matrix=bt709:out_range=tv:{JUSTO},format={formato},{SON_709}"
+
+
+def colores(p: Path, formato: str = "yuv420p") -> list[str]:
+    """Lo que necesita un clip o una foto para llegar al montaje con sus colores de verdad, venga de donde venga: un móvil en HDR, una
+    cámara antigua, una captura de pantalla o un PNG. Nada, si ya viene bien."""
+    d = datos(p)
+    if es_foto(p):
+        return [a_video(formato)]
+    if d.get("hdr"):
+        return [HDR, SON_709]
+    if d.get("rango") != "pc" and (d.get("matriz") == "bt709" or d.get("matriz") in (None, "unknown") and min(d["ancho"], d["alto"]) >= 700):
+        return [SON_709]
+    return [a_video(formato)]
 
 
 def es_foto(p: Path) -> bool:
@@ -63,4 +86,4 @@ def pasa(x: np.ndarray, filtros: str, sr: int = SR) -> np.ndarray:
 
 def fotograma(p: Path, t: float, alto: int = 320) -> bytes:
     """Un PNG del segundo t."""
-    return corre(["ffmpeg", "-v", "error", "-ss", f"{max(0, t):.3f}", "-i", p, "-frames:v", 1, "-vf", f"scale=-2:{alto}", "-f", "image2pipe", "-c:v", "png", "-"]).stdout
+    return corre(["ffmpeg", "-v", "error", "-ss", f"{max(0, t):.3f}", "-i", p, "-frames:v", 1, "-vf", ",".join([f"scale=-2:{alto}", *colores(p)]), "-f", "image2pipe", "-c:v", "png", "-"]).stdout

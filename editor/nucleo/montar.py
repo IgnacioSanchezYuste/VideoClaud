@@ -16,7 +16,7 @@ from .comun import APP, FORMATOS, FPS, Fallo, a_medias, acaba, aviso, busca, car
 from .comun import plana as _plana
 from .texto import transcribe
 
-VERSION = 9  # súbela si cambia cómo se hacen los planos: invalida la caché
+VERSION = 10  # súbela si cambia cómo se hacen los planos: invalida la caché
 MODOS_SUB = ("palabras", "salta", "bloque", "caja", "linea", "maquina", "franja")
 FONDOS = ("gris", "desenfoque", "oscuro", "color", "fuera")  # qué se hace con lo que hay detrás de la persona
 CLAVES_PLANO = {"narra", "espera", "respira", "pulsos", "piezas", "clip", "imagen", "escena", "de", "a", "dura", "velocidad", "encuadre", "abajo", "audio", "voz", "quien", "subtitulos", "limpiar", "look", "estabilizar",
@@ -231,9 +231,7 @@ def _ventana(ruta: Path, p: dict, W: int, H: int, enc: dict, nf: int) -> str:
 
 
 def _entrada(ruta: Path, p: dict, W: int, H: int, enc: dict, estab: Path | None, nf: int) -> str:
-    d, pasos = medios.datos(ruta), []
-    if d.get("hdr"):
-        pasos.append("zscale=t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p")
+    d, pasos = medios.datos(ruta), medios.colores(ruta)
     if estab:
         pasos.append(f"vidstabtransform=input={estab.name}:smoothing=18:zoom=3:optzoom=1")
     if p.get("congela"):
@@ -283,12 +281,12 @@ def plano(p: dict, W: int, H: int, cache: Path, sigue: int = 0) -> tuple[Path, P
         entera = medios.transparente(p["ruta"]) and enc.get("modo") != "llenar"  # un recorte sobre fondo liso no se corta
         limpio = {k: x for k, x in enc.items() if k != "modo"}
         if entera:
-            encaje = ",".join([f"scale={W}:{H}:force_original_aspect_ratio=decrease:flags=lanczos,format=rgba,pad={W}:{H}:(ow-iw)/2:(oh-ih)*{enc.get('y', 0.45)}:color=0x00000000", *camara.filtros({k: x for k, x in limpio.items() if k != "y"}, todo, W, H, W, H)])
+            encaje = ",".join([f"scale={W}:{H}:force_original_aspect_ratio=decrease:flags=lanczos,pad={W}:{H}:(ow-iw)/2:(oh-ih)*{enc.get('y', 0.45)}:color=0x00000000", *camara.filtros({k: x for k, x in limpio.items() if k != "y"}, todo, W, H, W, H)])
         else:
             encaje = _ventana(p["ruta"], p, W, H, enc if enc.get("modo") == "encajar" else limpio, todo)
         look = color.filtros(p["look"], W, cache) if p.get("look") else ""
-        ffmpeg("-loop", 1, "-framerate", FPS, "-t", seg, "-i", p["ruta"], "-f", "lavfi", "-t", seg, "-i", f"color=c=0x{fondo}:s={W}x{H}:r={FPS}",
-               "-filter_complex", f"[0]{encaje}[i];[1][i]overlay=format=auto,{look + ',' if look else ''}{fin}", *salidas, cwd=cache)
+        ffmpeg("-loop", 1, "-framerate", FPS, "-t", seg, "-i", p["ruta"], "-f", "lavfi", "-t", seg, "-i", f"color=c=0x{fondo}:s={W}x{H}:r={FPS},format=gbrp,{medios.a_video('yuv444p')}",
+               "-filter_complex", f"[0]{medios.colores(p['ruta'], 'yuva444p')[0]},{encaje}[i];[1][i]overlay=format=yuv444,{look + ',' if look else ''}{fin}", *salidas, cwd=cache)
     else:
         d, v = medios.datos(p["ruta"]), p.get("velocidad", 1)
         lee_ = lambda q, de, a: ["-ss", f"{de:.4f}", "-t", f"{a - de + 0.12:.4f}", "-i", q]
@@ -825,6 +823,8 @@ def zona_libre(c: dict) -> dict:
     """La zona segura del formato, sin lo que tapen las bandas negras del estilo (el mismo alto que en `estilos/cine/piezas.js`)."""
     F = FORMATOS[c["formato"]]
     z, H, W = F["zona"], F["alto"], F["ancho"]
+    if c["m"].get("_portada"):  # en una portada no salen los botones de las redes: el título va centrado de verdad
+        z = {**z, "der": W - z["izq"]}
     if not (b := next((e for e in c["elementos"] if e["tipo"] == "bandas"), None)):
         return z
     alto = b.get("alto") or round(H * 0.062 if H >= W else (H - W / 2.35) / 2)
@@ -867,13 +867,12 @@ def _usa_base(c: dict) -> list:
     return _junta([[round(e["en"] * FPS), round((e["en"] + e["dura"]) * FPS) + 1] for e in c["elementos"] if e["tipo"] in USAN_BASE or e.get("usa_base")])
 
 
-def _inserto(x: dict, *sale) -> None:
-    """Los fotogramas de un clip que va dentro de una pieza, a su velocidad."""
-    d, v = medios.datos(x["ruta"]), x["v"]
+def _inserto(x: dict, salen: str, *sale) -> None:
+    """Los fotogramas de un clip que va dentro de una pieza, a su velocidad. `salen`: con qué colores se guardan."""
+    v = x["v"]
     dura = x["nf"] / FPS
-    tono = "zscale=t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p," if d.get("hdr") else ""
     ffmpeg("-ss", f"{x['de']:.3f}", "-t", f"{dura * v + 0.2:.3f}", "-i", x["ruta"], "-vf",
-           f"{tono}setpts=(PTS-STARTPTS)/{v},fps={FPS},scale={x['w']}:{x['h']}:flags=bicubic,tpad=stop_mode=clone:stop_duration={dura:.2f},trim=end_frame={x['nf']}", "-an", "-frames:v", x["nf"], *sale)
+           f"{','.join(medios.colores(x['ruta']))},setpts=(PTS-STARTPTS)/{v},fps={FPS},scale={x['w']}:{x['h']}:{salen},tpad=stop_mode=clone:stop_duration={dura:.2f},trim=end_frame={x['nf']}", "-an", "-frames:v", x["nf"], *sale)
 
 
 def _une(trozos: list[Path], sale: Path) -> Path:
@@ -995,7 +994,7 @@ def monta(video: str, rapido: bool = False, hasta: float | None = None, avance=l
     grano = c["m"].get("look", {}).get("grano") if isinstance(c["m"].get("look"), dict) else None
     grano = c["estilo"]["grano"] if grano is None else grano
     # Sin `accurate_rnd`, ffmpeg oscurece un poco lo que pasa por la página y se nota el salto al acabar una transición
-    fino = "flags=bicubic+accurate_rnd+full_chroma_int"
+    fino = medios.JUSTO
     graf, extra = f"[1:v]scale=out_color_matrix=bt709:out_range=tv:{fino},format=yuva420p[t];[0:v][t]overlay=format=yuv420:eof_action=pass", []
     if op := r.get("opacos"):  # los fotogramas dibujados enteros van en JPEG y aparte: cada tramo, a su sitio
         lista = obra / "opacos.txt"
@@ -1089,7 +1088,7 @@ def _fotos_inserto(x: dict, d: Path, solo: list[int] | None) -> None:
     if solo and not any(x["f0"] <= i < x["f0"] + x["nf"] for i in solo):
         return
     d.mkdir(parents=True, exist_ok=True)
-    _inserto(x, "-pix_fmt", "yuvj420p", "-q:v", 2, "-start_number", x["f0"], d / "%05d.jpg")
+    _inserto(x, f"in_color_matrix=bt709:in_range=tv:out_color_matrix=bt601:out_range=pc:{medios.JUSTO}", "-pix_fmt", "yuvj420p", "-q:v", 2, "-start_number", x["f0"], d / "%05d.jpg")
 
 
 def _de(u: str) -> Path | None:
@@ -1183,7 +1182,8 @@ def vista(video: str, m: dict | None = None, ya: bool = False) -> dict:
         f = obra / f"x_{huella(huella_archivo(x['ruta']), x['de'], x['v'], x['nf'])}.mp4"
         if not f.exists():
             tmp = a_medias(f)
-            _inserto(dict(x, w=x["w"] // 4 * 2, h=x["h"] // 4 * 2), "-c:v", "libx264", "-preset", "veryfast", "-crf", 22, "-g", 10, "-pix_fmt", "yuv420p", "-movflags", "+faststart", tmp)
+            _inserto(dict(x, w=x["w"] // 4 * 2, h=x["h"] // 4 * 2), "flags=bicubic", "-c:v", "libx264", "-preset", "veryfast", "-crf", 22, "-g", 10, "-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
+                     "-color_range", "tv", "-movflags", "+faststart", tmp)
             acaba(tmp, f)
         x["url"] = url(f)
     limpio = lambda x: {k: (v.name if isinstance(v, Path) else dict(v, ruta=v["ruta"].name) if k == "oye" else v) for k, v in x.items() if k not in ("abajo", "x", "palabras", "escena_", "masc", "dom", "cara", "caras", "piezas")}

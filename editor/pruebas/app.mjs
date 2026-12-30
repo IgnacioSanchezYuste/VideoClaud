@@ -1,7 +1,7 @@
 // Usa la app entera como lo haría una persona, en un canal nuevo de una carpeta aparte.
 //   node editor/pruebas/app.mjs [carpeta para las capturas] [--deprisa]      --deprisa: sin hacer el vídeo final
 // No llama a la IA, no publica nada y no toca tus vídeos.
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -122,6 +122,10 @@ try {
   ok('otra web no puede mandar', (await pide('api/para')) === 403 && (await pide('api/para', { headers: { 'X-VC': '1', Origin: 'https://otra.com' } })) === 403)
   const deja = []; for (const x of ['_c/..%2f..%2f..%2fcasa%2fordenador.json', 'editor/..%2f.git/config', 'node_modules/..%2f.git/config', 'web/..%2f..%2fnucleo/comun.py', '_t/..%2f..%2fcanal.json', 'editor/..%5C.git/config', '_c/.cache/app.json']) if ((await fetch(U + x)).status < 400) deja.push(x)
   ok('no enseña lo que no toca', !deja.length, deja.join(' '))
+
+  // ---- los colores que entran son los que salen
+  const c = spawnSync(py, ['editor/pruebas/colores.py'], { cwd: APP, encoding: 'utf8', env: { ...process.env, VC_CASA: path.join(TMP, 'casa') } }), malos = (c.stdout || '').split('\n').filter((x) => x.startsWith('✗'))
+  ok('los colores salen como entran', c.status === 0, malos.join(' | ') || (c.stderr || '').slice(-600))
 } catch (e) { ok('la prueba llega al final', false, e.message.slice(0, 600) + '\n' + salida.slice(-1500)) } finally {
   await b?.close(); s.kill(); await new Promise((r) => setTimeout(r, 800)); try { fs.rmSync(TMP, { recursive: true, force: true, maxRetries: 5 }) } catch { /* Windows a veces lo tiene cogido */ }
 }

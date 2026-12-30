@@ -9,7 +9,7 @@ import numpy as np
 from . import medios
 from .comun import Fallo, a_medias, acaba, corre, huella
 
-VERSION = 3
+VERSION = 4
 _M1 = np.array([[0.4122214708, 0.5363325363, 0.0514459929], [0.2119034982, 0.6806995451, 0.1073969566], [0.0883024619, 0.2817188376, 0.6299787005]])
 _M2 = np.array([[0.2104542553, 0.7936177850, -0.0040720468], [1.9779984951, -2.4285922050, 0.4505937099], [0.0259040371, 0.7827717662, -0.8086757660]])
 
@@ -99,7 +99,7 @@ def resuelve(look) -> dict:
 def _correccion(ruta: str, _h: str, de: float, a: float) -> str:
     n = 5
     fps = max(0.2, n / max(0.2, a - de))
-    crudo = corre(["ffmpeg", "-v", "error", "-ss", f"{de:.3f}", "-t", f"{max(0.1, a - de):.3f}", "-i", ruta, "-vf", f"fps={fps:.4f},scale=96:96,format=rgb24", "-frames:v", n, "-f", "rawvideo", "-"]).stdout
+    crudo = corre(["ffmpeg", "-v", "error", "-ss", f"{de:.3f}", "-t", f"{max(0.1, a - de):.3f}", "-i", ruta, "-vf", ",".join([f"fps={fps:.4f},scale=96:96", *medios.colores(Path(ruta)), "format=rgb24"]), "-frames:v", n, "-f", "rawvideo", "-"]).stdout
     x = np.frombuffer(crudo, np.uint8).reshape(-1, 3).astype(float) / 255
     if len(x) < 96 * 96:
         return ""
@@ -117,7 +117,7 @@ def _correccion(ruta: str, _h: str, de: float, a: float) -> str:
         g = np.clip((m.mean() / m) ** 0.6, 0.93, 1.07)
     if abs(gama - 1) < 0.04 and neg < 0.01 and bla > 0.985 and np.abs(g - 1).max() < 0.012:
         return ""
-    return f"colorlevels=rimin={neg:.3f}:gimin={neg:.3f}:bimin={neg:.3f}:rimax={bla:.3f}:gimax={bla:.3f}:bimax={bla:.3f},colorchannelmixer=rr={g[0]:.3f}:gg={g[1]:.3f}:bb={g[2]:.3f},eq=gamma={gama:.3f}"
+    return f"colorlevels=rimin={neg:.3f}:gimin={neg:.3f}:bimin={neg:.3f}:rimax={bla:.3f}:gimax={bla:.3f}:bimax={bla:.3f},colorchannelmixer=rr={g[0]:.3f}:gg={g[1]:.3f}:bb={g[2]:.3f},{medios.a_video()},eq=gamma={gama:.3f}"
 
 
 def correccion(ruta: Path, de: float, a: float) -> str:
@@ -129,18 +129,21 @@ def correccion(ruta: Path, de: float, a: float) -> str:
 def filtros(look, W: int, dir_: Path) -> str:
     """El look como cadena de ffmpeg. El grano no va aquí: se pone al final, encima de todo."""
     c = resuelve(look)
-    k, pasos = LOOKS[c["lut"]], []
+    k, pasos, rgb = LOOKS[c["lut"]], [], False
     if k.get("ruido"):
         pasos.append("hqdn3d=2:1.5:3:3")
     if set(k) - {"ruido", *EXTRAS}:
         f = c.get("fuerza", 1)
-        nombre = lut(c["lut"], dir_).name  # ffmpeg corre dentro de `dir_`: en Windows los dos puntos de «C:» rompen el filtro
+        nombre, rgb = lut(c["lut"], dir_).name, True  # ffmpeg corre dentro de `dir_`: en Windows los dos puntos de «C:» rompen el filtro
         pasos.append(f"format=gbrp,lut3d={nombre}:interp=tetrahedral" if f >= 1 else f"format=gbrp,split[s0][s1];[s1]lut3d={nombre}:interp=tetrahedral[s2];[s0][s2]blend=all_expr='A*{1 - f:.3f}+B*{f:.3f}'")
-    if c["lut"] in ("vivo", "limpio", "pop"):
-        pasos.append("unsharp=5:5:0.35")
     if h := c["halo"]:  # las luces fuertes sangran en rojo, como en el celuloide
         pasos.append(f"format=gbrp,split[h0][h1];[h1]scale=iw/4:-2,lutrgb=r='clip((val-175)*3.2,0,255)':g='clip((val-190)*1.5,0,255)':b='clip((val-200)*0.9,0,255)',gblur=sigma={W / 110:.1f},scale={W}:-2[h2];"
                      f"[h2][h0]scale2ref=flags=bilinear[h2][h0];[h0][h2]blend=all_mode=screen:all_opacity={h:.2f}")
+        rgb = True
+    if rgb:
+        pasos.append(medios.a_video())
+    if c["lut"] in ("vivo", "limpio", "pop"):
+        pasos.append("unsharp=5:5:0.35")
     if v := c["vineta"]:
         pasos.append(f"vignette=angle={v * 0.62:.3f}")
     return ",".join(pasos)
