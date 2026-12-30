@@ -18,6 +18,7 @@ from .comun import APP, FPS, Fallo, a_medias, acaba, aviso, corre, di, dos, en_l
 _G, _R = "https://storage.googleapis.com/mediapipe-models", "https://github.com/danielgatis/rembg/releases/download/v0.0.0"
 MODELOS = {  # todos Apache-2.0: se pueden usar en algo de pago
     "blaze_face_full_range.tflite": f"{_G}/face_detector/blaze_face_full_range/float16/latest/blaze_face_full_range.tflite",
+    "face_landmarker.task": f"{_G}/face_landmarker/face_landmarker/float16/latest/face_landmarker.task",
     "selfie_segmenter.tflite": f"{_G}/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite",
     "selfie_multiclass_256x256.tflite": f"{_G}/image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite",
     "isnet-general-use.onnx": f"{_R}/isnet-general-use.onnx",
@@ -80,6 +81,22 @@ def _caras(ruta: Path, s: Path) -> None:
         _node("caras", {"carpeta": str(d), "salida": str(d) + ".sale.json"})
         r = lee(Path(str(d) + ".sale.json"))
         escribe(s, [[round((int(f[:5]) - 1) / v, 2), c] for f, c in sorted(r.items())])
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+        Path(str(d) + ".sale.json").unlink(missing_ok=True)
+
+
+def gestos(fotos: dict[str, "Image.Image"]) -> dict[str, list[float] | None]:
+    """De cada recorte de una cara, [ojos abiertos, mira a la cámara, expresión, boca a medio decir algo], de 0 a 1. None: no se le ve bien."""
+    modelo("face_landmarker.task")
+    d = _tmp()
+    try:
+        ks = list(fotos)
+        for i, k in enumerate(ks, 1):
+            fotos[k].convert("RGB").save(d / f"{i:05d}.jpg", quality=92)
+        _node("gestos", {"carpeta": str(d), "salida": str(d) + ".sale.json"})
+        r = lee(Path(str(d) + ".sale.json"))
+        return {k: r.get(f"{i:05d}.jpg") for i, k in enumerate(ks, 1)}
     finally:
         shutil.rmtree(d, ignore_errors=True)
         Path(str(d) + ".sale.json").unlink(missing_ok=True)

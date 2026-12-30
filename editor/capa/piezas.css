@@ -46,7 +46,7 @@
 /* ---- Títulos */
 .titular .cuerpo, .palabra .cuerpo, .capitulo .cuerpo, .numeral .cuerpo { font-family: var(--tt); font-weight: var(--tt-peso); text-transform: var(--tt-caja); letter-spacing: var(--tt-esp); line-height: var(--tt-alto); font-style: var(--tt-estilo) }
 .titular .dentro, .palabra .dentro { transform-origin: 50% 30% }
-.titular .linea { margin: 0 auto; white-space: nowrap } .titular .cuerpo > .linea:only-child { white-space: normal }
+.titular .linea { margin: 0 auto; white-space: nowrap } .titular .cuerpo > .linea:only-child { white-space: normal; text-wrap: balance }
 .titular:not(.detras) .cuerpo { text-shadow: var(--sombra-letra) }
 .en-escena .cuerpo, .en-escena .linea, .en-escena .cifra, .en-escena .que, .en-escena .dentro, .en-escena .v, .en-escena .c { text-shadow: none !important }
 .antetitulo, .subtitulo { display: inline-block; font-size: .95em; font-weight: 700; margin-bottom: .6em }

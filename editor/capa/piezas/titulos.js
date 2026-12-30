@@ -19,12 +19,12 @@ export const entradas = {
   },
   papel: (n, k) => { n.style.transform = `rotate(${pon((1 - k) * 14, 2)}deg) scale(${pon(1.35 - 0.35 * k, 3)})`; n.style.opacity = k > 0 ? 1 : 0 },
 }
-/** Hace entrar una lista de trozos uno detrás de otro. Devuelve la firma. */
+/** Hace entrar una lista de trozos uno detrás de otro. Con `ya`, se leen desde el primer fotograma y solo acaban de asentarse. Devuelve la firma. */
 export function revela(ws, t, ctx, { modo = ctx.mov.texto || 'salta', paso, ya, retraso = 0 } = {}) {
   const f = entradas[modo]
   if (!f) throw Error(`No existe la entrada «${modo}». Hay: ${Object.keys(entradas).join(', ')}`)
   let firma = ''
-  ws.forEach((w, i) => { const k = ya ? ctx.entra(t + 0.14) : ctx.entra(t - retraso - i * (paso ?? ctx.mov.paso)); f(w, k, i); firma += pon(k, 2) + ',' })
+  ws.forEach((w, i) => { const k = ya ? 0.85 + 0.15 * ctx.entra(t + 0.14) : ctx.entra(t - retraso - i * (paso ?? ctx.mov.paso)); f(w, k, i); firma += pon(k, 2) + ',' })
   return firma
 }
 /** Parte un texto en `k` renglones lo más parejos posible, sin romper lo que va marcado (*así*). */
@@ -78,7 +78,12 @@ const titular = (e, ctx) => {
     n, d, texto: true,
     listo() {
       if (enCartel) ls = cartel(cuerpo, e.texto, an, { max: e.tam ?? (e.detras ? 520 : 300), alto: e.alto ?? Math.min(h, ctx.H * (e.detras ? 0.42 : 0.36)), come: e.detras ? 0.25 : 0.5 })
-      else { cuerpo.style.width = '100%'; ajusta(cuerpo, an, Math.min(h, e.alto ?? ctx.H * 0.34), e.tam ?? parseFloat(ctx.estilo.vars['--tam-titular'] || 128) * ctx.grande(e), 40) }
+      else {
+        const cabe = () => ajusta(cuerpo, an, Math.min(h, e.alto ?? ctx.H * 0.34), e.tam ?? parseFloat(ctx.estilo.vars['--tam-titular'] || 128) * ctx.grande(e), 40), una = cuerpo.firstElementChild
+        cuerpo.style.width = '100%'; const suelta = cabe()
+        // Los renglones que trae el texto son los que se ven: mejor la letra algo más pequeña que una palabra colgando
+        if (String(e.texto).includes('\n')) { una.style.whiteSpace = 'nowrap'; if (cabe() < suelta * 0.86 || cuerpo.scrollWidth > an + 1) { una.style.whiteSpace = ''; cabe() } }
+      }
       ws = parte(cuerpo, e.entrada === 'maquina' ? 'letra' : 'palabra'); listo()
     },
     pinta(t) {

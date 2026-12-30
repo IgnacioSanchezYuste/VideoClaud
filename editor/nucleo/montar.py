@@ -837,7 +837,7 @@ def _compuestos(c: dict) -> None:
                 p["corta"] = round(sum(bool(((q[:, 2] > 0.07) & (_se_ve(q) > 0.1) & (_se_ve(q) < 0.85)).any()) for q in veces) / len(veces), 2)
         p["cara"] = _cara(p, F["ancho"], F["alto"])
         if p["cara"] and not per and _lleno(p.get("marco")) and any(e.get("detras") and e.get("texto") and e["en"] < p["fin"] - 0.3 and e["en"] + e["dura"] > p["en"] + 0.3 for e in c["elementos"]):
-            _con_techo(p, F["ancho"], F["alto"])
+            _con_techo(p, F["ancho"], F["alto"], 0.4 if c["m"].get("_portada") else 0.33)  # en una portada, que se ve en pequeño, manda la letra
         p["caras"] = _caras(p, F["ancho"], F["alto"])
         if not p["cara"] and p["caras"] and not p.get("abajo"):
             p["cara"] = max(p["caras"], key=lambda c: c[2])
@@ -944,7 +944,7 @@ def _aparta(p: dict, W: int, H: int) -> float:
     return round(float(s), 2) if coste(s) < coste(0) - 0.1 else 0.0
 
 
-def _con_techo(p: dict, W: int, H: int) -> None:
+def _con_techo(p: dict, W: int, H: int, hasta: float = 0.33) -> None:
     """Un título detrás de alguien pegado al borde de arriba no tiene dónde ponerse: se le añade techo hasta que quepa."""
     enc = p.get("encuadre", {})
     if not enc.get("sigue") or "aire" in enc or "puntos" in enc or p["cara"][1] - p["cara"][2] * 0.95 < 0.01:
@@ -952,7 +952,7 @@ def _con_techo(p: dict, W: int, H: int) -> None:
     for aire in np.arange(0, 0.29, 0.02):
         q = dict(p, encuadre={**enc, "aire": round(float(aire), 2)})
         q["cara"] = _cara(q, W, H)
-        if not q["cara"] or q["cara"][1] >= min(0.33, enc.get("altura_cara", 1)):
+        if not q["cara"] or q["cara"][1] >= min(hasta, enc.get("altura_cara", 1)):
             break
     if aire and q["cara"]:
         p.update(encuadre=q["encuadre"], cara=q["cara"])
@@ -1406,7 +1406,7 @@ def foto(video: str, tiempos: list[float], ancho: int = 540, m: dict | None = No
         im.convert("RGB").save(d / f"{f / FPS:07.2f}.jpg", quality=92)
         (d / f"{f:05d}.jpg").unlink()
         salen.append(d / f"{f / FPS:07.2f}.jpg")
-    for que in (*r["fuera"], *r["avisos"]):
+    for que in (*(() if m and m.get("_portada") else r["fuera"]), *r["avisos"]):  # en una portada no hay botones encima
         aviso(que if que in r["avisos"] else f"{que} se sale de la zona segura: {r['fuera'][que]}")
     return salen
 

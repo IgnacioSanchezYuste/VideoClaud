@@ -1,14 +1,27 @@
 // Lo que ve el ordenador en un fotograma: caras y personas. MediaPipe corre aquí, en local; no sale nada de esta máquina.
-import { FilesetResolver, FaceDetector, ImageSegmenter } from '/node_modules/@mediapipe/tasks-vision/vision_bundle.mjs'
+import { FilesetResolver, FaceDetector, FaceLandmarker, ImageSegmenter } from '/node_modules/@mediapipe/tasks-vision/vision_bundle.mjs'
 const wasm = await FilesetResolver.forVisionTasks('/node_modules/@mediapipe/tasks-vision/wasm')
 const base = (m) => ({ baseOptions: { modelAssetPath: '/_m/' + m, delegate: 'CPU' }, runningMode: 'IMAGE' })
 const abre = async (u) => { const i = new Image(); i.src = u; await i.decode(); return i }
-let caras, gente = {}
+let caras, rostro, gente = {}
 
 window.caras = async (u) => {
   caras ??= await FaceDetector.createFromOptions(wasm, { ...base('blaze_face_full_range.tflite'), minDetectionConfidence: 0.5 })
   const i = await abre(u)
   return caras.detect(i).detections.map(({ boundingBox: b, categories: [c] }) => [(b.originX + b.width / 2) / i.width, (b.originY + b.height / 2) / i.height, b.height / i.height, b.width / i.width, +c.score.toFixed(2)].map((v) => +v.toFixed(4)))
+}
+
+/** Cómo sale una cara, de 0 a 1: [ojos abiertos, mira a la cámara, expresión, boca a medio decir algo]. null si no se le ve bien. */
+window.gestos = async (u) => {
+  rostro ??= await FaceLandmarker.createFromOptions(wasm, { ...base('face_landmarker.task'), numFaces: 1, minFaceDetectionConfidence: 0.35, outputFaceBlendshapes: true, outputFacialTransformationMatrixes: true })
+  const { faceBlendshapes: [f], facialTransformationMatrixes: [m] } = rostro.detect(await abre(u)); if (!f || !m) return null
+  const b = Object.fromEntries(f.categories.map((c) => [c.categoryName, c.score])), dos = (k) => (b[k + 'Left'] + b[k + 'Right']) / 2, lim = (v) => Math.min(1, Math.max(0, v)), d = m.data
+  const giro = Math.max(Math.abs(Math.atan2(d[8], d[10])), 1.2 * Math.abs(Math.asin(lim(Math.abs(d[9]))))) * 180 / Math.PI
+  const aparta = Math.max(...['Out', 'In', 'Up', 'Down'].flatMap((k) => [b[`eyeLook${k}Left`], b[`eyeLook${k}Right`]]))
+  const ojos = 1 - lim((Math.max(b.eyeBlinkLeft, b.eyeBlinkRight) - 0.25) / 0.35), mira = (1 - lim((giro - 8) / 30)) * (1 - 0.6 * lim((aparta - 0.25) / 0.5))
+  const gesto = lim(Math.max(1.2 * dos('mouthSmile'), 0.8 * b.browInnerUp + 0.6 * dos('eyeWide'), b.jawOpen > 0.4 ? b.jawOpen : 0))
+  const rara = lim(Math.max(b.mouthPucker * 0.8, b.mouthFunnel, b.mouthLeft, b.mouthRight, b.cheekPuff, b.jawOpen > 0.08 && b.jawOpen < 0.35 ? 0.35 : 0))
+  return [ojos, mira, gesto, rara].map((v) => +v.toFixed(2))
 }
 
 /** Media en una ventana de radio r, en dos pasadas. */

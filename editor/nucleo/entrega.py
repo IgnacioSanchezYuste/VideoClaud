@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import copy
-import json
 import re
 import shutil
 from pathlib import Path
@@ -11,7 +10,7 @@ from xml.sax.saxutils import escape
 import numpy as np
 
 from . import canal, estilos, habla, medios, mezcla, montar
-from .comun import FORMATOS, FPS, Fallo, a_medias, acaba, carpeta, codigo_de, corre, di, dos, en_lista, escribe, ffmpeg, lee, nombra, plana, sello, sitio, vale
+from .comun import FORMATOS, FPS, Fallo, a_medias, acaba, aviso, carpeta, codigo_de, corre, di, dos, en_lista, escribe, ffmpeg, huella_archivo, lee, nombra, plana, sello, sitio, vale
 
 
 def _hecho(codigo: str) -> tuple[Path, dict]:
@@ -30,8 +29,32 @@ def al_dia(video: str) -> bool | None:
 
 
 # ---------------------------------------------------------------- portada
+def _caras_de(codigo: str, v: Path, cuales: dict[int, list], F: dict) -> dict[int, list | None]:
+    """{momento (a cuatro por segundo): [ojos abiertos, mira a la cámara, expresión, boca a medio decir algo]} de los que se piden, con dónde está su cara."""
+    from PIL import Image
+
+    from . import vision
+    cache = sitio().obra(codigo) / "gestos.json"
+    marca = huella_archivo(v)
+    sabe = d["caras"] if (d := lee(cache, {})).get("de") == marca else {}
+    faltan = [i for i in sorted(cuales) if str(i) not in sabe]
+    if faltan:
+        H = 960 if F["alto"] > F["ancho"] else 720
+        W = round(H * F["ancho"] / F["alto"] / 2) * 2
+        elige = "+".join(f"eq(n\\,{i})" for i in faltan)
+        x = corre(["ffmpeg", "-v", "error", "-i", v, "-vf", f"fps=4,select={elige},setpts=N/4/TB,scale={W}:{H},format=rgb24", "-f", "rawvideo", "-"]).stdout
+        fotos = {}
+        for i, im in zip(faltan, np.frombuffer(x[: len(x) // (W * H * 3) * W * H * 3], np.uint8).reshape(-1, H, W, 3)):
+            cx, cy, r = cuales[i][0] * W, cuales[i][1] * H, cuales[i][2] * H * 1.3
+            fotos[str(i)] = Image.fromarray(im).crop((round(cx - r), round(cy - r), round(cx + r), round(cy + r)))
+        sabe = sabe | vision.gestos(fotos)
+        escribe(cache, {"de": marca, "caras": sabe})
+    return {i: sabe.get(str(i)) for i in cuales}
+
+
 def mejores(video: str, cuantos: int = 8) -> list[dict]:
-    """Los segundos con mejor cara para una portada: nítidos, con luz, sin transición por medio y con la persona bien vista."""
+    """Los segundos con mejor cara para una portada: nítidos, con luz, sin transición por medio y con la persona con los ojos abiertos, mirando
+    y con cara de algo."""
     codigo = codigo_de(video)
     c = montar.compone(codigo)
     v, _ = _hecho(codigo)
@@ -40,15 +63,32 @@ def mejores(video: str, cuantos: int = 8) -> list[dict]:
     x = np.frombuffer(corre(["ffmpeg", "-v", "error", "-i", v, "-vf", f"fps=4,scale={W}:{H},format=gray", "-f", "rawvideo", "-"]).stdout, np.uint8).reshape(-1, H, W).astype(np.float32)
     lap = np.abs(4 * x[:, 1:-1, 1:-1] - x[:, :-2, 1:-1] - x[:, 2:, 1:-1] - x[:, 1:-1, :-2] - x[:, 1:-1, 2:]).mean((1, 2))
     lap /= np.percentile(lap, 90) + 1e-3
-    notas = []
+    notas, caras = [], {}
     for i in range(len(x)):
         t = i / 4 + 0.05
         p = next((p for p in c["planos"] if p["en"] <= t < p["fin"]), None)
         if not p or t - p["en"] < 0.25 + (p["entra"]["nf"] / FPS if p.get("entra") else 0) or p["fin"] - t < 0.1:
             continue
         luz, con = x[i].mean(), x[i].std()
-        cara = p.get("cara")
+        if cara := p.get("cara"):
+            caras[i] = cara
         notas.append((float(min(1.2, lap[i]) + min(1, con / 60) - (luz < 35) - (luz > 220) + (0.9 * min(1, cara[2] / 0.22) if cara else 0) + (0.35 if p["clase"] == "escena" else 0)), t, p["n"], i))
+    if caras:
+        por: dict[int, int] = {}
+        mira = {}
+        for _, _, k, i in sorted(notas, reverse=True):  # las que ya prometen, repartidas entre los planos
+            if i in caras and len(mira) < 60 and por.setdefault(k, 0) < 10:
+                por[k] += 1
+                mira[i] = caras[i]
+        try:
+            gestos = _caras_de(codigo, v, mira, FORMATOS[c["formato"]])
+        except (Fallo, OSError, ValueError) as e:  # sin esto también hay portada
+            aviso(e)
+            gestos = {}
+        for j, (n, t, k, i) in enumerate(notas):
+            if gestos and i in caras:
+                g = gestos.get(i)
+                notas[j] = (n + (1.5 * (g[0] - 1) + 0.6 * g[1] + 0.6 * g[2] * g[0] - 0.5 * g[3] if g else -0.5), t, k, i)
     salen: list[dict] = []
     usados: list[tuple[int, int]] = []
     for otra in (False, True):  # primero, lo mejor de cada plano y sin dos iguales; si faltan, se repite plano
@@ -57,19 +97,6 @@ def mejores(video: str, cuantos: int = 8) -> list[dict]:
                 salen.append({"t": round(t, 2), "nota": round(n, 2)})
                 usados.append((k, i))
     return salen
-
-
-def _que_se_lea(codigo: str, m: dict, t: float) -> None:
-    """La palabra en color de la portada, contra lo que tiene detrás: azul sobre azul no se lee. Se aclara o se oscurece lo justo."""
-    from PIL import Image
-    marca, e = lee(sitio().raiz / "marca.json", {}), m["elementos"][0]
-    color = estilos.resuelve(m.get("estilo"), marca)["colores"]["acento"]
-    im = Image.open(montar.foto(codigo, [t], 180, {**m, "elementos": []}, donde="portada")[0]).convert("RGB")
-    a, b = {"arriba": (0.12, 0.42), "centro": (0.36, 0.64), "abajo": (0.56, 0.84)}.get(e.get("pos"), (0.12, 0.84))
-    detras = "#%02x%02x%02x" % tuple(int(x) for x in np.asarray(im.crop((0, round(im.height * a), im.width, round(im.height * b))), np.float32).mean((0, 1)))
-    if not e.get("tono") and estilos.contraste(color, detras) < 2.9:
-        est = m["estilo"] if isinstance(m.get("estilo"), dict) else {"id": m["estilo"]} if m.get("estilo") else {}
-        m["estilo"] = {**est, "acento": estilos.legible(color, detras, 4.0)}
 
 
 def titulo_portada(video: str, m: dict | None = None) -> str:
@@ -85,6 +112,15 @@ def titulo_portada(video: str, m: dict | None = None) -> str:
             if 1 < len(t.split()) <= 8:
                 return t
     return ""
+
+
+def _por_detras(cfg: dict, p: dict | None) -> bool:
+    """El título, grande y por detrás de la cabeza, como al empezar el vídeo: si no se ha dicho otra cosa y hay una sola persona, ni lejos ni
+    comiéndose la pantalla."""
+    if cfg.get("detras") is False or cfg.get("detras") is None and (cfg.get("pos") or cfg.get("pieza")):
+        return False
+    cs = (p or {}).get("caras") or []
+    return bool(p and p["clase"] == "toma" and "clip" in p and not p.get("abajo") and len(cs) == 1 and 0.11 < cs[0][2] < 0.46)
 
 
 def portada(video: str, t: float | None = None, texto: str | None = None, formato: str | None = None, pieza: dict | None = None) -> Path:
@@ -105,9 +141,12 @@ def portada(video: str, t: float | None = None, texto: str | None = None, format
     if texto or pieza or cfg.get("pieza"):
         q = {"tipo": "titular", **estilos.resuelve(m.get("estilo"), lee(sitio().raiz / "marca.json", {}))["portada"], "texto": texto, **{k: v for k, v in cfg.items() if k in ("sobre", "sub", "detras", "pos", "tam", "alinea")}, **(cfg.get("pieza") or {}), **(pieza or {})}
         planos = montar.compone(codigo, m)["planos"]
-        suyo = next((p["en"] for p in reversed(planos) if p["en"] <= t), 0)  # empieza dentro del plano que se ve: de él salen la letra clara u oscura y dónde cabe
-        m["elementos"] = [{**q, "en": max(suyo, t - 1.2), "dura": 3.0, "ya": True, "queda": True, "sonido": False}]
-        _que_se_lea(codigo, m, t)
+        suyo = next((p for p in reversed(planos) if p["en"] <= t), planos[0])  # empieza dentro del plano que se ve: de él salen la letra clara u oscura y dónde cabe
+        q.pop("detras", None)
+        if _por_detras(cfg | (pieza or {}), suyo):
+            q["detras"] = True
+        m["elementos"] = [{**q, "en": max(suyo["en"], t - 0.5), "dura": 0.8, "ya": True, "queda": True, "sonido": False}]
+        m["persona_fina"] = True  # es una sola imagen y se mira parada: el recorte, el bueno
     F = FORMATOS[m.get("formato", "9:16")]
     f = montar.foto(codigo, [t], F["ancho"], m)[0]
     sale = sitio().obra(codigo) / f"portada{'_' + formato.replace(':', 'x') if formato else ''}.jpg"

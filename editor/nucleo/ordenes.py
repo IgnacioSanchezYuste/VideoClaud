@@ -37,7 +37,7 @@ def preparar(baja: bool = True) -> int:
     linea(p is not None and p.returncode == 0, dos("navegador para dibujar", "browser to draw with"), dos("ten instalado Edge o Chrome, o ejecuta: npx playwright install chromium", "install Edge or Chrome, or run: npx playwright install chromium"))
     if baja and ok:
         from . import quien, texto, vision
-        for que, f in ((dos("modelo que distingue las voces", "voice model"), quien._modelos), (dos("modelo que entiende la voz", "speech model"), texto.modelo), (dos("modelo que ve las caras", "face model"), lambda: vision.modelo("blaze_face_full_range.tflite"))):
+        for que, f in ((dos("modelo que distingue las voces", "voice model"), quien._modelos), (dos("modelo que entiende la voz", "speech model"), texto.modelo), (dos("modelo que ve las caras", "face model"), lambda: all([vision.modelo(m) for m in ("blaze_face_full_range.tflite", "face_landmarker.task")]))):
             try:
                 linea(bool(f()), que)
             except Fallo as e:
