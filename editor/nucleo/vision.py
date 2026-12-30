@@ -112,6 +112,20 @@ def personas(ruta: Path) -> list[dict]:
     return [{"n": i, "x": round(g["x"], 3), "y": round(g["y"], 3), "alto": round(g["alto"], 3), "rato": round(len(g["ts"]) / fotos, 2), "pista": sorted(g["pista"])} for i, g in enumerate(gente, 1)]
 
 
+def a_la_vez(ruta: Path) -> list[dict]:
+    """Las personas que se ven juntas en algún momento. Si nunca coinciden, lo normal es que sea la misma, que se ha movido o que el clip lleva cortes."""
+    gente = personas(ruta)
+    ts = [{q[0] for q in g["pista"]} for g in gente]
+    return [g for i, g in enumerate(gente) if any(j != i and len(ts[i] & ts[j]) >= max(3, 0.05 * min(len(ts[i]), len(ts[j]))) for j in range(len(gente)))]
+
+
+def cuantas(ruta: Path) -> int:
+    """Cuántas personas llegan a verse a la vez, sin contar las que el detector cree ver en alguna foto suelta."""
+    cs = [len(c) for _, c in caras(ruta) if c]
+    basta = 1 if len(cs) < 4 else max(3, 0.04 * len(cs))
+    return max((k for k in range(1, max(cs, default=0) + 1) if sum(n >= k for n in cs) >= basta), default=0)
+
+
 def pista(ruta: Path, cual: int | None = None) -> list[list]:
     """[[t, x, y, alto], …] de la cara principal: la más grande que no va dando saltos. Con `cual`, la de esa persona contando desde la izquierda."""
     if cual:

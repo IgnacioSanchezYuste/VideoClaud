@@ -38,6 +38,8 @@
 | `look` | color de todos los planos; si no, el del estilo |
 | `persona_fina` | `true`: recorta mejor el pelo. Tarda más; solo si la silueta se nota |
 
+En `vc material`, las palabras con `(?)` detrás no se oyen claras. Antes de ponerlas en grande o de citarlas, mira por el sentido si están bien; si no, ponlas bien en `corrige`. Si dudas entre dos, pregúntalo o no te apoyes en ellas. Y no subtitules un error porque «es lo que ha oído el programa»: los nombres propios y las cifras se comprueban.
+
 ## Un plano
 De qué sale, uno de los tres:
 - `"clip": "yo.mp4", "de": 3.1, "a": 5.4`: ese trozo. Con `dura` en vez de `a`, desde `de` y lo que dure.
@@ -79,7 +81,9 @@ Lo demás:
 | `mano` | `1`: cámara en mano |
 | `aire` | de 0 a 0.35: inventa techo encima de una cabeza pegada al borde, para que quepa un título. Con un título `detras` va solo |
 | `giro` | grados, o `[-1, 1.5]` |
-| `modo` | `"encajar"`: se ve entero, con el fondo borroso. Para lo que no se entiende recortado: dos personas en un plano ancho, una pantalla, un partido |
+| `modo` | `"encajar"`: se ve entero, con el fondo borroso. Un clip horizontal en un vídeo vertical se queda en un tercio de la pantalla: úsalo solo para lo que no se entiende recortado (una pantalla, un partido). Con `"recorta": 0.35` pierde esa parte de los lados (`x` dice cuáles) y se ve bastante más grande |
+
+Un clip horizontal en un vídeo vertical llena la pantalla y pierde los lados: elige tú qué parte se ve. Sale una persona: `sigue`. Está en otro sitio (una mano, una máquina, un plato): `x`. Míralo con `vc foto` antes de dar el plano por bueno. Las franjas negras que traiga un clip se quitan solas.
 
 ### Varias cámaras, micro aparte y gente que habla
 `vc material` dice qué clips se grabaron a la vez, dónde se oye mejor y qué cara es la de cada voz. No hace falta cuadrar nada a mano:

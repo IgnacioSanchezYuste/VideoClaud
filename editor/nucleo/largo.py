@@ -83,7 +83,7 @@ def indice(video: str, ruta: Path) -> Path:
             minuto = int(f["en"] // 60)
             t += ["", f"### Minuto {minuto}", ""]
         v = float(np.mean(e[int(f["en"] * 2) : int(f["fin"] * 2) + 1])) if int(f["en"] * 2) < len(e) else 0
-        t.append(f"- [{f['en']:.1f}–{f['fin']:.1f}] {f['t']}{' (sube la voz)' if v > 4 else ''}")
+        t.append(f"- [{f['en']:.1f}–{f['fin']:.1f}] {habla.con_dudas(ws[f['i'] : f['j']])}{' (sube la voz)' if v > 4 else ''}")
     s.write_text("\n".join(t) + "\n", "utf-8")
     return s
 

@@ -96,10 +96,10 @@ def resuelve(look) -> dict:
 
 
 @lru_cache(maxsize=512)
-def _correccion(ruta: str, _h: str, de: float, a: float) -> str:
-    n = 5
+def _correccion(ruta: str, _h: str, de: float, a: float, parte: tuple | None) -> str:
+    n, u = 5, parte or (0, 0, 1, 1)
     fps = max(0.2, n / max(0.2, a - de))
-    crudo = corre(["ffmpeg", "-v", "error", "-ss", f"{de:.3f}", "-t", f"{max(0.1, a - de):.3f}", "-i", ruta, "-vf", ",".join([f"fps={fps:.4f},scale=96:96", *medios.colores(Path(ruta)), "format=rgb24"]), "-frames:v", n, "-f", "rawvideo", "-"]).stdout
+    crudo = corre(["ffmpeg", "-v", "error", "-ss", f"{de:.3f}", "-t", f"{max(0.1, a - de):.3f}", "-i", ruta, "-vf", ",".join([f"fps={fps:.4f},crop=iw*{u[2] - u[0]:.4f}:ih*{u[3] - u[1]:.4f}:iw*{u[0]}:ih*{u[1]},scale=96:96", *medios.colores(Path(ruta)), "format=rgb24"]), "-frames:v", n, "-f", "rawvideo", "-"]).stdout
     x = np.frombuffer(crudo, np.uint8).reshape(-1, 3).astype(float) / 255
     if len(x) < 96 * 96:
         return ""
@@ -120,10 +120,10 @@ def _correccion(ruta: str, _h: str, de: float, a: float) -> str:
     return f"colorlevels=rimin={neg:.3f}:gimin={neg:.3f}:bimin={neg:.3f}:rimax={bla:.3f}:gimax={bla:.3f}:bimax={bla:.3f},colorchannelmixer=rr={g[0]:.3f}:gg={g[1]:.3f}:bb={g[2]:.3f},{medios.a_video()},eq=gamma={gama:.3f}"
 
 
-def correccion(ruta: Path, de: float, a: float) -> str:
+def correccion(ruta: Path, de: float, a: float, parte: list[float] | None = None) -> str:
     """Luz y blanco igualados con cabeza: la mitad del camino hacia lo normal, no todo."""
     from .comun import huella_archivo
-    return _correccion(str(ruta), huella_archivo(ruta), round(de, 2), round(a, 2))
+    return _correccion(str(ruta), huella_archivo(ruta), round(de, 2), round(a, 2), tuple(parte) if parte else None)
 
 
 def filtros(look, W: int, dir_: Path) -> str:

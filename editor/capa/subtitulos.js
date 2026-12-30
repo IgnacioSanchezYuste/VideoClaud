@@ -50,15 +50,20 @@ export function subtitulos({ grupos, y, modo = 'palabras', ancho, tam = 1, nombr
         puesto = i; d.innerHTML = m.html(g); d.className = 'dentro' + (g.quien ? ` quien-${limpio(g.quien)} voz-${voz(g.quien)}` : '') + (g.quien && quienes.length > 1 ? ' varias' : '') + (g.y ? ' movido' : ''); ws = [...d.querySelectorAll('.w')]; suya = g.quien && voces[g.quien] ? voces[g.quien](d, g, ctx) : null
         // Lo que no quepa a lo ancho se encoge: mejor pequeño que cortado
         d.style.zoom = tam === 1 ? '' : tam; const w = Math.max(...[...d.querySelectorAll('.li'), d].map((x) => x.scrollWidth)); if (w > an / tam + 2) d.style.zoom = an / w
-        mide = d.offsetHeight * (+d.style.zoom || 1)
+        mide = d.offsetHeight * (+d.style.zoom || 1); n.classList.remove('con-luz')
+        for (const w of ws) { let q = w, suyo = false; for (; q !== n && !suyo; q = q.parentElement) { const f = getComputedStyle(q); suyo = f.backgroundImage !== 'none' || !/^rgba\(.*, 0(\.[0-2]\d*)?\)$/.test(f.backgroundColor) } w.classList.toggle('con-fondo', suyo) }
       }
       // En la pantalla partida, justo encima de la raya: la letra suelta no se lee con una línea por detrás
       const arriba = Math.max(z.arriba, Math.min(g.y ?? (costura && modo !== 'franja' ? costura - mide - 12 : alto), z.abajo - mide - 14)) // un título grande puede empujarlo hacia abajo, pero no hasta los botones de las redes
       n.style.top = arriba + 'px'
+      if (g.luz) { // detrás hay algo claro: más contorno, lo justo
+        const k = ctx.H / g.luz.length, filas = [...g.luz.slice(Math.max(0, Math.floor(arriba / k)), Math.ceil((arriba + mide) / k))], v = lim((Math.max(...filas, 0) / 9 - 0.55) / 0.3)
+        n.classList.toggle('con-luz', v > 0); n.style.setProperty('--luz', v.toFixed(2))
+      }
       let activa = 0, f = ''
       g.palabras.forEach((p, k) => { if (t >= p.en - 0.02) activa = k })
       const e = ctx.tq(t)
-      if (m.entra === 'palabra') ws.forEach((w) => { const p = g.palabras[+w.dataset.i], k = ctx.entra(e - p.en + 0.03), v = t >= p.en - 0.03; w.style.opacity = v ? lim(k * 3) : 0; w.style.transform = v ? `translateY(${((1 - k) * 0.28).toFixed(3)}em) scale(${(0.7 + 0.3 * k).toFixed(3)})` : ''; f += v ? k.toFixed(2) : '-' })
+      if (m.entra === 'palabra') ws.forEach((w) => { const p = g.palabras[+w.dataset.i], ve = p.ve ?? p.en, k = ctx.entra(e - ve + 0.03), v = t >= ve - 0.03; w.style.opacity = v ? lim(k * 3) : 0; w.style.transform = v ? `translateY(${((1 - k) * 0.28).toFixed(3)}em) scale(${(0.7 + 0.3 * k).toFixed(3)})` : ''; f += v ? k.toFixed(2) : '-' })
       else if (m.entra === 'letra') ws.forEach((w) => { const p = g.palabras[+w.dataset.i], v = Math.ceil(lim((t - p.en + 0.03) / Math.max(0.08, (p.fin - p.en) * 0.7)) * w.children.length); [...w.children].forEach((c, j) => { c.style.opacity = j < v ? 1 : 0 }); f += v })
       else if (m.entra === 'suave') { const k = curva.sale(lim((t - g.en) / 0.18)); d.style.opacity = k; f = k.toFixed(2) }
       else if (m.entra === 'corte') d.style.opacity = 1

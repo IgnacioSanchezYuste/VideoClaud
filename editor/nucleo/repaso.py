@@ -55,6 +55,7 @@ def repasa(m: dict, propias: str = "") -> list[str]:
         num(f"{donde}, encuadre.zoom", e.get("zoom"), 0.1, 12)
         num(f"{donde}, encuadre.x", e.get("x"), -0.5, 1.5)
         num(f"{donde}, encuadre.y", e.get("y"), -0.5, 1.5)
+        num(f"{donde}, encuadre.recorta", e.get("recorta"), 0, 0.6)
         if not isinstance(e.get("relieve"), bool):
             num(f"{donde}, encuadre.relieve", e.get("relieve"), 0, 1)
         uno(f"{donde}, encuadre.modo", e.get("modo"), ("llenar", "encajar"))

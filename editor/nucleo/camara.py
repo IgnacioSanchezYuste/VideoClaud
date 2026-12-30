@@ -9,7 +9,7 @@ import numpy as np
 
 from .comun import FPS, Fallo
 
-CLAVES = {"zoom", "x", "y", "movimiento", "modo", "sigue", "puntos", "mano", "giro", "golpes", "altura_cara", "aire", "relieve", "desvia"}
+CLAVES = {"zoom", "x", "y", "movimiento", "modo", "sigue", "puntos", "mano", "giro", "golpes", "altura_cara", "aire", "relieve", "desvia", "recorta"}
 QUIETA = f"loop=loop=-1:size=1,settb=1/{FPS},setpts=N"  # un solo fotograma, repetido: lo de antes se hace una vez y no en cada uno
 MOVIMIENTOS = ("", "golpe", "suave", "temblor", "empuje", "latido")
 

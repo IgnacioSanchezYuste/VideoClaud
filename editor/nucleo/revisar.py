@@ -7,8 +7,9 @@ from pathlib import Path
 
 import numpy as np
 
-from . import canal, claridad, espectador, estilos, habla, medios, sonido
-from .comun import FORMATOS, Fallo, carpeta, codigo_de, corre, di, dos, escribe, lee, nombra, sello, sitio
+from . import canal, claridad, espectador, estilos, habla, medios, montar, sonido
+from .comun import FORMATOS, Fallo, abrevia, carpeta, codigo_de, corre, di, dos, escribe, lee, nombra, sello, sitio, vale
+from .montar import dudosas
 from .vistas import hoja_revision
 
 RAPIDAS = {"rotulo", "marca_agua", "barra", "fondo", "flecha", "foco", "icono", "pegatina", "logo", "marca", "confeti", "estallido"}
@@ -79,7 +80,7 @@ def _oido(v: Path, l: dict, idioma: str = "es") -> tuple[float | None, list[dict
         return None, []
     x, dic = medios.sonido(v, sr=texto.SR, canales=1)[:, 0], texto.diccionario()
     with texto._cerrojo:
-        oye = texto._palabras(x)
+        oye = texto._palabras(x, idioma)  # con su idioma: si no, de un acento marcado puede oír inglés
     b = suelta([dict(w, t=dic.get(limpio(w["t"]).lower(), w["t"])) for w in oye])
     igual, mal = 0, []
     for que, i, j, m, n in difflib.SequenceMatcher(None, [p for p, _ in a], [p for p, _ in b], autojunk=False).get_opcodes():
@@ -96,17 +97,20 @@ def _oido(v: Path, l: dict, idioma: str = "es") -> tuple[float | None, list[dict
     return (igual / A if raras else 2 * igual / max(1, A + B)), mal
 
 
-def revisa(video: str, rapido: bool = False, fuera: bool | None = None) -> dict:
+def revisa(video: str, rapido: bool = False, fuera: bool | None = None, avance=lambda x, que: None) -> dict:
     """{ok, mal: [{t, que}], ojo: [{t, que}], curva, hojas, lufs, pico, dura, nota, fuera}. `mal` no se entrega; `ojo` hay que mirarlo.
     `fuera`: que lo mire además alguien que no sabe nada del vídeo. Sin decirlo, cuando edita una IA."""
     codigo = codigo_de(video)
     obra = sitio().obra(codigo)
-    v, l = obra / f"{codigo}{'_rapido' if rapido else ''}.mp4", lee(obra / "linea.json")
+    v, m = obra / f"{codigo}{'_rapido' if rapido else ''}.mp4", lee(carpeta(codigo) / "montaje.json")
     if not v.exists() and not rapido:  # si solo está el rápido, se revisa ese
         rapido, v = True, obra / f"{codigo}_rapido.mp4"
-    if not v.exists() or not l:
+    if not v.exists() or not (obra / "linea.json").exists():
         raise Fallo(dos(f"Primero hay que hacer el vídeo: vc montar {codigo}", f"Render the video first: vc montar {codigo}"))
-    m = lee(carpeta(codigo) / "montaje.json")
+    if not all(vale(lee(obra / x, {}).get("de"), m) for x in ("rapido.json" if rapido else "final.json", "linea.json")):  # revisar uno viejo solo confunde
+        di(dos("El montaje ha cambiado desde la última vez: primero hago el vídeo.", "The edit has changed since last time: rendering the video first."))
+        montar.monta(codigo, rapido, avance=avance)
+    l = lee(obra / "linea.json")
     l["publicacion"] = lee(carpeta(codigo) / "publicacion.json", {})
     d, mal, ojo = medios.datos(v), [], []
     total, planos, est = l["total"], l["planos"], estilos.resuelve(m.get("estilo"), lee(sitio().raiz / "marca.json", {}))
@@ -191,6 +195,10 @@ def revisa(video: str, rapido: bool = False, fuera: bool | None = None) -> dict:
             vistos[p["ruta"]].append(p)
 
     # ---- Los textos
+    if raras := dudosas(m, l.get("dicho", [])):
+        lista = [f"«{w['t'].strip('.,;:!?¡¿')}» ({w['en']:.1f} s)" for w in raras[:8]]
+        quizas(f"hay palabras que no se oyen claras: {', '.join(lista)}. Mira por el sentido si los subtítulos las escriben bien (`subtitulos.corrige`; igual, si ya están bien)",
+               f"some words aren't clear: {', '.join(lista)}. Check that the subtitles spell them right (`subtitulos.corrige`; the same word if it's already right)", raras[0]["en"])
     for g in l["subtitulos"]:
         letras = sum(len(w["t"]) for w in g["palabras"])
         if g["fin"] - g["en"] < 0.18 or letras / max(0.01, g["fin"] - g["en"]) > 34:
@@ -203,7 +211,7 @@ def revisa(video: str, rapido: bool = False, fuera: bool | None = None) -> dict:
     for e in salen:
         t = " ".join(str(e.get(k) or "") for k in ("sobre", "texto", "sub", "titulo")).strip()
         if t and e["tipo"] != "documento" and len(t) / max(0.1, e["dura"]) > 26:
-            quizas(f"no da tiempo a leer «{t[:44]}» en {e['dura']:.1f} s", f"no time to read “{t[:44]}” in {e['dura']:.1f} s", e["en"])
+            quizas(f"no da tiempo a leer «{abrevia(t, 44)}» en {e['dura']:.1f} s", f"no time to read “{abrevia(t, 44)}” in {e['dura']:.1f} s", e["en"])
     tipos = [e["tipo"] for e in sorted(salen, key=lambda e: e["en"]) if e["tipo"] not in RAPIDAS] + []
     seguidas = max((len(x[0]) for x in re.finditer(r"(\S+ )\1{2,}", " ".join(tipos) + " ")), default=0)
     if len(tipos) >= 5 and max(tipos.count(x) for x in set(tipos)) / len(tipos) > 0.62 or seguidas and len(tipos) >= 4:

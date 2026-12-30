@@ -1,6 +1,7 @@
 """Todo lo que se oye: voces, narración, efectos, música y ambiente, ya colocado y a volumen de redes."""
 from __future__ import annotations
 
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -9,7 +10,7 @@ from . import efectos, medios, sonido, voz
 from .comun import FPS, SR, Fallo, a_medias, acaba, busca, carpeta, extension, huella, huella_archivo, sitio
 from .texto import transcribe
 
-VERSION = 5
+VERSION = 6
 CLAVES_MUSICA = {"genero", "archivo", "base", "vol", "agacha", "de", "en", "bpm", "tono", "semilla", "partes"}
 VOZ_LUFS = -20.0  # a lo que se deja la voz antes del ajuste final; los efectos se dicen respecto a ella
 
@@ -159,12 +160,46 @@ def _musica(c: dict, mu: dict, dura: float, ya: bool = False) -> np.ndarray:
     return x
 
 
+@lru_cache(maxsize=2048)
+def _corte(ruta: str, _h: str, t: float, inicio: bool) -> float:
+    """Por dónde cortar la voz para no dejar media palabra colgando: el punto más callado entre la última que sobra y la primera que vale (o al
+    revés, si es el final). La imagen se corta donde diga el montaje; el sonido puede entrar o salir unas décimas antes o después, como lo haría
+    un montador. Si por ahí ya hay silencio, no se toca."""
+    ws, medio = transcribe(Path(ruta)), lambda w: (w["en"] + w["fin"]) / 2
+    k = next((i for i, w in enumerate(ws) if medio(w) > t + (-0.02 if inicio else 0.02)), len(ws))
+    a, b = ws[k - 1] if k else None, ws[k] if k < len(ws) else None
+    lim = b["en"] if inicio and b else a["fin"] if not inicio and a else None
+    if lim is None or abs(lim - t) > 0.6 or (inicio and t < lim - 0.06 and (not a or a["fin"] < t - 0.05)) or (not inicio and t > lim + 0.06 and (not b or b["en"] > t + 0.05)):
+        return t
+    L, R = max(medio(a) + 0.02 if a else 0.0, lim - 0.2, t - 0.25), min(medio(b) - 0.02 if b else 1e9, lim + 0.2, t + 0.3)
+    if R - L < 0.04:
+        return t
+    x = medios.sonido(Path(ruta), max(0.0, L - 0.1), R + 0.1, sr=16000, canales=1)[:, 0]
+    n = len(x) // 160
+    if n < 8:
+        return t
+    e = 20 * np.log10(np.sqrt(np.convolve((x[: n * 160].reshape(n, 160) ** 2).mean(1), np.ones(3) / 3, "same")) + 1e-5)
+    ts = max(0.0, L - 0.1) + (np.arange(n) + 0.5) / 100
+    cuesta = e + 45 * np.abs(ts - lim)  # las marcas del que transcribe bailan una décima, no más: lejos de ellas tiene que estar mucho más callado
+    vale = (ts >= L) & (ts <= R)
+    mejor = int(np.argmin(np.where(vale, cuesta, 1e9)))
+    return round(float(ts[mejor]), 3) if cuesta[int(np.argmin(np.abs(ts - t)))] - cuesta[mejor] > 5 else t
+
+
+def _seguido(p: dict | None, q: dict | None) -> bool:
+    """Si `q` continúa la misma toma por donde la dejó `p`: ahí no hay corte que se oiga."""
+    if not p or not q:
+        return False
+    a, b = p.get("oye") or p, q.get("oye") or q
+    return "clip" in a and "clip" in b and a["ruta"] == b["ruta"] and abs(b["de"] - a["a"]) < 0.05 and p.get("audio") is not False and q.get("audio") is not False and not p.get("congela") and not q.get("congela")
+
+
 def sonoriza(c: dict, sale: Path, pistas: Path | None = None, previa: bool = False, ya: bool = False) -> Path:
     """La mezcla completa: voces, efectos y música, a volumen de redes. Con `pistas`, cada cosa también en su archivo, al mismo volumen.
     `previa`: el volumen final se calcula aquí mismo, sin las dos pasadas. `ya`: si la música no está compuesta, vale la de la versión anterior."""
     codigo, m, planos, total = c["codigo"], c["m"], c["planos"], c["total"]
     mz = sonido.Mezcla(total)
-    for p in planos:
+    for ant, p, sig in zip([None, *planos], planos, [*planos[1:], None]):
         o = p.get("oye") or p  # con «tapa» se oye un clip y se ve otro
         if "clip" not in o or p.get("audio") is False or p.get("congela"):
             continue
@@ -175,11 +210,14 @@ def sonoriza(c: dict, sale: Path, pistas: Path | None = None, previa: bool = Fal
         habla = p.get("voz")
         if habla is None:
             habla = any(o["de"] <= w["en"] <= o["a"] for w in transcribe(o["ruta"]))
-        x = sonido.trozo(o["ruta"], max(0, o["de"] - antes * v), min(d["dura"], o["a"] + cola * v), v, p.get("limpiar", bool(habla)), habla,
+        de, a = (o[k] if not habla or p.get(suyo) or pegado else _corte(str(o["ruta"]), huella_archivo(o["ruta"]), round(o[k], 3), k == "de") for k, suyo, pegado in (("de", "antes", _seguido(ant, p)), ("a", "cola", _seguido(p, sig))))
+        if a - de < 0.1:
+            de, a = o["de"], o["a"]
+        x = sonido.trozo(o["ruta"], max(0, de - antes * v), min(d["dura"], a + cola * v), v, p.get("limpiar", bool(habla)), habla,
                          p["audio"] if isinstance(p.get("audio"), (int, float)) and p.get("audio") is not True else 0)
         if not habla and len(x) and p.get("audio") is None:
             x *= sonido.db(min(0.0, -30 - sonido.nivel(x)))  # el ambiente, por debajo; con «audio» en dB manda quien monta
-        mz.pon(x, p["en"] - min(antes, o["de"] / v), bool(habla))
+        mz.pon(x, p["en"] + (de - o["de"]) / v - min(antes, de / v), bool(habla))
     for v in c["voces"]:
         mz.pon(sonido.trozo(v["ruta"], v["de"], v["a"], limpiar=v.get("limpiar", not v.get("ia")), voz=True, vol_db=v.get("vol", 0)), v["en"], True)
     for d in c["dichos"]:

@@ -15,7 +15,7 @@ import uuid
 from pathlib import Path
 
 from nucleo import canal, comun, entrega
-from nucleo.comun import APP, Fallo, ajustes_ordenador, carpeta, claude, codigo_de, dos, extension, lee, sitio
+from nucleo.comun import APP, Fallo, abrevia, ajustes_ordenador, carpeta, claude, codigo_de, dos, extension, lee, sitio
 
 SIN_VENTANA = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 AQUI = Path(__file__).parent
@@ -141,8 +141,9 @@ def cuenta(nombre: str, d: dict) -> dict | None:
             x = {**ORDENES, **getattr(extension(), "ORDENES", {})}.get(m[1])
             if x:
                 args = [a.strip("\"'") for a in re.findall(r"\"[^\"]*\"|'[^']*'|\S+", m[2])]
-                t = dos(x[0], x[1]).replace("{2}", args[1] if len(args) > 1 else dos("un clip", "a clip")).replace("{resto}", " ".join(a for a in args if not a.startswith("--"))[:60])
-                return {"texto": t, "icono": x[2], "orden": m[1], "clip": args[1] if m[1] == "ver" and len(args) > 1 else None}
+                clip = args[1] if len(args) > 1 and not args[1].startswith("-") else None  # sin decirlo, el del vídeo en el que está
+                t = dos(x[0], x[1]).replace("{2}", clip or dos("un clip", "a clip")).replace("{resto}", abrevia(" ".join(a for a in args if not a.startswith("--")), 60))
+                return {"texto": t, "icono": x[2], "orden": m[1], "clip": clip if m[1] == "ver" else None}
         return {"texto": dos("Echa un vistazo", "Has a look"), "icono": "ojo"} if re.match(r"\s*(cd|ls|cat|head|tail|grep|rg|find|sed -n|wc|jq|Get-|Select-)", o) else {"texto": dos("Hace una comprobación", "Runs a check"), "icono": "engranaje"}
     if nombre == "Read":
         r = d.get("file_path", "")

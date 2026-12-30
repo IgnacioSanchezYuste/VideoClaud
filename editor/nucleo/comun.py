@@ -211,6 +211,50 @@ def acaba(tmp: Path, s: Path, igual: bool = True) -> None:
     tmp.unlink(missing_ok=True)
 
 
+class _ConAvance:
+    """Lo que va llegando de internet, contando por dónde va."""
+
+    def __init__(self, r, que: str):
+        self.r, self.que, self.total, self.leido, self.dicho = r, que, int(r.headers.get("content-length") or 0), 0, 0
+
+    def read(self, n: int = -1) -> bytes:
+        b = self.r.read(n)
+        self.leido += len(b)
+        if self.total:
+            avance(min(0.99, self.leido / self.total), self.que)
+            if self.dicho < (x := self.leido * 5 // self.total * 20) < 100:
+                self.dicho = x
+                di(f"  {x} %")
+        return b
+
+
+def baja_paquete(url: str, d: Path, marca: str, que: str) -> Path:
+    """Deja en la carpeta `d` un modelo que viene en un .tar.bz2. No aparece hasta que está entero: si se corta la conexión, la próxima vez empieza de cero.
+    `marca` es un archivo que tiene que haber dentro."""
+    if (d / marca).exists():
+        return d
+    import tarfile
+    import urllib.request
+    d.parent.mkdir(parents=True, exist_ok=True)
+    for vieja in d.parent.glob("bajando-*"):  # si se apagó el ordenador a mitad
+        if time.time() - vieja.stat().st_mtime > 7200:
+            shutil.rmtree(vieja, ignore_errors=True)
+    di(que)
+    tmp = Path(tempfile.mkdtemp(prefix="bajando-", dir=d.parent))
+    try:
+        with urllib.request.urlopen(url, timeout=60) as r, tarfile.open(fileobj=_ConAvance(r, que), mode="r|bz2") as t:
+            t.extractall(tmp, filter="data")  # se abre según llega: ocupa la mitad y tarda menos
+        hecho = next(x for x in tmp.iterdir() if (x / marca).exists())
+        shutil.rmtree(d, ignore_errors=True)  # por si quedó una a medias
+        acaba(hecho, d)
+    except (OSError, EOFError, tarfile.TarError, StopIteration) as e:
+        raise Fallo(dos(f"No se ha podido bajar. Mira que haya internet y sitio en el disco, y vuelve a intentarlo. ({e})", f"The download failed. Check your connection and free disk space, then try again. ({e})")) from e
+    finally:
+        avance(1, que)
+        shutil.rmtree(tmp, ignore_errors=True)
+    return d
+
+
 def lector(p: Path):
     """Abre un archivo para leerlo; en Windows, si justo lo están cambiando, espera a que acaben."""
     for i in range(60):
@@ -270,6 +314,12 @@ def escribe(p: Path, datos) -> None:
     tmp = a_medias(p)
     tmp.write_text(json.dumps(datos, ensure_ascii=False, indent=1) + "\n", "utf-8")
     acaba(tmp, p, igual=False)
+
+
+def abrevia(s, n: int) -> str:
+    """Un texto en una línea y de `n` letras como mucho, sin dejar ninguna palabra a medias."""
+    s = " ".join(str(s).split())
+    return s if len(s) <= n else s[: n - 1].rsplit(" ", 1)[0].rstrip(" ,;:.") + "…"
 
 
 # ---------------------------------------------------------------- vídeos y archivos

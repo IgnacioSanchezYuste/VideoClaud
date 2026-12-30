@@ -3,12 +3,15 @@ from __future__ import annotations
 
 import io
 import json
+import math
+from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 from pathlib import Path
+from threading import Lock
 
 import numpy as np
 
-from .comun import FOTO, SR, Fallo, a_medias, acaba, corre, dos, huella, huella_archivo, sitio
+from .comun import FOTO, SR, Fallo, a_medias, acaba, corre, dos, escribe, huella, huella_archivo, lee, sitio
 
 
 @lru_cache(maxsize=None)
@@ -40,10 +43,10 @@ def datos(p: Path) -> dict:
 NITIDEZ = 2.2  # cuántas veces se puede ampliar una imagen antes de que se vea borrosa
 
 
-def tope(p: Path, W: int, H: int) -> float:
-    """El zoom más grande que aguanta un clip que llena W×H."""
-    d = datos(p)
-    return round(max(1.12, NITIDEZ / max(W / d["ancho"], H / d["alto"])), 2)
+def tope(p: Path, W: int, H: int, parte: list[float] | None = None) -> float:
+    """El zoom más grande que aguanta un clip que llena W×H, o la `parte` de él que se usa."""
+    d, u = datos(p), parte or (0, 0, 1, 1)
+    return round(max(1.12, NITIDEZ / max(W / (d["ancho"] * (u[2] - u[0])), H / (d["alto"] * (u[3] - u[1])))), 2)
 
 
 JUSTO = "flags=bicubic+accurate_rnd+full_chroma_int"
@@ -112,6 +115,69 @@ def colores(p: Path, formato: str = "yuv420p") -> list[str]:
     if d.get("rango") != "pc" and (d.get("matriz") == "bt709" or d.get("matriz") in (None, "unknown") and min(d["ancho"], d["alto"]) >= 700):
         return [SON_709]
     return [a_video(formato)]
+
+
+def _franja(q: np.ndarray) -> float:
+    """Cuánto ocupa (de 0 a 1) la franja negra con la que empieza `q`, si la hay: negra del todo y, de golpe, imagen de punta a punta.
+    Con -1, está tan oscuro que no se sabe."""
+    negras = (q.mean(1) <= 4) & (q.max(1) <= 12)
+    if not negras[0]:
+        return 0.0
+    n = int(np.argmin(negras))
+    borde = q[n:n + max(4, round(len(q) * 0.005))]
+    llenas = ((borde > 20).mean(1) >= 0.55) & (borde.mean(1) > 24)
+    return round((n + int(np.argmax(llenas)) + 1) / len(q), 4) if not negras.all() and llenas.any() else -1.0
+
+
+_mirando, _bandas = Lock(), {}
+
+
+def _bandas_en(p: Path, ts: list[float]) -> list[list[float]]:
+    """Las franjas negras de un clip en esos segundos: [izquierda, arriba, derecha, abajo] cada vez. Lo ya mirado queda apuntado."""
+    h = huella_archivo(p)
+    s = sitio().trabajo / "vistas" / f"bandas_{p.stem}_{huella(2, h)}.json"
+    with _mirando:
+        ya = _bandas.setdefault(str(s), None) or lee(s, {})
+        _bandas[str(s)] = ya
+    d, N = datos(p), 64
+
+    def mira(t: float) -> list[float]:
+        x = np.frombuffer(corre(["ffmpeg", "-v", "error", "-ss", f"{t:.3f}", "-i", p, "-map", "0:v:0", "-an", "-frames:v", 1, "-filter_complex",
+                                 f"[0:v:0]split[a][b];[a]scale={N}:{d['alto']}:flags=area:out_range=pc,format=gray[c];[b]scale={d['ancho']}:{N}:flags=area:out_range=pc,format=gray,transpose=1[e];[c][e]vstack",
+                                 "-f", "rawvideo", "-pix_fmt", "gray", "-"]).stdout, np.uint8)
+        if len(x) < (d["alto"] + d["ancho"]) * N:
+            return [-1.0] * 4
+        x = x[: (d["alto"] + d["ancho"]) * N].reshape(-1, N)
+        filas, cols = x[: d["alto"]], x[d["alto"]:]
+        return [_franja(cols), _franja(filas), _franja(cols[::-1]), _franja(filas[::-1])]
+    if faltan := [t for t in dict.fromkeys(ts) if f"{t:g}" not in ya]:
+        with ThreadPoolExecutor(3) as ex:
+            nuevas = dict(zip((f"{t:g}" for t in faltan), ex.map(mira, faltan)))
+        with _mirando:
+            ya.update(nuevas)
+            escribe(s, ya)
+    return [ya[f"{t:g}"] for t in ts]
+
+
+def util(p: Path, de: float, a: float) -> list[float] | None:
+    """La parte con imagen de un trozo de clip, sin las franjas negras que traiga de fábrica: [x0, y0, x1, y1] de 0 a 1. Nada, si no trae.
+    Se mira en segundos redondos: al recortar un poco el plano no hay que volver a mirar."""
+    if es_foto(p):
+        return None
+    paso = 1
+    while (a - de) / paso > 5:
+        paso *= 2
+    ve = _bandas_en(p, [float(t) for t in range(math.ceil((de + 0.05) / paso) * paso, math.ceil(a - 0.05), paso)] or [round((de + a) / 2, 1)])
+    lados = []
+    for k in range(4):
+        sabe = [v[k] for v in ve if v[k] >= 0]
+        hay = [x for x in sabe if x]
+        lados.append(max(hay) if hay and len(hay) >= 0.6 * len(sabe) and max(hay) < 0.45 else 0.0)
+    for i in (0, 1):  # una franja ancha viene con su pareja al otro lado; si no, será parte de la imagen
+        x, y = lados[i], lados[i + 2]
+        if max(x, y) > 0.04 and abs(x - y) > max(0.02, 0.2 * max(x, y)):
+            lados[i], lados[i + 2] = (v if v <= 0.04 else 0.0 for v in (x, y))
+    return None if not any(lados) else [round(lados[0], 4), round(lados[1], 4), round(1 - lados[2], 4), round(1 - lados[3], 4)]
 
 
 def es_foto(p: Path) -> bool:

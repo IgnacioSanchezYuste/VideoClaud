@@ -1,41 +1,44 @@
 """Transcribir en local, con el segundo exacto de cada palabra. No sale nada de esta máquina.
 
-Modelo: Parakeet TDT 0.6b v3 (NVIDIA, CC-BY-4.0) con sherpa-onnx. Entiende 25 idiomas, entre ellos español e inglés. Se baja una vez (≈ 490 MB).
+Modelo: Parakeet Ultra (Moondream, sobre Parakeet TDT 0.6b v3 de NVIDIA; CC-BY-4.0) con sherpa-onnx. Entiende 25 idiomas, entre ellos español e inglés. Se baja una vez (≈ 490 MB).
 """
 from __future__ import annotations
 
 import os
 import re
-import tarfile
+import shutil
 import threading
-import urllib.request
+from collections import Counter
 from pathlib import Path
 
 import numpy as np
 
-from .comun import APP, Fallo, di, escribe, huella_archivo, lee, modelos, sitio
+from .comun import APP, Fallo, baja_paquete, dos, escribe, huella_archivo, lee, modelos, sitio
 from .medios import datos, sonido
 
-NOMBRE = "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8"
+NOMBRE, ANTES = "sherpa-onnx-nemo-parakeet-tdt-0.6b-ultra-int8", "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8"
 URL = f"https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/{NOMBRE}.tar.bz2"
+METODO = 2  # al cambiar cómo se transcribe se sube, y lo guardado se rehace solo
 SR = 16_000
+DUDOSA = 0.6  # por debajo, no es seguro que se haya oído bien
 _rec, _cerrojo = None, threading.RLock()
+
+# Las palabras más corrientes de cada idioma. Las que están en más de uno se quitan: con las demás se nota si un trozo ha salido en un idioma que no es
+PROPIAS = {k: set(v.split()) for k, v in {
+    "es": "de la que el en y a los se del las un por con no una su para es al lo como más o pero sus le ha me si sin sobre este ya entre cuando todo esta ser son dos también fue había era muy años hasta desde está mi porque qué solo han yo hay vez puede todos así nos ni ese eso esto aquí ahora entonces cómo sí tiene tienen vamos bueno usted ustedes nosotros te tu da hace he les mes va voy ti cosa cosas algo",
+    "en": "the of and to a in is that for it as was with be by on not he i this are or his from at which but have an had they you were their one all we can her has there been if more when will would who so no do me my your our its it's i'm don't what where here because very now then these those could should how about up out just like know think want us",
+    "fr": "de la le et les des en un du une que est pour qui dans a par plus pas au sur ne se ce il sont avec son ils ou elle c'est je vous nous mais très cette quand alors ici maintenant parce aussi fait on tout si comme y me te tu lui leur mes",
+    "pt": "de a o que e do da em um para é com não uma os no se na por mais as dos como mas foi ao ele das tem à seu sua ou ser quando muito há nos já está eu também só pelo pela até isso ela entre era depois sem mesmo aos ter seus quem nas me esse eles você vocês então aqui agora porque faz nós te",
+    "it": "di e il la che è un a per in una mi sono ho non ma lo ha le si ti i con cosa se io come da ci no questo qui hai sei del bene tu sì me più al mio c'è perché solo te era gli tutto della così mia ne questa fare quando ora fatto essere so mai chi o alla tutti molto anche detto quello va niente grazie lui voglio abbiamo stato nel suo dove posso oh prima allora siamo poi adesso noi lei",
+    "de": "der die und in den von zu das mit sich des auf für ist im dem nicht ein eine als auch es an werden aus er hat dass sie nach wird bei einer um am sind noch wie einem über einen so zum war haben nur oder aber vor zur bis mehr durch man sein wurde sei ich wir ihr sehr wenn dann hier jetzt weil",
+}.items()}
+_veces = Counter(w for v in PROPIAS.values() for w in v)
+PROPIAS = {k: {w for w in v if _veces[w] == 1} for k, v in PROPIAS.items()}
 
 
 def modelo() -> Path:
-    casa = modelos()
-    d = casa / NOMBRE
-    if not (d / "tokens.txt").exists():
-        casa.mkdir(parents=True, exist_ok=True)
-        di("Bajando el modelo de voz (490 MB, solo la primera vez)…")
-        bulto = casa / "modelo.tar.bz2"
-        try:
-            urllib.request.urlretrieve(URL, bulto)
-        except OSError as e:
-            raise Fallo(f"No se ha podido bajar el modelo de voz: {e}") from e
-        with tarfile.open(bulto) as t:
-            t.extractall(casa, filter="data")
-        bulto.unlink()
+    d = baja_paquete(URL, modelos() / NOMBRE, "tokens.txt", dos("Bajando el modelo de voz (490 MB, solo la primera vez)…", "Downloading the speech model (490 MB, only once)…"))
+    shutil.rmtree(modelos() / ANTES, ignore_errors=True)  # el que se usaba antes: 650 MB que ya no sirven
     return d
 
 
@@ -53,8 +56,8 @@ def _reconocedor():
     return _rec
 
 
-def _trozos(x: np.ndarray, tope: float = 24.0):
-    """Corta por los silencios para no pasar de `tope` segundos por trozo."""
+def _trozos(x: np.ndarray, tope: float = 50.0):
+    """Corta por los silencios para no pasar de `tope` segundos por trozo. Cuanto más largo, menos se confunde de idioma y más memoria pide (50 s, 1,5 GB)."""
     paso = SR // 20
     n = len(x) // paso
     if n * paso <= tope * SR:
@@ -71,31 +74,81 @@ def _trozos(x: np.ndarray, tope: float = 24.0):
         i = j
 
 
-def _palabras(x: np.ndarray) -> list[dict]:
-    rec, salen = _reconocedor(), []
-    for inicio, trozo in _trozos(x):
-        s = rec.create_stream()
-        s.accept_waveform(SR, trozo)
-        rec.decode_stream(s)
-        r, t0 = s.result, inicio / SR
-        dur = list(getattr(r, "durations", []) or [])
-        for k, (tok, t) in enumerate(zip(r.tokens, r.timestamps)):
-            fin = t + (dur[k] if k < len(dur) and dur[k] > 0 else 0.08)
-            # A veces la cifra viene pegada a la palabra de antes («En1519», «días.212»)
-            pegada = tok[:1].isdigit() and salen and re.fullmatch(r"[^\W\d_]*[a-zà-ÿ][.,;:!?…]?", salen[-1]["t"])
-            if tok.startswith((" ", "▁")) or not salen or salen[-1].get("_t") != inicio or pegada:
-                if not tok.strip(" ▁"):
-                    continue
-                salen.append({"t": tok.strip(" ▁"), "en": t0 + t, "fin": t0 + fin, "_t": inicio})
-            else:
-                salen[-1]["t"] += tok
-                if any(c.isalnum() for c in tok):
-                    salen[-1]["fin"] = t0 + fin
+def _oye(x: np.ndarray, inicio: int = 0) -> list[dict]:
+    """Un trozo de sonido → sus palabras, contando desde `inicio` (en muestras). `seguro`: de 0 a 1, lo claro que se ha oído."""
+    rec, salen, t0 = _reconocedor(), [], inicio / SR
+    s = rec.create_stream()
+    s.accept_waveform(SR, x)
+    rec.decode_stream(s)
+    r = s.result
+    dur, claro = list(getattr(r, "durations", []) or []), list(getattr(r, "ys_log_probs", []) or [])
+    for k, (tok, t) in enumerate(zip(r.tokens, r.timestamps)):
+        fin = t + (dur[k] if k < len(dur) and dur[k] > 0 else 0.08)
+        letras = any(c.isalnum() for c in tok)
+        c = float(np.exp(claro[k])) if letras and k < len(claro) else 1.0  # de una coma da igual lo seguro que esté
+        # A veces la cifra viene pegada a la palabra de antes («En1519», «días.212»)
+        pegada = tok[:1].isdigit() and salen and re.fullmatch(r"[^\W\d_]*[a-zà-ÿ][.,;:!?…]?", salen[-1]["t"])
+        if tok.startswith((" ", "▁")) or not salen or pegada:
+            if not tok.strip(" ▁"):
+                continue
+            salen.append({"t": tok.strip(" ▁"), "en": t0 + t, "fin": t0 + fin, "seguro": c})
+        else:
+            salen[-1]["t"] += tok
+            salen[-1]["seguro"] = min(salen[-1]["seguro"], c)
+            if letras:
+                salen[-1]["fin"] = t0 + fin
+    return salen
+
+
+def _idiomas(ws: list[dict]) -> Counter:
+    ts = [w["t"].lower().strip(".,;:!?¡¿«»\"…()") for w in ws]
+    return Counter({k: sum(t in v for t in ts) for k, v in PROPIAS.items()})
+
+
+def _nota(ws: list[dict], suyo: str | None) -> float:
+    """Lo bien que ha salido un trozo, de −1 a 1: lo claro que se ha oído menos lo que haya salido en un idioma que no es el del clip."""
+    c = _idiomas(ws)
+    otros = sum(c.values()) - c[suyo] if suyo else 0
+    return (float(np.mean([w["seguro"] for w in ws])) if ws else 0.0) - (otros / sum(c.values()) if otros > 1 else 0.0)
+
+
+def _entre(ws: list[dict], a: int, b: int) -> list[dict]:
+    return [w for w in ws if a <= (w["en"] + w["fin"]) / 2 * SR < b]
+
+
+def _otra_vez(x: np.ndarray, a: int, b: int, ws: list[dict], suyo: str | None) -> list[dict]:
+    """El trozo a–b (en muestras) no ha salido claro. Con ruido o acento, el modelo a veces se pierde o cambia de idioma a mitad: se le vuelve a poner
+    cortado de otras formas y de cada parte vale lo que salga más claro. Si de verdad se dijo en otro idioma, sale igual todas las veces y así se queda."""
+    otras = [ws]
+    if len(x) > (b - a) * 1.2:  # con un poco de lo de antes y de lo de después
+        for s in (15, 28):
+            d = max(0, a - s * SR)
+            otras.append(_oye(x[d : b + (2 if a else s) * SR], d))
+    partes = [[a + i for i, _ in _trozos(x[a:b], max(tope, 4))] + [b] for tope in (min(14.0, (b - a) / SR * 0.6), 6.0)]
+    otras += [[w for c, d in zip(cs, cs[1:]) for w in _oye(x[c:d], c)] for cs in partes]
+    salen = []
+    for c, d in zip(partes[0], partes[0][1:]):
+        dentro = [_entre(o, c, d) for o in otras]
+        justo = float(np.median([len(o) for o in dentro])) * 0.7
+        salen += max((o for o in dentro if len(o) >= justo), key=lambda o: round(_nota(o, suyo), 2))
+    return salen
+
+
+def _palabras(x: np.ndarray, idioma: str | None = None) -> list[dict]:
+    """`idioma`: el que se habla casi siempre en el canal; decide si un clip ha salido medio en uno y medio en otro."""
+    partes = [[i, len(t), _oye(t, i)] for i, t in _trozos(x)]
+    todas = _idiomas([w for p in partes for w in p[2]])
+    suyo, n = todas.most_common(1)[0]
+    suyo = idioma if todas.get(idioma, 0) > 0.15 * sum(todas.values()) else suyo if n > 7 and n > 0.6 * sum(todas.values()) else None
+    for p in partes:
+        if len(p[2]) > 5 and _nota(p[2], suyo) < 0.9:
+            p[2] = _otra_vez(x, p[0], p[0] + p[1], p[2], suyo)
+    salen = [w for p in partes for w in p[2]]
     # La marca de tiempo es del token: la palabra dura hasta la siguiente si van seguidas
     for a, b in zip(salen, salen[1:]):
         if b["en"] - a["fin"] < 0.25:
             a["fin"] = b["en"]
-    return [{"t": p["t"], "en": round(p["en"], 3), "fin": round(max(p["fin"], p["en"] + 0.08), 3)} for p in salen]
+    return [{"t": p["t"], "en": round(p["en"], 3), "fin": round(max(p["fin"], p["en"] + 0.08), 3), **({"duda": round(p["seguro"], 2)} if p["seguro"] < DUDOSA else {})} for p in salen]
 
 
 def _ajusta(ws: list[dict], x: np.ndarray) -> list[dict]:
@@ -126,15 +179,23 @@ def diccionario() -> dict[str, str]:
     return {k.lower(): v for d in (APP / "editor/diccionario.json", sitio().raiz / "diccionario.json") for k, v in lee(d, {}).items()}
 
 
+def _del_canal() -> str | None:
+    from . import canal
+    try:
+        return canal.perfil().get("idioma")
+    except Fallo:
+        return None
+
+
 def transcribe(p: Path) -> list[dict]:
     """Palabras de un clip, corregidas con el diccionario.json del canal. Se guarda y no se repite si el clip no cambia."""
     guardado = sitio().trabajo / "transcripciones" / f"{p.parent.name}_{p.stem}.json"
     d = lee(guardado, {})
-    if d.get("huella") != huella_archivo(p):
+    if d.get("huella") != huella_archivo(p) or d.get("metodo") != METODO:
         x = sonido(p, sr=SR, canales=1)[:, 0] if datos(p)["audio"] else np.zeros(0, np.float32)
         hay = len(x) > SR // 4 and float(np.sqrt((x**2).mean())) > 1e-4
         with _cerrojo:  # el Estudio transcribe desde varios hilos
-            d = {"huella": huella_archivo(p), "palabras": _ajusta(_palabras(x), x) if hay else []}
+            d = {"huella": huella_archivo(p), "metodo": METODO, "palabras": _ajusta(_palabras(x, _del_canal()), x) if hay else []}
         escribe(guardado, d)
     dic = diccionario()
     for w in d["palabras"]:
@@ -142,6 +203,7 @@ def transcribe(p: Path) -> list[dict]:
         if limpia in dic:
             i = w["t"].lower().find(limpia)
             w["t"] = w["t"][:i] + dic[limpia] + w["t"][i + len(limpia):]
+            w.pop("duda", None)
     return d["palabras"]
 
 

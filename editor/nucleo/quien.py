@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import itertools
 import os
-import tarfile
 import threading
 import urllib.request
 from functools import lru_cache
@@ -19,7 +18,7 @@ from pathlib import Path
 import numpy as np
 
 from . import medios
-from .comun import Fallo, corre, di, dos, escribe, huella, huella_archivo, lee, modelos, sitio
+from .comun import Fallo, baja_paquete, corre, dos, escribe, huella, huella_archivo, lee, modelos, sitio
 
 VERSION = 3
 BASE = "https://github.com/k2-fsa/sherpa-onnx/releases/download/"
@@ -30,24 +29,17 @@ _cerrojo = threading.RLock()
 
 
 def _modelos() -> tuple[Path, Path]:
-    casa = modelos()
-    a, b = casa / PARTES / "model.onnx", casa / VOCES
-    casa.mkdir(parents=True, exist_ok=True)
-    try:
-        if not a.exists():
-            di(dos("Bajando lo que hace falta para saber quién habla (35 MB, solo la primera vez)…", "Downloading what's needed to tell who is talking (35 MB, only once)…"))
-            bulto = casa / "partes.tar.bz2"
-            urllib.request.urlretrieve(f"{BASE}speaker-segmentation-models/{PARTES}.tar.bz2", bulto)
-            with tarfile.open(bulto) as t:
-                t.extractall(casa, filter="data")
-            bulto.unlink()
-        if not b.exists():
-            tmp = b.with_suffix(".baja")
+    a = baja_paquete(f"{BASE}speaker-segmentation-models/{PARTES}.tar.bz2", modelos() / PARTES, "model.onnx",
+                     dos("Bajando lo que hace falta para saber quién habla (35 MB, solo la primera vez)…", "Downloading what's needed to tell who is talking (35 MB, only once)…"))
+    b = modelos() / VOCES
+    if not b.exists():
+        tmp = b.with_suffix(".baja")
+        try:
             urllib.request.urlretrieve(f"{BASE}speaker-recongition-models/{VOCES}", tmp)
-            tmp.replace(b)
-    except OSError as e:
-        raise Fallo(dos(f"No se ha podido bajar lo que hace falta para saber quién habla: {e}", f"Couldn't download what's needed to tell who is talking: {e}")) from e
-    return a, b
+        except OSError as e:
+            raise Fallo(dos(f"No se ha podido bajar lo que hace falta para saber quién habla: {e}", f"Couldn't download what's needed to tell who is talking: {e}")) from e
+        tmp.replace(b)
+    return a / "model.onnx", b
 
 
 @lru_cache(4)

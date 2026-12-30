@@ -9,17 +9,15 @@ from __future__ import annotations
 
 import difflib
 import re
-import tarfile
 import threading
 import unicodedata
-import urllib.request
 import wave
 from pathlib import Path
 
 import numpy as np
 
 from . import medios, texto
-from .comun import FPS, Fallo, a_medias, acaba, busca, di, escribe, huella, huella_archivo, lee, modelos, plana, sitio
+from .comun import FPS, Fallo, a_medias, acaba, baja_paquete, busca, dos, escribe, huella, huella_archivo, lee, modelos, plana, sitio
 
 VERSION = 3
 NOMBRE = "sherpa-onnx-supertonic-tts-int8-2026-03-06"
@@ -167,19 +165,7 @@ def _ordinal_en(n: int) -> str:
 
 # ---------------------------------------------------------------- la voz de IA
 def modelo() -> Path:
-    d = modelos() / NOMBRE
-    if not (d / "voice.bin").exists():
-        modelos().mkdir(parents=True, exist_ok=True)
-        di("Bajando la voz de IA (84 MB, solo la primera vez)…")
-        bulto = modelos() / "voz.tar.bz2"
-        try:
-            urllib.request.urlretrieve(URL, bulto)
-        except OSError as e:
-            raise Fallo(f"No se ha podido bajar la voz: {e}") from e
-        with tarfile.open(bulto) as t:
-            t.extractall(modelos(), filter="data")
-        bulto.unlink()
-    return d
+    return baja_paquete(URL, modelos() / NOMBRE, "voice.bin", dos("Bajando la voz de IA (84 MB, solo la primera vez)…", "Downloading the AI voice (84 MB, only once)…"))
 
 
 def _motor():

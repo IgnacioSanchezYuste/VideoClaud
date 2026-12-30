@@ -16,7 +16,7 @@ from .comun import APP, FORMATOS, FPS, Fallo, a_medias, acaba, aviso, busca, car
 from .comun import plana as _plana
 from .texto import transcribe
 
-VERSION = 13  # súbela si cambia cómo se hacen los planos: invalida la caché
+VERSION = 15  # súbela si cambia cómo se hacen los planos: invalida la caché
 MODOS_SUB = ("palabras", "salta", "bloque", "caja", "linea", "maquina", "franja")
 FONDOS = ("gris", "desenfoque", "oscuro", "color", "fuera")  # qué se hace con lo que hay detrás de la persona
 CLAVES_PLANO = {"narra", "espera", "respira", "pulsos", "piezas", "clip", "imagen", "escena", "de", "a", "dura", "velocidad", "encuadre", "abajo", "audio", "voz", "quien", "subtitulos", "limpiar", "look", "estabilizar",
@@ -193,7 +193,11 @@ def situa(e: dict, planos: list[dict], total: float, dicho: list[dict] | None = 
     if "hasta_decir" in e:
         e["dura"] = max(0.3, cuando(e.pop("hasta_decir"), dicho, e["en"])["fin"] - e["en"])
     e.setdefault("dura", max(0.1, fin - e["en"]))
-    e["en"], e["dura"] = round(e["en"], 4), round(min(e["dura"], total - e["en"]), 4)
+    # Por unas décimas no se asoma a otro plano: ni entra justo antes de un corte ni acaba justo después
+    a, b = e["en"], e["en"] + e["dura"]
+    for c in (p["en"] for p in planos[1:]):
+        a, b = c if 0 < c - a < 0.12 and b - c > 0.4 else a, c if 0 < b - c < 0.2 and c - a > 0.4 else b
+    e["en"], e["dura"] = round(a, 4), round(min(b - a, total - a), 4)
     return e
 
 
@@ -211,23 +215,52 @@ def cuando(que: str, dicho: list[dict] | None, desde: float = 0) -> dict:
 
 
 # ---------------------------------------------------------------- imagen
-def _encaja(enc: dict, W: int, H: int) -> str:
-    return (f"split[f][p];[f]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},boxblur=30:2,eq=brightness=-0.12[f];"
+def _medida(p: dict) -> dict:
+    """Los datos del clip, con el tamaño de lo que se usa de él: sin las franjas negras que traiga de fábrica."""
+    d, u = medios.datos(p["ruta"]), p.get("util")
+    return {**d, "ancho": round(d["ancho"] * (u[2] - u[0]) / 2) * 2, "alto": round(d["alto"] * (u[3] - u[1]) / 2) * 2} if u else d
+
+
+def _sin_franjas(p: dict, cs: list) -> list:
+    """Unas caras ([…, x, y, alto] o [x, y, alto, ancho, …]) contadas sobre la parte del clip que se usa."""
+    if not (u := p.get("util")) or not cs:
+        return cs
+    w, h = u[2] - u[0], u[3] - u[1]
+    if len(cs[0]) == 4:  # una pista: [t, x, y, alto]
+        return [[c[0], (c[1] - u[0]) / w, (c[2] - u[1]) / h, c[3] / h] for c in cs]
+    return [[(c[0] - u[0]) / w, (c[1] - u[1]) / h, c[2] / h, c[3] / w, *c[4:]] for c in cs]
+
+
+def _veces(p: dict) -> list:
+    """Las caras del plano, cada vez que se miró el clip."""
+    return [[t, _sin_franjas(p, cs)] for t, cs in vision.caras(p["ruta"])]
+
+
+def _pista(p: dict) -> list:
+    return _sin_franjas(p, vision.pista(p["ruta"], _a_quien(p.get("encuadre", {}))))
+
+
+def _encaja(enc: dict, W: int, H: int, d: dict) -> str:
+    """El clip entero sobre su propio reflejo desenfocado. Con `recorta` (de 0 a 0.6) pierde esa parte de los lados y se ve más grande."""
+    r = min(max(float(enc.get("recorta") or 0), 0), 0.6)
+    ancho = d["ancho"] * H > d["alto"] * W
+    corta = f"crop=iw*{1 - r:.4f}:ih:(iw-ow)*{enc.get('x', 0.5)}:0," if r and ancho else f"crop=iw:ih*{1 - r:.4f}:0:(ih-oh)*{enc.get('y', 0.5)}," if r else ""
+    return (f"{corta}split[f][p];[f]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},boxblur=30:2,eq=brightness=-0.12[f];"
             f"[p]scale={W}:{H}:force_original_aspect_ratio=decrease[p];[f][p]overlay=(W-w)/2:(H-h)*{enc.get('y', 0.5)}")
 
 
 def _ventana(ruta: Path, p: dict, W: int, H: int, enc: dict, nf: int, quieto: bool = False, capa: dict | None = None) -> str:
     """Encuadre y movimiento. `quieto`: entra un solo fotograma. `capa`: es lo de delante en una foto con relieve."""
-    enc = dict(enc)
+    enc, d, cara = dict(enc), _medida({**p, "ruta": ruta}), None
     if enc.pop("modo", None) == "encajar":
-        return ",".join([_encaja(enc, W, H), *camara.filtros({k: x for k, x in enc.items() if k not in ("y", "x", "sigue")}, nf, W, H, W, H, quieto=quieto)])
-    d, cara = medios.datos(ruta), None
+        return ",".join([_encaja(enc, W, H, d), *camara.filtros({k: x for k, x in enc.items() if k not in ("y", "x", "sigue", "recorta")}, nf, W, H, W, H, quieto=quieto)])
+    enc.pop("recorta", None)
     cual = _a_quien(enc)
     if s := enc.pop("sigue", None):
         if s != "cara" and not cual:
             raise Fallo(f"Plano {p['n']}: «sigue» es «cara» o el número de la persona contando desde la izquierda (1, 2…)")
-        pista = vision.pista(ruta, cual)
-        cara = camara.sigue(pulso.caras(p["pulso_"], pista, d["alto"] / d["ancho"]) if p.get("pulso_") else pista, fuente(p, np.arange(nf) / FPS))
+        pista, todo = vision.pista(ruta, cual), medios.datos(ruta)
+        cara = camara.sigue(_sin_franjas(p, pulso.caras(p["pulso_"], pista, todo["alto"] / todo["ancho"]) if p.get("pulso_") else pista), fuente(p, np.arange(nf) / FPS))
         if cara is None and d["ancho"] / d["alto"] > W / H:
             aviso(f"Plano {p['n']}: no veo ninguna cara que seguir en {ruta.name}")
     if capa:  # las dos capas pueden venir más pequeñas que el original
@@ -239,6 +272,9 @@ def _entrada(ruta: Path, p: dict, W: int, H: int, enc: dict, nf: int) -> str:
     d, pasos = medios.datos(ruta), medios.colores(ruta)
     if p.get("pulso_"):
         pasos += pulso.filtro(ruta, p["pulso_"])
+    if u := p.get("util"):
+        m = _medida({**p, "ruta": ruta})
+        pasos.append(f"crop={m['ancho']}:{m['alto']}:{round(d['ancho'] * u[0] / 2) * 2}:{round(d['alto'] * u[1] / 2) * 2}")
     if p.get("congela"):
         return ",".join([*pasos, "trim=end_frame=1", _ventana(ruta, p, W, H, enc, nf, True)])
     if p.get("reves"):
@@ -273,6 +309,8 @@ def _foto(p: dict, est: dict, F: dict) -> None:
     if foto and suyo.get("zoom") and not {"zoom", "puntos", "movimiento", "mano", "giro", "golpes"} & set(enc):
         enc["zoom"] = [1.0, suyo["zoom"]] if p["n"] % 2 else [suyo["zoom"], 1.0]
     solo, capas_ = foto and "relieve" not in enc and (isinstance(enc.get("zoom"), list) or "puntos" in enc), None
+    if p.get("util") and enc.pop("relieve", None):
+        aviso(f"Plano {p['n']}: {p['ruta'].name} trae franjas negras, así que va sin relieve")
     if fuerza := suyo.get("relieve", 0) if solo else 0.6 if enc.get("relieve") is True else float(enc.get("relieve") or 0):
         try:
             capas_ = vision.capas(p["ruta"], None if foto else p.get("de", 0))
@@ -298,7 +336,7 @@ def _foto(p: dict, est: dict, F: dict) -> None:
 
 def clave(p: dict, W: int, H: int, sigue: int = 0) -> str:
     ab = p.get("abajo")
-    que = {k: p.get(k) for k in ("de", "a", "velocidad", "encuadre", "look", "estabilizar", "fondo", "abajo", "congela", "igualar")} | {k: p[k] for k in ("rampa_", "reves") if p.get(k)} | ({"capas": p["capas_"]["figura"].name} if p.get("capas_") else {})
+    que = {k: p.get(k) for k in ("de", "a", "velocidad", "encuadre", "look", "estabilizar", "fondo", "abajo", "congela", "igualar")} | {k: p[k] for k in ("rampa_", "reves", "util") if p.get(k)} | ({"capas": p["capas_"]["figura"].name} if p.get("capas_") else {})
     return huella(VERSION, color.VERSION, que, p["nf"], sigue, W, H, huella_archivo(p["ruta"]) if "ruta" in p else "", huella_archivo(ab["ruta"]) if ab else "")
 
 
@@ -338,10 +376,10 @@ def plano(p: dict, W: int, H: int, cache: Path, sigue: int = 0) -> tuple[Path, P
         hasta = p["de"] + 0.1 if p.get("congela") else p["a"] if p.get("reves") else p["de"] + float(recorre(p.get("rampa_") or v, todo / FPS))
         if p.get("estabilizar") and not p.get("congela"):
             p = dict(p, pulso_=pulso.camino(p["ruta"], p["de"], hasta - p["de"] + 0.12))
-        cola = ",".join(x for x in (color.correccion(p["ruta"], p["de"], max(p["a"], p["de"] + 0.1)) if p.get("igualar") else "", cola) if x)
+        cola = ",".join(x for x in (color.correccion(p["ruta"], p["de"], max(p["a"], p["de"] + 0.1), p.get("util")) if p.get("igualar") else "", cola) if x)
         if ab:  # pantalla partida: el clip arriba y otro abajo
             h2, de2 = round(H / 4) * 2, ab.get("de", 0)
-            graf = (f"[0]{_entrada(p['ruta'], p, W, h2, enc, todo)}[u];[1]{_entrada(ab['ruta'], dict(p, de=de2, pulso_=None), W, H - h2, ab.get('encuadre', {}), todo)}[d];[u][d]vstack,drawbox=y={h2 - 5}:h=10:color=0xF2F5F8:t=fill,{cola}")
+            graf = (f"[0]{_entrada(p['ruta'], p, W, h2, enc, todo)}[u];[1]{_entrada(ab['ruta'], dict(p, de=de2, pulso_=None, util=ab.get('util')), W, H - h2, ab.get('encuadre', {}), todo)}[d];[u][d]vstack,drawbox=y={h2 - 5}:h=10:color=0xF2F5F8:t=fill,{cola}")
             ffmpeg(*lee_(p["ruta"], p["de"], hasta), *lee_(ab["ruta"], de2, de2 + todo / FPS * v), "-filter_complex", graf, *salidas, cwd=cache)
         else:
             ffmpeg(*lee_(p["ruta"], p["de"], hasta), "-filter_complex", f"[0]{_entrada(p['ruta'], p, W, H, enc, todo)},{cola}", *salidas, cwd=cache)
@@ -354,13 +392,15 @@ def plano(p: dict, W: int, H: int, cache: Path, sigue: int = 0) -> tuple[Path, P
 # ---------------------------------------------------------------- subtítulos
 # Un subtítulo no acaba en una de estas: pasan al siguiente
 FLOJAS = {
-    "es": set("a al ante con de del desde en entre hasta para por según sin sobre el la los las un una unos unas lo mi tu su mis tus sus me te se le les nos y e o u que si no ni muy más es como".split()),
-    "en": set("a an the of to in on at by for from with and or but if so as is are was were be i you he she it we they my your his her its our their this that these those not no very more".split()),
+    "es": set("a al ante con de del desde en entre hasta para por según sin sobre el la los las un una unos unas lo mi tu su mis tus sus me te se le les nos y e o u que si no ni muy más es como este esta estos estas ese esa esos esas cada otro otra otros otras toda todos todas ha han hemos son era eran fue fueron está están estaba cómo qué quién cuándo dónde cuánto".split()),
+    "en": set("a an the of to in on at by for from with and or but if so as is are was were be i you he she it we they my your his her its our their this that these those not no very more every each been have had will would can could should does did just into about".split()),
 }
 FLOJAS["*"] = set().union(*FLOJAS.values())
 # Y una frase larga se parte mejor justo antes de una de estas
 ENLACES = {"es": set("y e o u ni pero sino porque pues que cuando si aunque como donde mientras para hasta desde".split()), "en": set("and or nor but because that when if although though while where which who so than until since".split())}
 ENLACES["*"] = set().union(*ENLACES.values())
+SUMAN = {"y", "e", "o", "u", "ni", "and", "or", "nor"}  # estas también van bien por dentro: «tenedor o cuchillo»
+ABREN = set("pero sino porque pues cuando si aunque mientras but because when if although though while".split())  # y estas abren otra frase
 
 
 def _limpia(w: str) -> str:
@@ -374,13 +414,19 @@ def agrupa(palabras: list[dict], claves: set[str], quien: str | None, tope: int 
 
     def molesta(g: list[dict], sigue: dict | None) -> float:
         ultimo, largo = sigue is None, sum(len(w["t"]) + 1 for w in g) - 1
-        if len(g) > 1 and (len(g) > tope or largo > letras):
+        if len(g) > 1 and (len(g) > tope or largo > letras + (0 if enteras else 2)):
             return 1e6
-        k = 1 + 0.5 * (1 - largo / letras) ** 2 + (0.1 if enteras else 1.1) * sum(w["t"][-1] in ",;:" for w in g[:-1])
-        k += 2.5 * (not ultimo and _limpia(g[-1]["t"]).lower() in flojas)
-        k += (2 if largo < 5 else 0.5) * (len(g) == 1 and tope > 1)
+        k = 1 + 0.5 * (1 - largo / letras) ** 2 + 0.5 * max(0, largo - letras) * (not enteras)  # por una letra más no se separa «los | hornos» + (0.1 if enteras else 1.1) * sum(w["t"][-1] in ",;:" for w in g[:-1])
+        k += 2.5 * (not ultimo and _limpia(g[-1]["t"]).lower() in flojas | enlaces)
+        fuerte = [bool(w.get("clave")) or _plana(w["t"]) in claves for w in g]
+        k += (2 if largo < 5 else 0.1 if fuerte[0] else 0.5) * (len(g) == 1 and tope > 1)
+        if not enteras:  # detrás de la palabra grande no empieza otra frase: «ORINAS y ahora» no se entiende, «ORINAS | y ahora» sí
+            une = [t if (t := _limpia(w["t"]).lower()) in enlaces else "" for w in g[1:]]
+            k += 1.8 * any(f and x for f, x in zip(fuerte, une)) + 1.4 * any(x in ABREN for x in une) + 0.2 * any(x and x not in SUMAN for x in une)  # «sin ver esto | porque…»
+        k += 1.5 * (not enteras and not ultimo and fuerte[-1] and bool(sigue.get("clave")))  # «masa madre» va junta
         if enteras and not ultimo and g[-1]["t"][-1] not in ",;:":  # leída de una vez, se nota más dónde se parte
             k += 0.3 if _limpia(sigue["t"]).lower() in enlaces else 1.6
+        k += 0.6 * (not enteras and g[0].get("de") != g[-1].get("de"))  # mejor que no cruce un corte, pero sin partir por eso «al | espacio»
         return k + 2 * (g[-1]["fin"] - g[0]["en"] < 0.35)
 
     def parte(f: list[dict]) -> list[list[dict]]:
@@ -406,6 +452,13 @@ def agrupa(palabras: list[dict], claves: set[str], quien: str | None, tope: int 
         a["fin"] = b["en"] if b["en"] - a["fin"] < junta else a["fin"] + queda
     if salen:
         salen[-1]["fin"] += queda + 0.05
+    # Donde las palabras aparecen al decirlas, ninguna de enlace se queda sola en pantalla: «y», «los» o «este» entran con la que les da sentido.
+    # Y si se habla despacio, las de alrededor no se hacen esperar. La resaltada, en su momento: ese es el golpe
+    for x in salen:
+        for a, b in zip(x["palabras"], x["palabras"][1:]):
+            t = _limpia(a["t"]).lower()
+            if not b["clave"] and (t in flojas or t in enlaces or len(t) <= 3 or b["en"] - a["en"] > 0.5):
+                b["ve"] = a.get("ve", a["en"])
     return salen
 
 
@@ -428,19 +481,28 @@ def dicho(planos: list[dict], voces: list[dict], dichos: list[dict]) -> list[dic
             continue
         v = o.get("velocidad", 1)
         sigue = o["ruta"] == antes and abs(o["de"] - hasta) < 0.05  # la toma continúa: la palabra que cae justo en el corte ya está puesta
-        desde = (hasta if sigue else o["de"] - 0.04) + 0.02
+        desde, pega = (hasta if sigue else o["de"] - 0.04) + 0.02, {"pega": True} if sigue else {}
         antes, hasta = o["ruta"], o["a"]
         for w in transcribe(o["ruta"]):
             medio = (w["en"] + w["fin"]) / 2
             if desde < medio <= hasta + 0.02:
-                ws.append({"t": w["t"], "en": max(p["en"], p["en"] + (w["en"] - o["de"]) / v), "fin": min(p["fin"], p["en"] + (w["fin"] - o["de"]) / v), "de": ("p", p["n"]), "clip": medio, **({"mudo": True} if p.get("subtitulos") is False else {})})
+                ws.append({"t": w["t"], "en": max(p["en"], p["en"] + (w["en"] - o["de"]) / v), "fin": min(p["fin"], p["en"] + (w["fin"] - o["de"]) / v), "de": ("p", p["n"]), "clip": medio, **pega, **({"mudo": True} if p.get("subtitulos") is False else {}), **({"duda": w["duda"]} if "duda" in w else {})})
     for i, x in enumerate(voces):
         for w in x.get("palabras") or transcribe(x["ruta"]):
             if x["de"] - 0.02 <= w["en"] <= x["a"]:
-                ws.append({"t": w["t"], "en": x["en"] + w["en"] - x["de"], "fin": x["en"] + w["fin"] - x["de"], "de": ("v", i), **({"suena": w["suena"]} if "suena" in w else {})})
+                ws.append({"t": w["t"], "en": x["en"] + w["en"] - x["de"], "fin": x["en"] + w["fin"] - x["de"], "de": ("v", i), **{k: w[k] for k in ("suena", "duda") if k in w}})
     for i, d in enumerate(dichos):
         ws += [dict(w, de=("d", i), **({"raro": True} if d.get("raro") else {})) for w in d["palabras"]]  # `raro`: un idioma inventado, que no se puede entender
     return sorted(ws, key=lambda w: w["en"])
+
+
+def dudosas(m: dict, ws: list[dict]) -> list[dict]:
+    """Las palabras de los subtítulos que no se oyen claras y que nadie ha mirado aún. Con `corrige` se da una por mirada, aunque se quede igual."""
+    cfg = m.get("subtitulos", {})
+    if cfg is False or isinstance(cfg, dict) and cfg.get("traduce"):
+        return []
+    vistas = {_plana(k) for k in (cfg.get("corrige") or {})} if isinstance(cfg, dict) else set()
+    return [w for w in ws if "duda" in w and not w.get("mudo") and _plana(w["t"]) and _plana(w["t"]) not in vistas]
 
 
 def _de_quien(clase: str, origen: dict, w: dict):
@@ -470,19 +532,25 @@ def subtitulos(m: dict, planos: list[dict], ws: list[dict], voces: list[dict], d
     por = {"p": {p["n"]: p for p in planos}, "v": dict(enumerate(voces)), "d": dict(enumerate(dichos))}
     de_quien = getattr(extension(), "quien", _de_quien)
     grupos, tandas = [], []
+    for busco in ([_plana(x) for x in str(c).split() if _plana(x)] for c in cfg.get("resaltar", [])):  # «300 euros»: las dos, y solo si van seguidas
+        for i in range(len(ws) - len(busco) + 1) if len(busco) > 1 else ():
+            if all(_plana(ws[i + j]["t"]) == b for j, b in enumerate(busco)):
+                ws = [*ws[:i], *(dict(w, clave=True) for w in ws[i:i + len(busco)]), *ws[i + len(busco):]]
     for w in ws:
         origen = por[w["de"][0]][w["de"][1]]
         if origen.get("subtitulos" if w["de"][0] == "p" else "subtitulo", True) is False:
             continue
         quien = de_quien(w["de"][0], origen, w)
         k = (w["de"][0] if enteras else w["de"], quien)  # la frase entera no se parte porque cambie el plano
+        if w.get("pega") and tandas and tandas[-1][0] == (("p", w["de"][1] - 1), quien):  # ni una corta, si es la misma toma con otra imagen
+            tandas[-1] = (k, tandas[-1][1])
         if not tandas or tandas[-1][0] != k:
             tandas.append((k, []))
         if _plana(w["t"]) in tacos:
             w = dict(w, t=w["t"][0] + "•" * max(2, len(_plana(w["t"])) - 1) + ("".join(c for c in w["t"][-1:] if c in ".,;:?!")))
         t = fuera.get(_plana(w["t"]))
-        if t is not None:
-            w = dict(w, t=t + ("".join(c for c in w["t"][-1:] if c in ".,;:?!") if t else ""))
+        if t is not None:  # corregida, sigue siendo la misma palabra: si iba resaltada, lo sigue estando
+            w = dict(w, t=t + ("".join(c for c in w["t"][-1:] if c in ".,;:?!") if t else ""), clave=w.get("clave") or _plana(w["t"]) in claves)
         if w["t"]:
             tandas[-1][1].append(w)
     for (de, quien), g in tandas:
@@ -529,10 +597,12 @@ def _archivos(e, video: str, usados: list[Path], insertos: list[dict] | None = N
     for k, x in e.items():
         if k == "clip" and isinstance(x, str) and insertos is not None:
             r = busca(video, x)
-            d, (en, dura) = medios.datos(r), cuando_
+            en, dura = cuando_
+            u = medios.util(r, e.get("de", 0.0), e.get("de", 0.0) + max(0.1, dura * e.get("velocidad", 1)))
+            d = _medida({"ruta": r, "util": u})
             esc = min(1, 1080 / min(d["ancho"], d["alto"]))
             x = {"k": len(insertos), "w": round(d["ancho"] * esc / 2) * 2, "h": round(d["alto"] * esc / 2) * 2}
-            insertos.append(x | {"ruta": r, "de": e.get("de", 0.0), "v": e.get("velocidad", 1), "f0": round(en * FPS), "nf": round(dura * FPS) + 1})
+            insertos.append(x | {"ruta": r, "util": u, "de": e.get("de", 0.0), "v": e.get("velocidad", 1), "f0": round(en * FPS), "nf": round(dura * FPS) + 1})
             usados.append(r)
             sale[k] = x
         elif k in ARCHIVOS and x:
@@ -640,13 +710,15 @@ def compone(video: str, m: dict | None = None, formato: str | None = None) -> di
     m = voz.prepara(codigo, m, est["voz"])  # con «narra», cada plano dura lo que se tarda en decirlo
     m = _al_pulso(codigo, m, est)
     planos = linea(codigo, m)
-    for i, p in enumerate(planos):
+    for p in planos:
         if p.get("tapa"):
             _tapa(codigo, p)
         if ab := p.get("abajo"):
             o, r = p.get("oye") or p, busca(codigo, ab["clip"])
             p["partida"] = True
             p["abajo"] = {"de": max(0.0, juntos.pasa(o["ruta"], r, o["de"]) or 0.0) if "de" not in ab and "clip" in o else 0.0, **ab, "ruta": r}
+    _franjas(planos)
+    for i, p in enumerate(planos):
         if m.get("micro") and "clip" in p and p.get("audio") is not False and not p.get("congela"):
             _micro(codigo, p, m["micro"])
         if "clip" in p:
@@ -693,6 +765,19 @@ def compone(video: str, m: dict | None = None, formato: str | None = None) -> di
     _compuestos(c)
     c["sonidos"] = mezcla.sonidos(c)
     return c
+
+
+def _franjas(planos: list[dict]) -> None:
+    """De cada clip se usa solo la parte con imagen: hay vídeos que traen franjas negras (cine, un vertical dentro de un horizontal…)."""
+    ds = [d for p in planos for d in ((p, p["abajo"]) if p.get("abajo") else (p,)) if "clip" in d]
+
+    def mira(d: dict):
+        a = d.get("a", d["de"] + d.get("nf", 60) / FPS)
+        return medios.util(d["ruta"], d["de"], max(a, d["de"] + 0.1))
+    with ThreadPoolExecutor(4) as ex:
+        for d, u in zip(ds, ex.map(mira, ds)):
+            if u:
+                d["util"] = u
 
 
 def _lleno(marco) -> bool:
@@ -764,8 +849,8 @@ def _encuadra(p: dict, F: dict) -> None:
     enc = dict(p.get("encuadre") or {})
     if enc.get("modo") == "encajar" or medios.es_foto(p["ruta"]) and _suelta(p):
         return
-    d, W, H = medios.datos(p["ruta"]), F["ancho"], F["alto"] // (2 if p.get("abajo") else 1)
-    p["tope"] = tope = medios.tope(p["ruta"], W, H)
+    d, W, H = _medida(p), F["ancho"], F["alto"] // (2 if p.get("abajo") else 1)
+    p["tope"] = tope = medios.tope(p["ruta"], W, H, p.get("util"))
     z = enc.get("zoom", 1)
     if (quiere := max([*(z if isinstance(z, list) else [z]), *(q[1] for q in enc.get("puntos", []))])) > tope + 0.02:
         p["pedia"] = [round(quiere, 2), tope]
@@ -787,9 +872,9 @@ def _encuadra(p: dict, F: dict) -> None:
 
 def _bordes(p: dict, W: int, H: int) -> list[np.ndarray]:
     """Las caras del plano ya encuadrado, cada vez que se miró el clip: (x, medio ancho, alto) de cada una."""
-    d, veces = medios.datos(p["ruta"]), []
+    d, veces = _medida(p), []
     pasa, ts, _ = _lente(p, W, H)
-    for t, cs in vision.caras(p["ruta"]):
+    for t, cs in _veces(p):
         if ts.min() - 0.1 <= t <= ts.max() + 0.1 and (c := np.array([q[:5] for q in cs if q[4] > 0.4], float)).size:
             q = pasa(np.full(len(c), int(np.argmin(np.abs(ts - t)))), *c[:, :3].T)
             veces.append(np.stack([q[:, 0], q[:, 2] * H / W * c[:, 3] * d["ancho"] / (c[:, 2] * d["alto"]) * 0.58, q[:, 2]], 1))
@@ -803,7 +888,7 @@ def _se_ve(q: np.ndarray, s: float = 0) -> np.ndarray:
 
 def _sin_cortar(p: dict, W: int, H: int) -> float:
     """Con el trozo ya elegido: si el borde corta una cara, se corre lo justo para que se vea entera o para que no se vea."""
-    enc, d, veces, se_ve = p["encuadre"], medios.datos(p["ruta"]), _bordes(p, W, H), _se_ve
+    enc, d, veces, se_ve = p["encuadre"], _medida(p), _bordes(p, W, H), _se_ve
     if not veces:
         return enc["x"]
     manda = [int(np.argmax(se_ve(q) * q[:, 2])) if (se_ve(q) > 0.5).any() else None for q in veces]
@@ -861,14 +946,14 @@ def _con_techo(p: dict, W: int, H: int) -> None:
 def _de_abajo(p: dict) -> dict:
     """La mitad de abajo de una pantalla partida, como si fuera otro plano."""
     ab = p["abajo"]
-    return {**p, "velocidad": 1, "rampa_": None, "reves": None, "congela": None, "encuadre": {}, **ab, "a": ab["de"] + p["nf"] / FPS, "abajo": None}
+    return {**p, "velocidad": 1, "rampa_": None, "reves": None, "congela": None, "encuadre": {}, "util": None, **ab, "a": ab["de"] + p["nf"] / FPS, "abajo": None}
 
 
 def _lente(p: dict, W: int, H: int):
     """Por dónde pasa el clip en la pantalla: una función que lleva (fotograma, x, y, alto) del clip al plano ya encuadrado, todo de 0 a 1."""
-    enc, d = {k: x for k, x in p.get("encuadre", {}).items() if k not in ("modo", "sigue")}, medios.datos(p["ruta"])
+    enc, d = {k: x for k, x in p.get("encuadre", {}).items() if k not in ("modo", "sigue", "recorta")}, _medida(p)
     ts = fuente(p, np.arange(p["nf"]) / FPS)
-    q = camara.sigue(vision.pista(p["ruta"], _a_quien(p.get("encuadre", {}))), ts)
+    q = camara.sigue(_pista(p), ts)
     _, alto, q2 = camara.techo(enc, d["ancho"], d["alto"], q)
     esc = max(W / d["ancho"], H / alto)
     Ws, Hs, pon = d["ancho"] * esc, alto * esc, alto - d["alto"]
@@ -887,7 +972,7 @@ def _en_pantalla(p: dict, W: int, H: int, pegado: bool = False) -> np.ndarray | 
     """(x, y, alto) de la cara principal en cada fotograma del plano ya encuadrado, de 0 a 1."""
     if "ruta" not in p or p.get("abajo") or p.get("encuadre", {}).get("modo") == "encajar":
         return None
-    pista = vision.pista(p["ruta"], _a_quien(p.get("encuadre", {})))
+    pista = _pista(p)
     if medios.es_foto(p["ruta"]):
         if not pista or _suelta(p):
             return None
@@ -916,9 +1001,9 @@ def _caras(p: dict, W: int, H: int) -> list:
     if p.get("encuadre", {}).get("modo") == "encajar":
         return []
     pasa, ts, _ = _lente(p, W, H)
-    veces = [(t, cs) for t, cs in vision.caras(p["ruta"]) if ts.min() - 0.1 <= t <= ts.max() + 0.1]
+    veces = [(t, cs) for t, cs in _veces(p) if ts.min() - 0.1 <= t <= ts.max() + 0.1]
     if not veces:  # un plano más corto que lo que va de una mirada a otra
-        veces = sorted(vision.caras(p["ruta"]), key=lambda v: abs(v[0] - ts[0]))[:1]
+        veces = sorted(_veces(p), key=lambda v: abs(v[0] - ts[0]))[:1]
     grupos = []
     for t, cs in veces:
         i = np.full(len(cs), int(np.argmin(np.abs(ts - t))))
@@ -1005,7 +1090,8 @@ def datos_capa(c: dict, W: int, H: int) -> dict:
     planos = [{"n": p["n"], "f0": p["f0"], "nf": p["nf"], "en": p["en"], "clase": p["clase"], "dom": p["dom"], "marco": p.get("marco"), "persona": p.get("persona"), "cara": p.get("cara"),
                **({"caras": p["caras"]} if p.get("caras") else {}), **({"sub": subs[p["n"]]} if p["n"] in subs else {}), **({"costura": p["costura"]} if p.get("costura") else {}), **({"entra": p["entra"]} if p.get("entra") else {}), **({"e": p["escena_"]} if p["clase"] == "escena" else {}), "h": firma(p.get("escena_"), "") if p["clase"] == "escena" else clave(p, W, H, p["sigue"]) + firma(p.get("marco"))} for p in c["planos"]]
     est = {k: v for k, v in c["estilo"].items() if k in ("id", "clase", "vars", "mov", "hojas", "modulos")}
-    return {"ancho": W, "alto": H, "W": F["ancho"], "H": F["alto"], "zona": z, "fps": FPS, "fotogramas": round(c["total"] * FPS), "hilos": vision.hilos(), "idioma": c["m"].get("idioma", c["marca"].get("idioma", "es")),
+    sobra = max(0, round((F["alto"] - F["ancho"] * 4 / 3) / 2))  # en el perfil, las portadas verticales se ven en 3:4
+    return {"ancho": W, "alto": H, "W": F["ancho"], "H": F["alto"], "zona": z, **({"cuadricula": [30, sobra + 30, F["ancho"] - 30, F["alto"] - sobra - 30]} if c["m"].get("_portada") else {}), "fps": FPS, "fotogramas": round(c["total"] * FPS), "hilos": vision.hilos(), "idioma": c["m"].get("idioma", c["marca"].get("idioma", "es")),
             "estilo": est, "marca": _archivos({k: v for k, v in c["marca"].items() if k in ("nombre", "usuario", "web", "logo", "color", "color2")}, c["codigo"], []), "modulos": [*ext, *map(url, propios)], "capas": capas(c),
             "mascara": [t for p in c["planos"] for t in p["masc"]], "planos": planos, "insertos": [{k: x[k] for k in ("k", "f0", "nf", "url") if k in x} for x in c["insertos"]],
             "usa_base": _usa_base(c), "elementos": [dict(e, firma_=firma(e)) for e in c["elementos"]],
@@ -1022,10 +1108,12 @@ def _usa_base(c: dict) -> list:
 
 def _inserto(x: dict, salen: str, *sale) -> None:
     """Los fotogramas de un clip que va dentro de una pieza, a su velocidad. `salen`: con qué colores se guardan."""
-    v = x["v"]
+    v, d, u = x["v"], medios.datos(x["ruta"]), x.get("util")
+    m = _medida(x)
+    corta = f"crop={m['ancho']}:{m['alto']}:{round(d['ancho'] * u[0] / 2) * 2}:{round(d['alto'] * u[1] / 2) * 2}," if u else ""
     dura = x["nf"] / FPS
     ffmpeg("-ss", f"{x['de']:.3f}", "-t", f"{dura * v + 0.2:.3f}", "-i", x["ruta"], "-vf",
-           f"{','.join(medios.colores(x['ruta']))},setpts=(PTS-STARTPTS)/{v},fps={FPS},scale={x['w']}:{x['h']}:{salen},tpad=stop_mode=clone:stop_duration={dura:.2f},trim=end_frame={x['nf']}", "-an", "-frames:v", x["nf"], *sale)
+           f"{','.join(medios.colores(x['ruta']))},{corta}setpts=(PTS-STARTPTS)/{v},fps={FPS},scale={x['w']}:{x['h']}:{salen},tpad=stop_mode=clone:stop_duration={dura:.2f},trim=end_frame={x['nf']}", "-an", "-frames:v", x["nf"], *sale)
 
 
 def _une(trozos: list[Path], sale: Path) -> Path:
@@ -1084,6 +1172,29 @@ def _rejilla(video: Path, de: float, dura: float, filas: int, fps: int = 6) -> n
     return x[: len(x) // (REJA * filas) * REJA * filas].reshape(-1, filas, REJA).mean(0) / 255 if len(x) >= REJA * filas else np.zeros((filas, REJA))
 
 
+@lru_cache(256)
+def _luces(video: Path, filas: int) -> np.ndarray:
+    """La luz de un plano en una rejilla, tres veces por segundo."""
+    x = np.frombuffer(corre(["ffmpeg", "-v", "error", "-i", video, "-vf", f"fps=3,scale={REJA}:{filas}:flags=area:in_range=tv:out_range=pc,format=gray", "-f", "rawvideo", "-"]).stdout, np.uint8)
+    return x[: len(x) // (REJA * filas) * REJA * filas].reshape(-1, filas, REJA) / 255
+
+
+def _luz_subs(c: dict, trozos: list) -> None:
+    """Cuánta luz hay detrás de cada subtítulo, fila a fila de la pantalla: la letra clara sobre algo blanco lleva más contorno."""
+    F = FORMATOS[c["formato"]]
+    filas, lado = round(REJA * F["alto"] / F["ancho"]), REJA // 6
+    tomas = [(p, s) for p, (s, _) in zip(c["planos"], trozos) if p["clase"] == "toma" and _lleno(p.get("marco"))]
+    with ThreadPoolExecutor(3) as ex:
+        luces = list(ex.map(lambda x: _luces(x[1], filas), tomas))
+    for g in c["grupos"]:
+        g.pop("luz", None)
+        ve = [x[max(0, int((g["en"] - p["en"]) * 3)):int((g["fin"] - p["en"]) * 3) + 1, :, lado:-lado] for (p, _), x in zip(tomas, luces) if g["en"] < p["fin"] - 0.05 and g["fin"] > p["en"] + 0.05]
+        if ve := [np.percentile(x, 80, axis=(0, 2)) for x in ve if len(x)]:
+            luz = np.max(ve, 0)
+            if luz.max() > 0.55:
+                g["luz"] = "".join(map(str, np.clip(luz * 9.99, 0, 9).astype(int)))
+
+
 def _ocupacion(c: dict, mask: dict[int, Path], trozos: list) -> None:
     """Qué zona de la pantalla tapa la persona mientras se ve cada cosa que va detrás de ella y cuánta luz hay: la página coloca el
     texto donde se lea y, si el fondo es del mismo tono que las letras, lo oscurece. De la letra suelta de delante, solo la luz."""
@@ -1102,6 +1213,7 @@ def _ocupacion(c: dict, mask: dict[int, Path], trozos: list) -> None:
             e.update({"claro": en_letras(luz)}, **({"ocupa": en_letras(tapa)} if e.get("detras") else {}))
     with ThreadPoolExecutor(3) as ex:
         list(ex.map(mira, c["elementos"]))
+    _luz_subs(c, trozos)
 
 
 def _nombre_mascara(p: dict, clave_: str, fino: bool) -> str:
@@ -1109,7 +1221,7 @@ def _nombre_mascara(p: dict, clave_: str, fino: bool) -> str:
 
 
 def _es_mascara(p: dict, fino: bool) -> str:
-    return huella(fino, str(p.get("ruta")), {k: p.get(k) for k in ("velocidad", "encuadre", "estabilizar", "fondo", "abajo", "congela")})
+    return huella(fino, str(p.get("ruta")), {k: p.get(k) for k in ("velocidad", "encuadre", "estabilizar", "fondo", "abajo", "congela", "util")})
 
 
 def _mascara_prima(p: dict, cache: Path, fino: bool) -> tuple[int, Path] | None:
@@ -1165,11 +1277,12 @@ def monta(video: str, rapido: bool = False, hasta: float | None = None, avance=l
                 + f"[q];[q][o]overlay=format=yuv420:eof_action=repeat:enable='{ve}'")
     graf += f"{f',noise=c0s={grano}:c0f=t+u' if grano else ''},format=yuv420p,{medios.SON_709}[v]"
     ffmpeg("-i", base, "-framerate", FPS, "-i", capa / "%05d.png", "-i", obra / "sonido.wav", *extra, "-filter_complex", graf, "-map", "[v]", "-map", "2:a", *(["-t", hasta] if hasta else []),
-           "-c:v", "libx264", "-preset", "veryfast" if rapido else "fast", "-crf", 24 if rapido else 17, "-maxrate", "16M", "-bufsize", "32M", "-profile:v", "high", *medios.EN_HD, "-g", 60, "-c:a", "aac", "-b:a", "256k", "-movflags", "+faststart", "-shortest", final)
+           "-c:v", "libx264", "-preset", "veryfast" if rapido else "fast", "-crf", 24 if rapido else 17, "-maxrate", "16M", "-bufsize", "32M", "-profile:v", "high", *medios.EN_HD, "-g", 60, "-c:a", "aac", "-b:a", "256k", "-movflags", "+faststart", "-shortest", tmp := a_medias(final))
+    acaba(tmp, final, igual=False)  # hasta que no está entero no pisa al anterior
     escribe(obra / "linea.json", {"total": total, "formato": c["formato"], "planos": [{k: (str(v) if isinstance(v, Path) else v) for k, v in p.items() if k not in ("abajo", "escena_", "capas_", "oye")} for p in planos], "subtitulos": c["grupos"],
-                                  "elementos": [{k: v for k, v in e.items() if k != "boca"} for e in c["elementos"]], "fuera": fuera, "avisos": avisos, "letra": r.get("letra", {}), "dicho": [{k: w[k] for k in ("t", "en", "fin", "raro", "suena", "mudo") if k in w} for w in c["ws"]], "de": sello(c["m"])})
-    if not rapido and not hasta:
-        escribe(obra / "final.json", {"de": sello(c["m"])})  # de qué montaje salió: así no se entrega uno viejo
+                                  "elementos": [{k: v for k, v in e.items() if k != "boca"} for e in c["elementos"]], "fuera": fuera, "avisos": avisos, "letra": r.get("letra", {}), "dicho": [{k: w[k] for k in ("t", "en", "fin", "raro", "suena", "mudo", "duda") if k in w} for w in c["ws"]], "de": sello(c["m"])})
+    if not hasta:
+        escribe(obra / ("rapido.json" if rapido else "final.json"), {"de": sello(c["m"])})  # de qué montaje salió: así no se entrega ni se revisa uno viejo
     avance(1, "hecho")
     di(f"{nombra(final)} · {total:.1f} s · {len(planos)} planos · {final.stat().st_size / 1e6:.1f} MB")
     return final
@@ -1339,7 +1452,7 @@ def vista(video: str, m: dict | None = None, ya: bool = False) -> dict:
         x["url"] = url(f)
     limpio = lambda x: {k: (v.name if isinstance(v, Path) else dict(v, ruta=v["ruta"].name) if k == "oye" else v) for k, v in x.items() if k not in ("abajo", "x", "palabras", "escena_", "capas_", "masc", "dom", "cara", "caras", "piezas")}
     return {"video": c["codigo"], "archivo": url(junto), "total": c["total"], "formato": c["formato"], "capa": datos_capa(c, F["ancho"], F["alto"]), "planos": [limpio(p) for p in c["planos"]],
-            "dichos": [limpio(d) for d in c["dichos"]], "voces": [limpio(v) for v in c["voces"]], "sonidos": c["sonidos"], "elementos": [{k: v for k, v in e.items() if k not in ("ocupa", "claro")} for e in c["elementos"]], "dicho": [{k: w[k] for k in ("t", "en", "fin", "de")} for w in c["ws"]],
+            "dichos": [limpio(d) for d in c["dichos"]], "voces": [limpio(v) for v in c["voces"]], "sonidos": c["sonidos"], "elementos": [{k: v for k, v in e.items() if k not in ("ocupa", "claro")} for e in c["elementos"]], "dicho": [{k: w[k] for k in ("t", "en", "fin", "de", "duda") if k in w} for w in c["ws"]],
             "estilo": c["estilo"]["id"], "musica": mezcla.musica_de(c), "provisional": bool(ya_im or ya_so)}
 
 

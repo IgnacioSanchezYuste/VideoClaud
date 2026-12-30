@@ -16,7 +16,7 @@ from urllib.parse import quote
 import numpy as np
 
 from nucleo import canal, charla, entrega, habla, medios, montar, texto, toques, vistas
-from nucleo.comun import AUDIO, FIGURA, FORMATOS, Fallo, a_medias, acaba, calla, carpeta, carpetas, clips, codigo_de, de_url, di, dos, escribe, ffmpeg, figuras, huella, huella_archivo, lee, sitio, url, vale
+from nucleo.comun import AUDIO, FIGURA, FORMATOS, Fallo, a_medias, abrevia, acaba, calla, carpeta, carpetas, clips, codigo_de, de_url, di, dos, escribe, ffmpeg, figuras, huella, huella_archivo, lee, sitio, url, vale
 
 pesado = threading.RLock()  # ffmpeg, la transcripción y las caras, de uno en uno
 PLANO = re.compile(r"p(\d+)_")
@@ -250,7 +250,7 @@ def dibujos(c: str, haz: bool = True, de_una: int = 5) -> dict:
 def _texto(x: dict) -> str:
     for k in ("texto", "titulo", "narra", "motivo", "dice", "clip", "imagen", "sonido", "archivo", "nombre", "hasta", "tipo"):
         if isinstance(x.get(k), (str, int, float)) and x[k] != "":
-            return "«" + re.sub(r"[*\n]+", " ", str(x[k])).strip()[:42] + "»"
+            return "«" + abrevia(re.sub(r"[*\n]+", " ", str(x[k])), 42) + "»"
     return f"«{(x.get('escena') or {}).get('tipo', '')}»" if x.get("escena") else ""
 
 
@@ -373,7 +373,7 @@ class Versiones:
             if m is None or (l and l[-1]["montaje"] == m):
                 return None
             que = cambios(l[-1]["montaje"], m) if l else []
-            v = {"n": (l[-1]["n"] + 1) if l else 1, "id": huella(m), "cuando": time.time(), "quien": quien if l else "inicio", "cambios": que[:60], "montaje": copy.deepcopy(m)}
+            v = {"n": (l[-1]["n"] + 1) if l else 1, "id": huella(m), "cuando": time.time(), "quien": quien if l else "inicio", "cambios": abrevia(que, 60), "montaje": copy.deepcopy(m)}
             self._pon(c, [*l, v][-80:])
             if quien == "ia":
                 self.avisa(c, v)

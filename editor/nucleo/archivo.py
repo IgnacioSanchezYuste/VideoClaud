@@ -9,15 +9,17 @@ import html
 import json
 import os
 import re
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from .comun import FOTO, VIDEO, Fallo, ajustes_ordenador, carpeta, dos, escribe, ffmpeg, huella, lee, limpia_nombre, sitio
+from .comun import APP, CASA, FOTO, VIDEO, Fallo, ajustes_ordenador, carpeta, dos, escribe, ffmpeg, huella, lee, limpia_nombre, sitio
 
-AGENTE = "video-studio/1 (desktop video editor)"
+# Wikimedia deja buscar más a los programas que dicen cómo escribirles: «contacto» en producto.json (una web o un correo)
+AGENTE = "video-studio/1 (" + (lee(APP / "editor/producto.json", {}).get("contacto") or "desktop video editor") + ")"
 FUENTES = {"openverse": "Openverse", "commons": "Wikimedia Commons", "pexels": "Pexels", "pixabay": "Pixabay"}
 CON_CLAVE = {"pexels": "https://www.pexels.com/api/", "pixabay": "https://pixabay.com/api/docs/"}
 BASES = {"openverse": "https://api.openverse.org", "commons": "https://commons.wikimedia.org", "pexels": "https://api.pexels.com", "pixabay": "https://pixabay.com"}
@@ -31,11 +33,28 @@ def clave(f: str) -> str | None:
     return os.environ.get(f"{f.upper()}_API_KEY") or ajustes_ordenador().get(f)
 
 
+class Espera(Fallo):
+    """La web pide un respiro: `s` segundos."""
+
+    def __init__(self, s: float):
+        self.s = s
+        cuanto = f"{round(s)} s" if s < 100 else f"{round(s / 60)} min" if s < 5400 else f"{round(s / 3600)} h"
+        super().__init__(dos(f"pide esperar {cuanto}", f"asks to wait {cuanto}") if s < 600 else dos(f"ya no deja buscar más por hoy sin registrarse: vuelve en {cuanto}", f"no more searches today without an account: back in {cuanto}"))
+
+
 def _pide(url: str, cabeceras: dict | None = None) -> dict:
     try:
         with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": AGENTE, "Accept": "application/json", **(cabeceras or {})}), timeout=25) as r:
-            return json.loads(r.read())
+            d = json.loads(r.read())
+        if isinstance(d, dict) and isinstance(mal := d.get("error"), dict):  # Wikimedia contesta que todo va bien y dentro dice que no
+            if "busy" in str(mal.get("code")) or mal.get("code") == "ratelimited":
+                raise Espera(6)
+            raise Fallo(_texto(mal.get("info")) or dos("responde con un error", "answers with an error"))
+        return d
     except urllib.error.HTTPError as e:
+        if e.code == 429:
+            s = e.headers.get("retry-after") or ""
+            raise Espera(int(s) if s.isdigit() else 60) from e
         if e.code in (401, 403) and cabeceras:
             raise Fallo(dos("no acepta la clave", "the key is not accepted")) from e
         raise Fallo(dos(f"responde con un error {e.code}", f"answers with error {e.code}")) from e
@@ -82,16 +101,16 @@ def _commons(que: str, tipo: str, forma: str | None, n: int) -> list[dict]:
             continue
         url, w, h = i["url"], i.get("width"), i.get("height")
         if tipo == "video":  # una versión que quepa: los originales pueden ser enormes
-            ds = [d for d in (p.get("videoinfo") or [{}])[0].get("derivatives", []) if d.get("src") and d.get("height")]
+            ds = [d for d in (p.get("videoinfo") or [{}])[0].get("derivatives", []) if d.get("src") and d.get("height") and str(d.get("type", "video/")).startswith("video/")]  # también vienen listas para emitir a trozos (.mpd)
             if ds:
                 d = min(ds, key=lambda d: (d["height"] < 720, abs(d["height"] - 1080)))
                 url, w, h = d["src"], d.get("width", w), d["height"]
-        elif w and max(w, h or 0) > 4200:
-            url = i["thumburl"].replace("/480px-", "/2560px-") if "/480px-" in i.get("thumburl", "") else url
+        elif w and max(w, h or 0) > 4200 and (ancho := next((a for a in (3840, 1920, 1280) if a < w), None)):  # solo sirven estas medidas
+            url = re.sub(r"/\d+px-(?=[^/]+$)", f"/{ancho}px-", i.get("thumburl") or "") or url
         if forma and w and h and {"vertical": h <= w, "horizontal": w <= h, "cuadrado": abs(w / h - 1) > 0.2}[forma]:
             continue
         salen.append({"fuente": "commons", "id": str(p["pageid"]), "tipo": tipo, "titulo": _texto(p["title"].partition(":")[2].rpartition(".")[0]), "autor": _texto((m.get("Artist") or {}).get("value")), "licencia": lic, "obliga": cita and str((m.get("AttributionRequired") or {}).get("value", "true")).lower() != "false",
-                      "ancho": w, "alto": h, "mini": i.get("thumburl") or i["url"], "url": url, "pagina": i.get("descriptionurl")})
+                      "ancho": w, "alto": h, **({"dura": round(i["duration"], 1)} if i.get("duration") else {}), "mini": i.get("thumburl") or i["url"], "url": url, "pagina": i.get("descriptionurl")})
     return salen[:n]
 
 
@@ -124,8 +143,9 @@ def _pixabay(que: str, tipo: str, forma: str | None, n: int) -> list[dict]:
     return salen
 
 
-def busca(que: str, tipo: str = "foto", forma: str | None = None, n: int = 24, fuente: str | None = None) -> dict:
-    """{resultados, fallos}: lo que hay, mezclado por fuentes para que no mande una sola."""
+def busca(que: str, tipo: str = "foto", forma: str | None = None, n: int = 24, fuente: str | None = None, paciencia: float = 0) -> dict:
+    """{resultados, fallos}: lo que hay, mezclado por fuentes para que no mande una sola. `paciencia`: los segundos que se puede esperar a una
+    web que pide un respiro; si no llega, sale lo de las otras y `espera` dice cuándo volver a preguntar."""
     if tipo not in ("foto", "video"):
         raise Fallo(dos("Se buscan fotos o vídeos: «foto» o «video»", "Search for photos or videos: “foto” or “video”"))
     if forma and forma not in ("vertical", "horizontal", "cuadrado"):
@@ -135,21 +155,57 @@ def busca(que: str, tipo: str = "foto", forma: str | None = None, n: int = 24, f
     usan = [f for f in ([fuente] if fuente else ["pexels", "commons", "openverse", "pixabay"]) if f in FUENTES and (f not in CON_CLAVE or clave(f))]
     if not usan:
         raise Fallo(dos(f"Para buscar en {FUENTES.get(fuente, fuente)} hace falta su clave gratuita: Ajustes → Claves", f"{FUENTES.get(fuente, fuente)} needs its free key: Settings → Keys"))
-    fallos, listas = {}, []
+    fallos, esperas, guarda = {}, [], CASA / "archivo"
 
     def una(f):
-        try:
-            return {"openverse": _openverse, "commons": _commons, "pexels": _pexels, "pixabay": _pixabay}[f](que, tipo, forma, n)
-        except Fallo as e:
-            fallos[FUENTES[f]] = str(e)
+        """Lo ya buscado no se vuelve a pedir en dos semanas, y si una web ha dicho que esperemos, se espera."""
+        mia, paciente = guarda / f"{huella(f, ' '.join(que.lower().split()), tipo, forma, n)}.json", paciencia
+        if (ya := lee(mia)) and time.time() - ya["cuando"] < 14 * 86400:
+            return ya["hay"]
+        if (falta := lee(guarda / f"espera_{f}.json", {}).get("hasta", 0) - time.time()) > max(paciente, 2):
+            fallos[FUENTES[f]], _ = str(Espera(falta)), esperas.append(falta)
             return []
+        while True:
+            try:
+                hay = {"openverse": _openverse, "commons": _commons, "pexels": _pexels, "pixabay": _pixabay}[f](que, tipo, forma, n)
+                escribe(mia, {"cuando": time.time(), "hay": hay})
+                return hay
+            except Espera as e:
+                escribe(guarda / f"espera_{f}.json", {"hasta": time.time() + e.s})
+                if e.s > paciente:
+                    fallos[FUENTES[f]] = str(e)
+                    esperas.append(e.s)
+                    return []
+                paciente -= e.s + 1
+                time.sleep(e.s + 0.3)
+            except Fallo as e:
+                fallos[FUENTES[f]] = str(e)
+                return []
     with ThreadPoolExecutor(4) as ex:
         listas = list(ex.map(una, usan))
-    salen = [x for fila in range(max(map(len, listas), default=0)) for l in listas for x in l[fila : fila + 1]]
+    salen, vistos = [], set()
+    for x in (x for fila in range(max(map(len, listas), default=0)) for l in listas for x in l[fila : fila + 1]):
+        quien = urllib.parse.unquote(str(x["url"]).split("?")[0]).rpartition("/")[2].lower()  # Openverse también enseña lo de Commons
+        if quien not in vistos:
+            vistos.add(quien)
+            salen.append(x)
     for x in salen:
         x["clave"] = huella(x["fuente"], x["id"], x["tipo"])
     escribe(sitio().trabajo / "archivo.json", {**lee(sitio().trabajo / "archivo.json", {}), **{x["clave"]: x for x in salen}})
-    return {"resultados": salen[: n * 2], "fallos": fallos}
+    return {"resultados": salen[: n * 2], "fallos": fallos, **({"espera": round(min(esperas)) + 1} if esperas and min(esperas) < 90 else {})}
+
+
+def _abre(url: str, paciencia: float = 75):
+    """Para bajar: si la web dice que esperemos un momento, se espera."""
+    while True:
+        try:
+            return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": AGENTE}), timeout=60)
+        except urllib.error.HTTPError as e:
+            s = e.headers.get("retry-after") or ""
+            if e.code != 429 or (s := int(s) if s.isdigit() else 60) + 1 > paciencia:
+                raise Espera(s) if e.code == 429 else e
+            paciencia -= s + 1
+            time.sleep(s + 0.3)
 
 
 def baja(video: str, x: dict | str) -> Path:
@@ -168,7 +224,7 @@ def baja(video: str, x: dict | str) -> Path:
     if not f.exists():
         tmp = f.with_name("." + f.name + ".parte")
         try:
-            with urllib.request.urlopen(urllib.request.Request(x["url"], headers={"User-Agent": AGENTE}), timeout=60) as r, tmp.open("wb") as s:
+            with _abre(x["url"]) as r, tmp.open("wb") as s:
                 tope = 600 << 20
                 while b := r.read(1 << 20):
                     s.write(b)

@@ -6,7 +6,6 @@ import base64
 import io
 import json
 import os
-import re
 import subprocess
 import time
 from pathlib import Path
@@ -14,7 +13,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 from . import comun
-from .comun import ajustes_ordenador, aviso, claude, dos, escribe, huella, lee, sello
+from .comun import abrevia, ajustes_ordenador, aviso, claude, dos, escribe, huella, lee, sello
 
 VERSION = 1
 BASTA = 8  # de 0 a 10: con menos, la IA no lo da por terminado
@@ -141,7 +140,7 @@ def mira(v: Path, l: dict, m: dict | None, obra: Path, pregunta: bool = True) ->
         t = _pregunta(dos(ES, EN), dos(f"El vídeo dura {l['total']:.0f} s. Lo que se oye:\n{_oye(l)}", f"The video lasts {l['total']:.0f} s. What is heard:\n{_oye(l)}"), _hojas(v, l))
         r = json.loads(t[t.index("{") : t.rindex("}") + 1])
         num = lambda x, a, b: min(b, max(a, float(x))) if isinstance(x, (int, float)) and not isinstance(x, bool) else None  # noqa: E731
-        cosas = lambda k: [{"t": num(x.get("t"), 0, l["total"]), "que": re.sub(r"\s+", " ", str(x["que"]))[:220]} for x in r.get(k) or [] if isinstance(x, dict) and x.get("que")][:6]  # noqa: E731
+        cosas = lambda k: [{"t": num(x.get("t"), 0, l["total"]), "que": abrevia(x["que"], 260)} for x in r.get(k) or [] if isinstance(x, dict) and x.get("que")][:6]  # noqa: E731
         if (nota := num(r.get("nota"), 0, 10)) is None:
             raise ValueError("sin nota")
     except (OSError, ValueError, subprocess.TimeoutExpired) as e:

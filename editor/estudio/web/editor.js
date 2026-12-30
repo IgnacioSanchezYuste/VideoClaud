@@ -400,6 +400,8 @@ export class Editor {
       (v) => pon({ zoom: { no: base, cerca: [base, por(1.05)], lejos: [por(1.05), base], golpe: [base, por(1.12)] }[v] ?? (base > 1 && (v || !parada) ? base : null), movimiento: solo.includes(v) ? v : null, mano: v === 'mano' ? 1 : null, puntos: null }, ['encuadre'])),
       ...(parada ? [this.lista(T('Profundidad', 'Depth'), e.relieve === true ? 0.6 : e.relieve === false ? 0 : e.relieve, [['', T('La del estilo', "The style's")], [0, T('Plana', 'Flat')], [0.35, T('Suave', 'Subtle')], [0.6, T('Fuerte', 'Strong')]], enc('relieve'))] : []),
       this.aQuien(x, e, enc('sigue')))
+    if (x.clip && !x.marco) c.push(this.lista(T('Si el clip no cabe', "If the clip doesn't fit"), e.modo === 'encajar' ? (e.recorta ? 'casi' : 'entero') : '', [['', T('Llena la pantalla y pierde los lados', 'Fill the screen, lose the sides')], ['casi', T('Casi entero, con fondo borroso', 'Almost all of it, blurred background')], ['entero', T('Entero, con fondo borroso', 'All of it, blurred background')]],
+      (v) => pon({ modo: v ? 'encajar' : null, recorta: v === 'casi' ? 0.35 : null }, ['encuadre'])))
     if (!e.sigue) c.push(this.num(T('Izquierda o derecha', 'Left or right'), e.x, { min: 0, max: 1, step: 0.02, def: 0.5 }, enc('x')), this.num(T('Arriba o abajo', 'Up or down'), e.y, { min: 0, max: 1, step: 0.02, def: 0.5 }, enc('y')))
     c.push(this.lista(T('Cómo se coloca', 'Layout'), typeof x.marco === 'object' ? x.marco?.tipo : x.marco, [['', T('A pantalla completa', 'Full screen')], ['tarjeta', T('En una tarjeta', 'On a card')], ['abajo', T('Abajo, con hueco arriba', 'Bottom, room above')], ['arriba', T('Arriba, con hueco abajo', 'Top, room below')], ['lado', T('A un lado', 'To one side')], ['burbuja', T('Burbuja pequeña', 'Small bubble')], ['esquina', T('En la esquina', 'Corner')], ['foto', T('Como una foto', 'As a photo')], ['cine', T('Franja de cine', 'Cinema bars')], ['pantalla', T('Dentro de un móvil', 'Inside a phone')]], (v) => pon({ marco: v })),
       this.lista(T('Fondo', 'Background'), typeof x.persona === 'object' ? x.persona?.fondo || 'silueta' : '', [['', T('El de verdad', 'The real one')], ['gris', T('En blanco y negro', 'Black & white')], ['desenfoque', T('Desenfocado', 'Blurred')], ['oscuro', T('Oscurecido', 'Darkened')], ['color', T('Un color liso', 'Solid colour')], ['fuera', T('Quitarlo del todo', 'Remove it')], ...(x.persona?.borde && !x.persona.fondo ? [['silueta', T('Silueta marcada', 'Outlined')]] : [])], (v) => pon({ persona: v ? { ...(x.persona || {}), fondo: v } : null })),
@@ -470,16 +472,39 @@ export class Editor {
   ve_texto() {
     const ws = this.vista.dicho
     if (!ws.length) return this.dentro.replaceChildren(h('h2', T('Aquí no habla nadie', 'Nobody talks here')), h('p.suave-t', T('Si en el vídeo se dice algo, aquí sale escrito, y borrando palabras se corta el vídeo.', 'If someone talks in the video, it shows up here in writing, and deleting words cuts the video.')))
-    const caja = h('div.dichos'), pitan = new Set((this.m.pitar || []).map(llana)); let p = null, antes = null
+    const dudas = this.dudas(), dudan = new Set(dudas), caja = h('div.dichos'), pitan = new Set((this.m.pitar || []).map(llana)), bien = Object.fromEntries(Object.entries(this.m.subtitulos?.corrige || {}).map(([k, v]) => [llana(k), v])); let p = null, antes = null
     ws.forEach((w, i) => {
+      const puesta = bien[llana(w.t)], cambiada = puesta && llana(puesta) !== llana(w.t)
       const hueco = antes ? w.en - antes.fin : 0
       if (!p || (/[.!?…]$/.test(antes?.t) && p.childElementCount > 8)) caja.append((p = h('p')))
       if (hueco > 0.32) p.append(h('button.calla', { type: 'button', title: T('Quitar este silencio', 'Remove this silence'), onclick: () => this.toca([{ que: 'tramos', rangos: [[antes.fin + 0.06, w.en - 0.06]] }], { sel: null }) }, icono('escoba', 11), `${n1(hueco)} s`))
-      p.append(h('span.w' + (pitan.has(llana(w.t)) ? '.pita' : ''), { 'data-w': i, onclick: () => { if (getSelection().isCollapsed) this.ir(w.en + 0.01) } }, w.t), ' '); antes = w
+      p.append(h('span.w' + (pitan.has(llana(w.t)) ? '.pita' : '') + (dudan.has(w) ? '.duda' : ''), { 'data-w': i, title: dudan.has(w) ? T('No se oye clara: mira si está bien escrita', "It isn't clear: check the spelling") : cambiada ? T(`Se oye «${w.t}»; en los subtítulos sale corregida`, `Heard as “${w.t}”; fixed in the subtitles`) : null, onclick: () => { if (getSelection().isCollapsed) this.ir(w.en + 0.01) } }, puesta ? puesta + (/[.,;:?!…]+$/.exec(w.t)?.[0] || '') : w.t), ' '); antes = w
     })
-    this.dentro.replaceChildren(h('h2', T('Edita leyendo', 'Edit by reading')), h('p.suave-t', T('Marca unas palabras con el ratón para quitarlas del vídeo, resaltarlas, corregirlas o taparlas con un pitido. Los silencios se quitan de un toque.', 'Select words with the mouse to cut them from the video, highlight, fix or bleep them. Tap a silence to remove it.')), caja)
+    this.dentro.replaceChildren(h('h2', T('Edita leyendo', 'Edit by reading')), h('p.suave-t', T('Marca unas palabras con el ratón para quitarlas del vídeo, resaltarlas, corregirlas o taparlas con un pitido. Los silencios se quitan de un toque.', 'Select words with the mouse to cut them from the video, highlight, fix or bleep them. Tap a silence to remove it.')),
+      dudas.length > 0 && h('div.tarea', icono('pregunta', 20), h('p', { style: { flex: 1 } }, dudas.length > 1 ? T(`${dudas.length} palabras no se oyen claras`, `${dudas.length} words aren't clear`) : T('Una palabra no se oye clara', "One word isn't clear")), boton(T('Repasar', 'Check'), () => this.repasa(dudas), { clase: 'chico' })), caja)
     caja.onpointerup = () => setTimeout(() => this.haFlota(caja), 10)
     this.marcaPalabra(true)
+  }
+  /** Palabras de los subtítulos que no se oyen claras y que nadie ha mirado todavía. */
+  dudas() {
+    const sub = this.m.subtitulos; if (sub === false || sub?.traduce) return []
+    const vistas = new Set(Object.keys(sub?.corrige || {}).map(llana)), ya = new Set()
+    return this.vista.dicho.filter((w) => { const k = llana(w.t); return w.duda !== undefined && k && !vistas.has(k) && !ya.has(k) && ya.add(k) })
+  }
+  /** Una a una: se oye el trozo, se ve cómo ha quedado escrita y se corrige o se da por buena. */
+  repasa(dudas) {
+    const ws = this.vista.dicho, limpio = (t) => t.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}%€$]+$/gu, ''), puestas = {}; let i = 0, d = null
+    const oir = (w) => { this.di('pausa'); this.ir(w.en - 0.9); this.di('play'); clearTimeout(this.corta); this.corta = setTimeout(() => this.di('pausa'), (w.fin - w.en + 1.7) * 1000) }
+    const guarda = () => { clearTimeout(this.corta); this.di('pausa'); if (Object.keys(puestas).length) this.toca([{ que: 'cambia', ruta: ['subtitulos'], cambios: { corrige: { ...(this.m.subtitulos?.corrige || {}), ...puestas } } }]) }
+    const pinta = () => {
+      const w = dudas[i], n = ws.indexOf(w), bien = h('input', { value: limpio(w.t) }), sigue = () => { puestas[limpio(w.t)] = bien.value.trim(); ++i < dudas.length ? pinta() : d.cierra() }
+      bien.onkeydown = (e) => { if (e.key === 'Enter') sigue() }
+      d.querySelector('.una').replaceChildren(h('p.suave-t', `${i + 1} / ${dudas.length}`), h('p', { style: { fontSize: '18px', lineHeight: 1.6 } }, ws.slice(Math.max(0, n - 6), n).map((x) => x.t).join(' '), ' ', h('b', { style: { color: 'var(--acento)' } }, w.t), ' ', ws.slice(n + 1, n + 7).map((x) => x.t).join(' ')),
+        h('div.botones', h('div', { style: { flex: 1 } }, bien), boton(T('Oír', 'Listen'), () => oir(w), { ic: 'play' })), h('div.botones', boton(T('Así está bien', "It's right now"), sigue, { clase: 'principal' }), i > 0 && boton(T('Dejarlo aquí', 'Stop here'), () => d.cierra())))
+      setTimeout(() => bien.select(), 50); oir(w)
+    }
+    d = ventana(T('¿Están bien escritas?', 'Are they spelled right?'), h('p.suave-t', T('Estas no se oyen claras. Escúchalas y corrige lo que haga falta.', "These aren't clear. Listen and fix whatever's wrong.")), h('div.una.seccion'))
+    d.classList.add('chica'); d.addEventListener('close', guarda); pinta()
   }
   haFlota(caja) {
     this.flota?.remove()

@@ -14,7 +14,7 @@ from . import habla, medios, pulso, vision
 from .comun import APP, Fallo, clips, codigo_de, corre, di, escribe, figuras, huella, huella_archivo, lee, nombra, sitio
 from .texto import transcribe
 
-VERSION = 3
+VERSION = 4
 TINTA, FONDO, VIVO, SUAVE = "#F3F1EC", "#141416", "#FF7A45", "#8FA7BF"
 
 
@@ -49,7 +49,7 @@ def analiza(p: Path) -> dict:
         caras = vision.pista(p)
         n = max(1, len(vision.caras(p)))
         sale |= {"ancho": d["ancho"], "alto": d["alto"], "fps": d["fps"], "hdr": d["hdr"], "luz": round(float(luz.mean()), 1), "contraste": round(float(x.std((1, 2)).mean()), 1), "nitidez": round(float(np.median(lap)), 2), "movimiento": round(float(mueve.mean()), 2), "temblor": 0.0 if medios.es_foto(p) else pulso.temblor(p),
-                 "cara": {"rato": round(len(caras) / n, 2), "x": round(float(np.median([c[1] for c in caras])), 2), "y": round(float(np.median([c[2] for c in caras])), 2), "alto": round(float(np.median([c[3] for c in caras])), 2), "cuantas": max(len(c) for _, c in vision.caras(p))} if caras else None}
+                 "cara": {"rato": round(len(caras) / n, 2), "x": round(float(np.median([c[1] for c in caras])), 2), "y": round(float(np.median([c[2] for c in caras])), 2), "alto": round(float(np.median([c[3] for c in caras])), 2), "cuantas": max(1, vision.cuantas(p))} if caras else None}
         # Los trozos que más valen: nítidos, con luz y en los que pasa algo
         if len(x) > v * 2:
             lado = v * 2
@@ -226,15 +226,20 @@ def material(video: str) -> Path | None:
             c = a.get("cara")
             lineas.append(f"{a['dura']:.1f} s · {a['ancho']}×{a['alto']} {forma} · {a['fps']:g} fps{' · HDR' if a['hdr'] else ''}{'' if a['audio'] else ' · sin sonido'} · {tamano(a)}"
                           + (f" (cara en x {c['x']:g}, y {c['y']:g}; sale el {c['rato'] * 100:.0f} % del rato{', hasta ' + str(c['cuantas']) + ' personas' if c['cuantas'] > 1 else ''})" if c and c["rato"] >= 0.15 else ""))
-            if q := pegas(f, a):
+            q = pegas(f, a)
+            if len(ws) > 12 and sum("duda" in w for w in ws) > 0.12 * len(ws):
+                q.append("se oye mal: lo que hay escrito puede no ser lo que dice, así que no montes nada que dependa de una frase con (?) sin comprobarla")
+            if q:
                 lineas.append(f"- Ojo: {', '.join(q)}")
-            gente = vision.personas(f) if c and c["cuantas"] > 1 else []
+            gente = vision.a_la_vez(f) if c and c["cuantas"] > 1 else []
             if len(gente) > 1:
                 lineas.append(f"- Se ven {len(gente)} personas, de izquierda a derecha: " + ", ".join(f"{g['n']} (x {g['x']:.2f})" for g in gente) + '. Para ir a una: `"encuadre": {"sigue": 2, "zoom": 1.4}`')
             n = 6 if a["dura"] < 120 else 24
             filas += [(f, [a["dura"] * k for k in np.linspace(0.02, 0.98, n)][i : i + 6]) for i in range(0, n, 6)]
         fr = habla.frases(ws)
         fuera = {}
+        if any("duda" in w for w in ws):
+            lineas.append("- Lo que lleva (?) no se oye claro: mira por el sentido de la frase si está bien escrito y, si no, corrígelo en `subtitulos.corrige`.")
         for x in habla.tropiezos(ws):
             if x["que"] == "repetida":
                 fuera |= {k: "toma repetida: la buena es la de después" for k in range(x["i"], x["j"])}
@@ -247,9 +252,9 @@ def material(video: str) -> Path | None:
             llama = {int(k): f" ({v})" for k, v in (canal.ficha(codigo).get("voces") or {}).items()}
             suya = {v: (c["ruta"].name, p) for c in reversed(q["camaras"]) for v, p in c["voz"].items()}
             lineas.append("- Es una conversación: " + "; ".join(f"la voz {v}{llama.get(v, '')} es la persona {suya[v][1]} de `{suya[v][0]}`" if v in suya else f"a la voz {v}{llama.get(v, '')} no se la ve" for v in sorted(q["voces"])) + ". Pon `quien` en cada plano para que sus subtítulos lleven su color.")
-            lineas += [f"- [{x[0]['en']:.2f}–{x[-1]['fin']:.2f}] **{x[0]['q']}:** {' '.join(w['t'] for w in x)}" for x in quien.frases(charla.palabras(q))]
+            lineas += [f"- [{x[0]['en']:.2f}–{x[-1]['fin']:.2f}] **{x[0]['q']}:** {habla.con_dudas(x)}" for x in quien.frases(charla.palabras(q))]
         elif fr:
-            lineas += [f"- [{x['en']:.2f}–{x['fin']:.2f}] {x['t']}{'  ← ' + fuera[x['i']] if x['i'] in fuera else ''}" for x in fr]
+            lineas += [f"- [{x['en']:.2f}–{x['fin']:.2f}] {habla.con_dudas(ws[x['i'] : x['j']])}{'  ← ' + fuera[x['i']] if x['i'] in fuera else ''}" for x in fr]
         else:
             if a["video"] and a.get("buenos"):
                 lineas.append("- Nadie habla. Los mejores trozos: " + ", ".join(f"{x:g}–{y:g}" for x, y in a["buenos"][:6]) + " s")

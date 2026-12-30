@@ -383,7 +383,7 @@ def _haz(a) -> int | None:
         monta(v, a.rapido, formato=a.formato, avance=avance)
     elif o == "revisar":
         from . import revisar
-        r = revisar.revisa(v, a.rapido, True if a.fuera else None)
+        r = revisar.revisa(v, a.rapido, True if a.fuera else None, avance)
         revisar.cuenta(v, r)
         return 0 if r["ok"] or a.siempre else 2
     elif o == "portada":
@@ -433,7 +433,7 @@ def _haz(a) -> int | None:
         di(", ".join(f"{k} ({x:g} s)" for k, x in TRANSICIONES.items()) + ". Y «normal», «fuerte» y «suave», que son las del estilo")
     elif o == "archivo":
         from . import archivo
-        r = archivo.busca(a.que, a.tipo, a.forma, a.n)
+        r = archivo.busca(a.que, a.tipo, a.forma, a.n, paciencia=80)
         for x in r["resultados"][: a.n]:
             di(f"{x['clave']}  {x['ancho']}×{x['alto']}{' · ' + str(x['dura']) + ' s' if x.get('dura') else ''} · {x['titulo'][:80]} · {x['autor'][:40]} · {x['licencia']}{' (hay que citar)' if x['obliga'] else ''}")
         for k, x in r["fallos"].items():

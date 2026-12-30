@@ -29,6 +29,11 @@ def frases(ws: list[dict], hueco: float = 0.7) -> list[dict]:
     return salen
 
 
+def con_dudas(ws: list[dict]) -> str:
+    """Lo dicho, para leerlo: lo que no se oye claro lleva (?) detrás."""
+    return " ".join(w["t"] + ("(?)" if "duda" in w else "") for w in ws)
+
+
 def traducido(ws: list[dict], tabla: dict) -> tuple[list[dict], list[dict]]:
     """Lo mismo que se dice, en otro idioma: {frase: su traducción}. Cada una ocupa el tiempo de la suya. Devuelve también las que faltan.
     Vale aunque un corte le haya comido una palabra a la frase, y aunque la mitad sea de un plano sin subtítulos (lo `mudo`)."""

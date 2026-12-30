@@ -560,7 +560,8 @@ window.preparar = async (datos, video) => {
       const [ha, hb] = x.querySelector('.rd') ? [0, 0] : hueco(x)
       for (const r of x.querySelector('.rd') ? x.getClientRects() : rango.getClientRects()) {
         const c = { left: r.left, right: r.right, width: r.width, top: r.top + r.height * ha, bottom: r.bottom - r.height * hb }
-        if (c.width > 1 && ((!detras && (c.left < (zona.izq - (W > H ? 48 : 22)) * esc || c.right > (W > H ? zona.der + 48 : c.bottom > H * 0.46 * esc ? Math.max(zona.der, 972) : W - 48) * esc + 3)) || c.top < zona.arriba * esc - 14 || c.bottom > zona.abajo * esc + 14)) window.fuera[nombre] = [c.left, c.top, c.right, c.bottom].map((v) => Math.round(v / esc))
+        const cu = datos.cuadricula // en una portada manda lo que enseña la cuadrícula del perfil, no los botones
+        if (cu ? c.left < cu[0] * esc || c.top < cu[1] * esc || c.right > cu[2] * esc || c.bottom > cu[3] * esc : c.width > 1 && ((!detras && (c.left < (zona.izq - (W > H ? 48 : 22)) * esc || c.right > (W > H ? zona.der + 48 : c.bottom > H * 0.46 * esc ? Math.max(zona.der, 972) : W - 48) * esc + 3)) || c.top < zona.arriba * esc - 14 || c.bottom > zona.abajo * esc + 14)) window.fuera[nombre] = [c.left, c.top, c.right, c.bottom].map((v) => Math.round(v / esc))
       }
     }
   }

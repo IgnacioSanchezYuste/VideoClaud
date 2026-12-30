@@ -131,12 +131,12 @@ def resumen(video: str, hazlo: bool = True) -> dict:
 
     {grupos, gente: {clip: [x de cada cara, de izquierda a derecha]}, voces: [{n, segundos, clip, persona, en, dice}]}"""
     codigo = codigo_de(video)
-    f, marca = sitio().obra(codigo) / "juntos.json", huella(quien.VERSION, 3, [huella_archivo(c) for c in clips(codigo)])
+    f, marca = sitio().obra(codigo) / "juntos.json", huella(quien.VERSION, 4, [huella_archivo(c) for c in clips(codigo)])
     d = lee(f, {})
     if d.get("marca") == marca or not hazlo:
         return d if d.get("marca") == marca else {}
     con = [c for c in clips(codigo) if not medios.es_foto(c) and medios.datos(c)["video"] and medios.datos(c)["audio"]]
-    gente = {c.name: [round(p["x"], 2) for p in vision.personas(c)] for c in clips(codigo) if not medios.es_foto(c) and medios.datos(c)["video"]}
+    gente = {c.name: [round(p["x"], 2) for p in vision.personas(c)] for c in clips(codigo) if not medios.es_foto(c) and medios.datos(c)["video"] and vision.a_la_vez(c)}
     d = {"marca": marca, "grupos": juntos.grupos(codigo), "gente": {k: v for k, v in gente.items() if len(v) > 1}, "voces": []}
     q = mira(codigo) if con and max(medios.datos(c)["dura"] for c in con) < 900 else None
     if q:

@@ -48,18 +48,22 @@ export function eligeFigura(ed, usa) {
 export function buscaLibre(id, alBajar, tipo = 'video', que = '') {
   const res = h('div.clips-g'), dice = h('p.suave-t', T('Fotos y vídeos que puedes usar también para vender. El autor queda apuntado, y si hay que citarlo sale en el texto al publicar.', 'Photos and videos you can also use commercially. The author is noted down and, if credit is due, it goes in your caption.'))
   const entra = h('input', { value: que, placeholder: T('barco de vela al atardecer', 'sailing ship at sunset'), onkeydown: (e) => { if (e.key === 'Enter') busca() } })
-  const busca = () => intenta(async () => {
+  let reloj, quedan = 0 // si una web pide un respiro, salen las demás y se le vuelve a preguntar sola
+  const busca = (sola = false) => intenta(async () => {
+    clearTimeout(reloj)
     if (!entra.value.trim()) return entra.focus()
-    res.replaceChildren(); dice.textContent = T('Buscando…', 'Searching…')
+    if (!sola) { quedan = 4; res.replaceChildren(); dice.textContent = T('Buscando…', 'Searching…') }
+    const pedido = entra.value + tipo
     try {
       const r = await pide('archivo?' + new URLSearchParams({ que: entra.value, tipo }))
       dice.textContent = r.resultados.length ? T(`${r.resultados.length} encontradas. Toca una para usarla.`, `${r.resultados.length} found. Tap one to use it.`) : T('Nada con esas palabras. Prueba en inglés o con menos.', 'Nothing for that. Try fewer words.')
-      if (Object.keys(r.fallos).length) dice.textContent += ' ' + Object.entries(r.fallos).map(([a, b]) => `${a}: ${b}`).join(' ')
-      res.replaceChildren(...r.resultados.map((x) => { const b = h('button.mini', { type: 'button', onclick: () => intenta(async () => { const n = await pide('baja/' + id, { clave: x.clave }); avisa(T('Ya la tienes', 'Got it')); await alBajar(n.nombre) }, b) }, h('img', { src: x.mini, alt: x.titulo, loading: 'lazy', referrerPolicy: 'no-referrer' })); return h('div.clip-g', b, h('div', h('b', x.titulo || '—'), h('small', `${x.autor || '—'} · ${x.licencia}`))) }))
+      if (Object.keys(r.fallos).length) dice.textContent += ' ' + Object.entries(r.fallos).map(([a, b]) => `${a}: ${b}.`).join(' ')
+      if (r.espera && quedan-- > 0) { dice.textContent += T(' Le vuelvo a preguntar yo.', " I'll ask again myself."); reloj = setTimeout(() => res.isConnected && entra.value + tipo === pedido && busca(true), r.espera * 1000) }
+      res.replaceChildren(...r.resultados.map((x) => { const b = h('button.mini', { type: 'button', onclick: () => intenta(async () => { const n = await pide('baja/' + id, { clave: x.clave }); avisa(T('Ya la tienes', 'Got it')); await alBajar(n.nombre) }, b) }, h('img', { src: x.mini, alt: x.titulo, loading: 'lazy', referrerPolicy: 'no-referrer' })); return h('div.clip-g', b, h('div', h('b', x.titulo || '—'), h('small', `${x.dura ? seg(x.dura) + ' · ' : ''}${x.autor || '—'} · ${x.licencia}`))) }))
     } catch (e) { dice.textContent = ''; throw e }
   }, bot)
-  const bot = boton(T('Buscar', 'Search'), busca, { clase: 'principal', ic: 'lupa' })
-  if (que) setTimeout(busca, 30)
+  const bot = boton(T('Buscar', 'Search'), () => busca(), { clase: 'principal', ic: 'lupa' })
+  if (que) setTimeout(() => busca(), 30)
   return h('div.seccion', h('div.botones', h('div', { style: { flex: 1 } }, entra), elige([['video', T('Vídeos', 'Videos')], ['foto', T('Fotos', 'Photos')]], tipo, (v) => { tipo = v; if (entra.value) busca() }), bot), dice, res)
 }
 

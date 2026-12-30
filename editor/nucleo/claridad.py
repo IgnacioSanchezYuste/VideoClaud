@@ -69,6 +69,16 @@ def _letras(e: dict) -> int:
     return sum(cuenta(e[k]) for k in ("sobre", "texto", "sub", "titulo", "puntos", "dice", "nombre", "cargo", "mensajes", "a", "b", "pie", "unidad", "despues") if k in e)
 
 
+def _franja(p: dict, F: dict) -> float | None:
+    """Qué parte de la pantalla ocupa un clip encajado, sin contar el fondo borroso. Nada, si la llena."""
+    enc = p.get("encuadre") or {}
+    if enc.get("modo") != "encajar" or p.get("marco") not in (None, "lleno") or p.get("abajo") or "clip" not in p or not Path(p["ruta"]).exists():
+        return None
+    d, u, r = medios.datos(Path(p["ruta"])), p.get("util") or (0, 0, 1, 1), enc.get("recorta") or 0
+    k = d["ancho"] * (u[2] - u[0]) / (d["alto"] * (u[3] - u[1])) / (F["ancho"] / F["alto"])
+    return min(1.0, 1 / (k * (1 - r)) if k > 1 else k / (1 - r))
+
+
 def mira(l: dict, quizas, no) -> None:
     """`quizas` y `no` apuntan un aviso o un fallo: (es, en, segundo, peso)."""
     planos, total, F = l["planos"], l["total"], FORMATOS[l.get("formato", "9:16")]
@@ -93,12 +103,20 @@ def mira(l: dict, quizas, no) -> None:
                "Mira si aun así se ve lo importante; si no, enséñalo entero con `\"modo\": \"encajar\"` o en una tarjeta",
                f"{'shots ' + cuales + ' ask' if len(pedian) > 1 else 'shot ' + cuales + ' asks'} for more zoom than the clip can take (×{a:g}; past ×{b:g} it looks blurry), so {'they were' if len(pedian) > 1 else 'it was'} kept wider. "
                "Check that what matters is still visible; if not, show the whole frame with `\"modo\": \"encajar\"` or on a card", pedian[0]["en"], peso=2)
+    chicos = [(p, k) for p in tomas if (k := _franja(p, F)) and k < 0.42]
+    if sum(p["fin"] - p["en"] for p, _ in chicos) > max(2, total * 0.08):
+        cuales = ", ".join(str(p["n"]) for p, _ in chicos[:8])
+        apunta = no if sum(p["fin"] - p["en"] for p, _ in chicos) > total * 0.35 else quizas
+        apunta(f"{'en los planos' if len(chicos) > 1 else 'en el plano'} {cuales} el clip se queda en una franja pequeña entre dos borrones (ocupa el {chicos[0][1]:.0%} de la pantalla): quita `modo` y elige qué parte se ve con `sigue` o `x`; "
+               "si hace falta verlo casi entero, `{\"modo\": \"encajar\", \"recorta\": 0.35}` lo agranda perdiendo un poco de los lados",
+               f"in {'shots' if len(chicos) > 1 else 'shot'} {cuales} the clip is a small strip between two blurs (it fills {chicos[0][1]:.0%} of the screen): drop `modo` and choose which part shows with `sigue` or `x`; "
+               "if you need to see almost all of it, `{\"modo\": \"encajar\", \"recorta\": 0.35}` makes it bigger by losing a little of the sides", chicos[0][0]["en"], peso=2)
     flojos: dict = {}
     for p in tomas:
         lleno = not p.get("marco") or p["marco"] == "lleno"
         if lleno and (p.get("encuadre") or {}).get("modo") != "encajar" and Path(p["ruta"]).exists():
-            d = medios.datos(Path(p["ruta"]))
-            if max(F["ancho"] / d["ancho"], F["alto"] / d["alto"]) > 2.3:
+            d, u = medios.datos(Path(p["ruta"])), p.get("util") or (0, 0, 1, 1)
+            if max(F["ancho"] / (d["ancho"] * (u[2] - u[0])), F["alto"] / (d["alto"] * (u[3] - u[1]))) > 2.45:
                 flojos.setdefault(Path(p["ruta"]).name, (d, p["en"]))
     for n, (d, t) in list(flojos.items())[:3]:
         quizas(f"«{n}» es pequeño ({d['ancho']}×{d['alto']}) y a pantalla completa se ve borroso: ponlo en una tarjeta (`\"marco\": \"tarjeta\"`) o encajado", f"“{n}” is small ({d['ancho']}×{d['alto']}) and looks blurry full screen: put it on a card (`\"marco\": \"tarjeta\"`) or fit it", t, peso=2)
