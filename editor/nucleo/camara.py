@@ -9,7 +9,7 @@ import numpy as np
 
 from .comun import FPS, Fallo
 
-CLAVES = {"zoom", "x", "y", "movimiento", "modo", "sigue", "puntos", "mano", "giro", "golpes", "altura_cara", "aire", "relieve"}
+CLAVES = {"zoom", "x", "y", "movimiento", "modo", "sigue", "puntos", "mano", "giro", "golpes", "altura_cara", "aire", "relieve", "desvia"}
 QUIETA = f"loop=loop=-1:size=1,settb=1/{FPS},setpts=N"  # un solo fotograma, repetido: lo de antes se hace una vez y no en cada uno
 MOVIMIENTOS = ("", "golpe", "suave", "temblor", "empuje", "latido")
 
@@ -150,7 +150,7 @@ def camino(enc: dict, nf: int, W: int, H: int, Ws: float, Hs: float, cara: np.nd
         zoom = np.maximum(zoom, 1 + 0.02 * mano)
     w, h = W / zoom, H / zoom
     if cara is not None:
-        cx, cy = _operador(cara[:, 0] * Ws, w.min() * 0.1), _operador(cara[:, 1] * Hs, h.min() * 0.06) + (0.5 - enc.get("altura_cara", 0.36)) * h
+        cx, cy = _operador(cara[:, 0] * Ws, w.min() * 0.1) + enc.get("desvia", 0) * w.min(), _operador(cara[:, 1] * Hs, h.min() * 0.06) + (0.5 - enc.get("altura_cara", 0.36)) * h
     else:
         cx, cy = (Ws - w) * fx + w / 2, (Hs - h) * fy + h / 2
     cx, cy = np.clip(cx, w / 2, Ws - w / 2) + dx, np.clip(cy, h / 2, Hs - h / 2) + dy

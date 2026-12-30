@@ -96,7 +96,9 @@ export default {
   /** Texto con fondo, para el primer segundo. */
   gancho(e, ctx) {
     const { n, d, w, h } = ctx.caja(e, 'gancho', { pos: 'arriba' })
-    d.innerHTML = `<span class="linea">${rico(e.texto)}</span>`
+    // Cada renglón escrito a mano se reparte por su cuenta: así ninguno deja una palabra suelta debajo
+    const ls = String(e.texto ?? '').split('\n'), entera = ls.some((l) => ['*', '~'].some((c) => l.split(c).length % 2 === 0))
+    d.innerHTML = (entera ? [e.texto] : ls).map((l) => `<div class="renglon"><span class="linea">${rico(l)}</span></div>`).join('')
     return { n, d, texto: true, listo() { d.style.width = '100%'; ajusta(d, w, Math.min(h, ctx.H * 0.3), e.tam ?? parseFloat(ctx.estilo.vars['--tam-gancho'] || 92) * ctx.grande(e), 40) }, pinta: (t) => ctx.aparece(d, e, t) }
   },
   /** Una palabra que llena la pantalla. */
@@ -122,7 +124,9 @@ export default {
   /** Etiqueta pequeña. */
   rotulo(e, ctx) {
     const { n, d } = ctx.caja(e, 'rotulo', { pos: 'arriba', alinea: 'izq', html: `<span class="tx">${rico(e.texto)}</span>` })
-    return { n, d, texto: true, pinta: (t) => ctx.aparece(d, e, t, { desde: 0.94, sube: 14 }) }
+    // En varias líneas, parejas, y la caja ceñida a ellas
+    const listo = () => { const s = d.firstChild, c = getComputedStyle(d); d.style.width = s.offsetWidth + 1 + ['paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth'].reduce((a, k) => a + parseFloat(c[k]), 0) + 'px' }
+    return { n, d, texto: true, listo, pinta: (t) => ctx.aparece(d, e, t, { desde: 0.94, sube: 14 }) }
   },
   /** Quién habla: nombre y cargo. */
   nombre(e, ctx) {

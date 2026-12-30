@@ -10,7 +10,7 @@ from .comun import APP, FORMATOS, Fallo, extension
 
 CUANDO = {"en", "dura", "plano", "al_decir", "hasta_decir", "adelanta"}
 DENTRO = {
-    "subtitulos": {"modo", "y", "ancho", "tam", "palabras", "letras", "resaltar", "corrige", "traduce", "manual"},
+    "subtitulos": {"modo", "y", "ancho", "tam", "palabras", "letras", "resaltar", "corrige", "traduce", "manual", "nombres"},
     "narracion": {"voz", "velocidad", "pausa", "archivo", "pronuncia"},
     "portada": {"en", "texto", "sobre", "sub", "detras", "pos", "tam", "alinea", "pieza"},
     "manual": CUANDO | {"texto", "quien", "y"},

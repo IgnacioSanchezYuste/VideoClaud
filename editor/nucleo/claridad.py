@@ -81,7 +81,7 @@ def mira(l: dict, quizas, no) -> None:
         apunta = no if len(inquietos) >= 5 and len(inquietos) > len(tomas) * 0.6 else quizas
         apunta(f"la cámara se mueve en {len(inquietos)} de {len(tomas)} planos: marea y ya no significa nada. Déjala quieta y guarda el acercamiento para una sola frase",
                f"the camera moves in {len(inquietos)} of {len(tomas)} shots: it's dizzying and stops meaning anything. Keep it still and save the push-in for one single line", inquietos[0]["en"], peso=2)
-    saltos = [b for a, b in zip(planos, planos[1:]) if _toma(a) and _toma(b) and a["ruta"] == b["ruta"] and not 0.8 < _zoom(b)[0] / _zoom(a)[-1] < 1.25]
+    saltos = [b for a, b in zip(planos, planos[1:]) if _toma(a) and _toma(b) and a["ruta"] == b["ruta"] and not a.get("partida") and not b.get("partida") and not 0.8 < _zoom(b)[0] / _zoom(a)[-1] < 1.25]
     if len(saltos) > max(2, total / 12):
         quizas(f"el tamaño de la imagen pega {len(saltos)} saltos grandes entre planos de la misma toma: con dos encuadres parecidos (1 y 1.12) se sigue mucho mejor",
                f"the picture size jumps a lot {len(saltos)} times between shots of the same take: two similar framings (1 and 1.12) are much easier to follow", saltos[0]["en"], peso=2)

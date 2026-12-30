@@ -35,7 +35,10 @@
 .sub .clave { color: var(--acento) } .sub.sobre-claro .clave { color: var(--c-acento-papel) } .sub-palabras .w { opacity: .55 } .sub-palabras .activa, .sub-palabras .dicha { opacity: 1 }
 .sub-caja .w { padding: 0 .16em; margin: 0 -.05em; border-radius: .2em } .sub-caja .activa { background: var(--acento); color: var(--sobre) !important; text-shadow: none !important }
 .sub-bloque .li { white-space: nowrap } .sub-bloque .li.clave { font-size: 1.9em; line-height: 1 }
-.sub.sub-franja.sub-franja { font-size: 54px; line-height: 1.26 } .sub-franja .fr { display: inline-block; max-width: 100%; padding: .26em .56em .34em; border-radius: var(--redondo-sub, .2em); background: rgba(9,9,12,.82); color: #fff } .sub-franja .li { white-space: nowrap } .sub.sub-franja.sub-franja .w { text-shadow: none; -webkit-text-stroke: 0; padding: 0; margin: 0 } .sub.sub-franja.sub-franja .clave { color: color-mix(in srgb, var(--c-acento-oscuro) 80%, #fff); background: none; text-decoration: none }
+.sub.sub-franja.sub-franja { font-size: 60px; line-height: 1.24 } .sub-franja .fr { display: inline-block; max-width: 100%; padding: .26em .56em .34em; border-radius: var(--redondo-sub, .2em); background: rgba(9,9,12,.82); color: #fff } .sub-franja .li { white-space: nowrap } .sub.sub-franja.sub-franja .w { text-shadow: none; -webkit-text-stroke: 0; padding: 0; margin: 0 } .sub.sub-franja.sub-franja .w.activa { background: none; color: inherit !important }
+.sub-franja .varias .fr { box-shadow: inset .2em 0 0 var(--voz, var(--acento)); padding-left: .82em } .sub-franja .voz-2 { --voz: var(--c-acento2, #fff); --sobre-voz: var(--c-sobre2, #111) } .sub-franja .voz-3 { --voz: #fff; --sobre-voz: #111 } .sub-franja .voz-4 { --voz: color-mix(in srgb, var(--acento) 50%, #fff); --sobre-voz: #111 }
+.sub-franja .et { display: inline-block; font-size: .64em; line-height: 1; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; padding: .3em .62em .34em; border-radius: .28em; background: var(--voz, var(--acento)); color: var(--sobre-voz, var(--c-sobre, #111)); margin-bottom: .3em; text-shadow: none }
+.sub.sub-franja.sub-franja .clave { color: color-mix(in srgb, var(--c-acento-oscuro) 80%, #fff); background: none; text-decoration: none }
 
 .credito_ { position: absolute; right: .5em; bottom: .4em; font: 500 .52em/1.2 var(--texto); color: #fff; text-shadow: 0 1px 4px rgba(0,0,0,.8); opacity: .85 }
 /* ---- Títulos */
@@ -50,7 +53,7 @@
 .palabra .linea { white-space: nowrap; margin: 0 auto; text-align: center }
 .palabra .eco { color: transparent !important; -webkit-text-stroke: 3px var(--tinta) } .palabra .eco em { color: transparent }
 .gancho .linea { font: 700 1em/1.25 var(--texto); background: var(--acento); color: var(--sobre); padding: .06em .3em .1em; -webkit-box-decoration-break: clone; box-decoration-break: clone; border-radius: .14em }
-.gancho em { color: inherit }
+.gancho em { color: inherit } .gancho .renglon, .rotulo .dentro, .cita .linea, .nota .tx { text-wrap: balance }
 .rotulo .dentro { background: var(--pz); color: var(--pz-tinta); font-weight: 700; padding: .42em .75em; border-radius: calc(var(--pz-r) * .7); border: var(--pz-borde); box-shadow: 0 .3em 1em rgba(0,0,0,.25) }
 .nombre .dentro { display: flex; gap: .55em; align-items: stretch } .nombre .raya { width: .16em; background: var(--acento); transform-origin: 50% 100%; border-radius: 1em }
 .nombre .v, .nombre .c { clip-path: inset(-1em -2em -1em 0) } .nombre .tx { display: inline-block }

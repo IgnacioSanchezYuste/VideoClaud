@@ -660,7 +660,7 @@ def _fuera(p, v):
 def _portada(p, v):
     c, d = codigo_de(v), p.d
     m = lee(carpeta(c) / "montaje.json")
-    m["portada"] = {k: x for k, x in {**(m.get("portada") or {}), **{k: d[k] for k in ("en", "texto", "detras", "sub", "sobre", "pos", "tam") if k in d}}.items() if x not in (None, "")}
+    m["portada"] = {k: x for k, x in {**(m.get("portada") or {}), **{k: d[k] for k in ("en", "texto", "detras", "sub", "sobre", "pos", "tam") if k in d}}.items() if x is not None and (x != "" or k == "texto")}
     E_.version(c, E_.versiones.guarda(c, m, None))
     with tablero.pesado:
         f = entrega.portada(c)

@@ -29,7 +29,8 @@ Dos personas y una buena conversación. Cada voz tiene su color, se ve a quien e
 - Enseña al que escucha. Una ceja levantada en el momento bueno vale por dos frases.
 - `quien` en cada plano: el color del subtítulo dice quién habla sin que nadie lo explique. `vc material` te dice qué voz es de quién, y `vc borrador` ya lo deja puesto.
 - Engancha los cortes con `antes`: se oye la respuesta una pizca antes de ver a quien responde.
-- Dos cámaras a la vez (`abajo`) para el pique; una sola para la confesión.
+- Dos cámaras a la vez (`abajo`) para el pique y para los silencios; una sola para la confesión. Entre medias, la cámara quieta: el corte ya es el cambio.
+- Si de una sola toma ancha sacas dos caras, el mismo tamaño para cada una todo el vídeo, y nunca media cara del otro asomando por el borde (el programa ya la esquiva: míralo en `vc foto`).
 - Termina con una pregunta abierta, no con un resumen.
 
 ## No hagas

@@ -26,30 +26,34 @@ const MODOS = {
   // máquina de escribir
   maquina: { html: (g) => `<span class="fr">${g.palabras.map((p, i) => `<span class="w${p.clave ? ' clave' : ''}" data-i="${i}">${[...p.t].map((c) => `<b>${limpio(c)}</b>`).join('')}</span>`).join(' ')}</span>`, entra: 'letra' },
   // la frase entera, quieta, encima de una franja: se lee sobre lo que sea
-  franja: { html: (g) => `<span class="fr">${(g.corte ? [g.palabras.slice(0, g.corte), g.palabras.slice(g.corte)] : [g.palabras]).map((ps, l) => `<div class="li">${ps.map((p, i) => `<span class="w${p.clave ? ' clave' : ''}" data-i="${i + l * (g.corte || 0)}">${limpio(p.t)}</span>`).join(' ')}</div>`).join('')}</span>`, entra: 'corte' },
+  franja: { html: (g) => `${g.nombre ? `<span class="et">${limpio(g.nombre)}</span><br>` : ''}<span class="fr">${(g.corte ? [g.palabras.slice(0, g.corte), g.palabras.slice(g.corte)] : [g.palabras]).map((ps, l) => `<div class="li">${ps.map((p, i) => `<span class="w${p.clave ? ' clave' : ''}" data-i="${i + l * (g.corte || 0)}">${limpio(p.t)}</span>`).join(' ')}</div>`).join('')}</span>`, entra: 'corte' },
 }
 
 /** `voces`: cómo se ve lo que dice alguien en particular (un personaje con su globo…): { quien(d, g, ctx) → { pinta(t) } } */
-export function subtitulos({ grupos, y, modo = 'palabras', ancho, tam = 1 }, ctx, voces = {}) {
+export function subtitulos({ grupos, y, modo = 'palabras', ancho, tam = 1, nombres = true }, ctx, voces = {}) {
   const m = MODOS[modo]
   if (!m) throw Error(`No existe el modo de subtítulos «${modo}». Hay: ${Object.keys(MODOS).join(', ')}`)
   const n = crea('el sub sub-' + modo), d = crea('dentro'), z = ctx.zona, an = ancho ?? z.der - z.izq
   n.append(d); n.style.cssText = `left:${z.izq + (z.der - z.izq - an) / 2}px;width:${an}px;top:${y}px`
+  const quienes = [...new Set(grupos.map((g) => g.quien).filter(Boolean))].sort() // con varias voces, cada una tiene su color
+  const voz = (q) => (/^\d+$/.test(q) ? +q : quienes.indexOf(q) + 1)
+  if (modo === 'franja' && nombres && quienes.length > 1) for (const g of grupos) g.nombre = g.quien && !/^\d+$/.test(g.quien) ? g.quien : '' // quién habla, aunque no se le vea
   let puesto = -1, ws = [], suya = null, mide = 0
   return {
     n, texto: true,
-    pinta(t, alto = y) {
+    pinta(t, alto = y, costura = 0) {
       const i = grupos.findIndex((g) => t >= g.en - 1e-4 && t < g.fin - 1e-4)
       n.style.display = i < 0 ? 'none' : ''
       if (i < 0) return ''
       const g = grupos[i]
       if (puesto !== i) {
-        puesto = i; d.innerHTML = m.html(g); d.className = 'dentro' + (g.quien ? ' quien-' + limpio(g.quien) : '') + (g.y ? ' movido' : ''); ws = [...d.querySelectorAll('.w')]; suya = g.quien && voces[g.quien] ? voces[g.quien](d, g, ctx) : null
+        puesto = i; d.innerHTML = m.html(g); d.className = 'dentro' + (g.quien ? ` quien-${limpio(g.quien)} voz-${voz(g.quien)}` : '') + (g.quien && quienes.length > 1 ? ' varias' : '') + (g.y ? ' movido' : ''); ws = [...d.querySelectorAll('.w')]; suya = g.quien && voces[g.quien] ? voces[g.quien](d, g, ctx) : null
         // Lo que no quepa a lo ancho se encoge: mejor pequeño que cortado
         d.style.zoom = tam === 1 ? '' : tam; const w = Math.max(...[...d.querySelectorAll('.li'), d].map((x) => x.scrollWidth)); if (w > an / tam + 2) d.style.zoom = an / w
         mide = d.offsetHeight * (+d.style.zoom || 1)
       }
-      const arriba = Math.max(z.arriba, Math.min(g.y ?? alto, z.abajo - mide - 14)) // un título grande puede empujarlo hacia abajo, pero no hasta los botones de las redes
+      // En la pantalla partida, justo encima de la raya: la letra suelta no se lee con una línea por detrás
+      const arriba = Math.max(z.arriba, Math.min(g.y ?? (costura && modo !== 'franja' ? costura - mide - 12 : alto), z.abajo - mide - 14)) // un título grande puede empujarlo hacia abajo, pero no hasta los botones de las redes
       n.style.top = arriba + 'px'
       let activa = 0, f = ''
       g.palabras.forEach((p, k) => { if (t >= p.en - 0.02) activa = k })

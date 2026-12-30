@@ -645,6 +645,7 @@ def compone(video: str, m: dict | None = None, formato: str | None = None) -> di
             _tapa(codigo, p)
         if ab := p.get("abajo"):
             o, r = p.get("oye") or p, busca(codigo, ab["clip"])
+            p["partida"] = True
             p["abajo"] = {"de": max(0.0, juntos.pasa(o["ruta"], r, o["de"]) or 0.0) if "de" not in ab and "clip" in o else 0.0, **ab, "ruta": r}
         if m.get("micro") and "clip" in p and p.get("audio") is not False and not p.get("congela"):
             _micro(codigo, p, m["micro"])
@@ -778,6 +779,10 @@ def _encuadra(p: dict, F: dict) -> None:
             veces = [bool(cs) for t, cs in vision.caras(p["ruta"]) if a - 0.15 <= t <= b + 0.15]
             if veces and np.mean(veces) > 0.4:
                 enc["sigue"] = "cara"
+    if s := _aparta(p, W, H):
+        enc["desvia"] = s
+    if (ab := p.get("abajo")) and (s := _aparta(_de_abajo(p), W, H)):
+        p["abajo"] = {**ab, "encuadre": {**ab["encuadre"], "desvia": s}}
 
 
 def _bordes(p: dict, W: int, H: int) -> list[np.ndarray]:
@@ -817,6 +822,28 @@ def _sin_cortar(p: dict, W: int, H: int) -> float:
     return round(float(np.clip(enc["x"] + s * w / max(1, sobra - w), 0, 1)), 3)
 
 
+def _aparta(p: dict, W: int, H: int) -> float:
+    """Siguiendo a alguien, el borde puede cortar la cara de quien tiene al lado: la cámara se corre lo justo para que no asome, o para que se
+    vea entera. En anchos de pantalla."""
+    if not p["encuadre"].get("sigue") or "clip" not in p or max((len(cs) for _, cs in vision.caras(p["ruta"])), default=0) < 2:
+        return 0.0
+    veces = _bordes(p, W, H)
+    if not veces or max(map(len, veces)) < 2:
+        return 0.0
+    libre = _lente(p, W, H)[0].libre
+
+    def coste(s: float) -> float:
+        mal = 0.0
+        for q in veces:
+            v, yo = _se_ve(q, s), int(np.argmin(np.abs(q[:, 0] - 0.5)))
+            corta = ((v > 0.04) & (v < 0.98)) * np.minimum(1, q[:, 2] / 0.12)
+            corta[yo] = 0
+            mal += float(corta.sum()) * 1.5 + (3 if v[yo] < 0.98 else 0) + max(0.0, abs(q[yo, 0] - s - 0.5) - 0.17) * 8
+        return mal / len(veces) + abs(s) * 0.6
+    s = min((x for x in np.arange(-0.3, 0.301, 0.02) if libre[0] <= x <= libre[1]), key=coste, default=0.0)
+    return round(float(s), 2) if coste(s) < coste(0) - 0.1 else 0.0
+
+
 def _con_techo(p: dict, W: int, H: int) -> None:
     """Un título detrás de alguien pegado al borde de arriba no tiene dónde ponerse: se le añade techo hasta que quepa."""
     enc = p.get("encuadre", {})
@@ -829,6 +856,12 @@ def _con_techo(p: dict, W: int, H: int) -> None:
             break
     if aire and q["cara"]:
         p.update(encuadre=q["encuadre"], cara=q["cara"])
+
+
+def _de_abajo(p: dict) -> dict:
+    """La mitad de abajo de una pantalla partida, como si fuera otro plano."""
+    ab = p["abajo"]
+    return {**p, "velocidad": 1, "rampa_": None, "reves": None, "congela": None, "encuadre": {}, **ab, "a": ab["de"] + p["nf"] / FPS, "abajo": None}
 
 
 def _lente(p: dict, W: int, H: int):
@@ -845,6 +878,8 @@ def _lente(p: dict, W: int, H: int):
         if pon:
             y, h = (y * d["alto"] + pon) / alto, h * d["alto"] / alto
         return np.stack([(x * Ws - c["cx"][i]) * c["z"][i] / W + 0.5, (y * Hs - c["cy"][i]) * c["z"][i] / H + 0.5, h * Hs * c["z"][i] / H], 1)
+    w = W / c["z"].min()
+    pasa.libre = (float((w / 2 - c["cx"].min()) / w), float((Ws - w / 2 - c["cx"].max()) / w))  # lo que se puede correr sin salirse, en anchos de pantalla
     return pasa, ts, q
 
 
@@ -877,8 +912,7 @@ def _caras(p: dict, W: int, H: int) -> list:
     if not _lleno(p.get("marco")) or "ruta" not in p or medios.es_foto(p["ruta"]) and _suelta(p):
         return []
     if ab := p.get("abajo"):
-        otra = {**p, "velocidad": 1, "rampa_": None, "reves": None, "congela": None, "encuadre": {}, **ab, "a": ab["de"] + p["nf"] / FPS, "abajo": None}
-        return [[x, round((y + k) / 2, 3), round(h / 2, 3)] for k, q in enumerate(({**p, "abajo": None}, otra)) for x, y, h in _caras(q, W, H // 2)]
+        return [[x, round((y + k) / 2, 3), round(h / 2, 3)] for k, q in enumerate(({**p, "abajo": None}, _de_abajo(p))) for x, y, h in _caras(q, W, H // 2)]
     if p.get("encuadre", {}).get("modo") == "encajar":
         return []
     pasa, ts, _ = _lente(p, W, H)
@@ -913,12 +947,18 @@ def _altura_subs(c: dict, y: float) -> tuple[float, dict]:
     H, z, alto, lado = F["alto"], zona_libre(c), 170 if F["alto"] > F["ancho"] else 130, 0.5 if F["alto"] > F["ancho"] else 0.26
     con = [p for p in c["planos"] if p.get("caras") and any(g["en"] < p["fin"] and g["fin"] > p["en"] for g in c["grupos"])]
     tapa = lambda p, v: any(abs(x - 0.5) < lado and v < (cy + h * 0.62) * H and v + alto > (cy - h * 0.5) * H for x, cy, h in p["caras"])
+    # En una pantalla partida, su sitio es la costura: no pisa a ninguno de los dos y se lee mirando a cualquiera
+    medio = round(H / 2 - alto * 0.42)
+    costura = {p["n"]: medio for p in con if p.get("abajo") and H > F["ancho"] and not tapa(p, medio) and not tapa(p, medio - 70)}
+    for p in con:
+        p["costura"] = medio if p["n"] in costura else None
+    con = [p for p in con if p["n"] not in costura]
     if not any(tapa(p, y) for p in con):
-        return y, {}
+        return y, costura
     sitios = sorted(range(z["arriba"] + 60, z["abajo"] - alto + 1, 10), key=lambda v: abs(v - y))
     if (v := next((v for v in sitios if not any(tapa(p, v) for p in con)), None)) is not None and abs(v - y) < H * 0.16:
-        return v, {}
-    return y, {p["n"]: v for p in con if tapa(p, y) and (v := next((v for v in sitios if not tapa(p, v)), None)) is not None}
+        return v, costura
+    return y, costura | {p["n"]: v for p in con if tapa(p, y) and (v := next((v for v in sitios if not tapa(p, v)), None)) is not None}
 
 
 def _pega(e: dict, planos: list[dict], W: int, H: int) -> None:
@@ -963,13 +1003,13 @@ def datos_capa(c: dict, W: int, H: int) -> dict:
 
     propios, ext = _propios(c["dir"]), getattr(extension(), "MODULOS", [])
     planos = [{"n": p["n"], "f0": p["f0"], "nf": p["nf"], "en": p["en"], "clase": p["clase"], "dom": p["dom"], "marco": p.get("marco"), "persona": p.get("persona"), "cara": p.get("cara"),
-               **({"caras": p["caras"]} if p.get("caras") else {}), **({"sub": subs[p["n"]]} if p["n"] in subs else {}), **({"entra": p["entra"]} if p.get("entra") else {}), **({"e": p["escena_"]} if p["clase"] == "escena" else {}), "h": firma(p.get("escena_"), "") if p["clase"] == "escena" else clave(p, W, H, p["sigue"]) + firma(p.get("marco"))} for p in c["planos"]]
+               **({"caras": p["caras"]} if p.get("caras") else {}), **({"sub": subs[p["n"]]} if p["n"] in subs else {}), **({"costura": p["costura"]} if p.get("costura") else {}), **({"entra": p["entra"]} if p.get("entra") else {}), **({"e": p["escena_"]} if p["clase"] == "escena" else {}), "h": firma(p.get("escena_"), "") if p["clase"] == "escena" else clave(p, W, H, p["sigue"]) + firma(p.get("marco"))} for p in c["planos"]]
     est = {k: v for k, v in c["estilo"].items() if k in ("id", "clase", "vars", "mov", "hojas", "modulos")}
     return {"ancho": W, "alto": H, "W": F["ancho"], "H": F["alto"], "zona": z, "fps": FPS, "fotogramas": round(c["total"] * FPS), "hilos": vision.hilos(), "idioma": c["m"].get("idioma", c["marca"].get("idioma", "es")),
             "estilo": est, "marca": _archivos({k: v for k, v in c["marca"].items() if k in ("nombre", "usuario", "web", "logo", "color", "color2")}, c["codigo"], []), "modulos": [*ext, *map(url, propios)], "capas": capas(c),
             "mascara": [t for p in c["planos"] for t in p["masc"]], "planos": planos, "insertos": [{k: x[k] for k in ("k", "f0", "nf", "url") if k in x} for x in c["insertos"]],
             "usa_base": _usa_base(c), "elementos": [dict(e, firma_=firma(e)) for e in c["elementos"]],
-            "subtitulos": {"grupos": c["grupos"], "y": round(y), "modo": cfg.get("modo", "palabras"), **({"ancho": cfg["ancho"]} if cfg.get("ancho") else {}), **({"tam": tam_subs(cfg)} if tam_subs(cfg) != 1 else {})}}
+            "subtitulos": {"grupos": c["grupos"], "y": round(y), "modo": cfg.get("modo", "palabras"), **({"ancho": cfg["ancho"]} if cfg.get("ancho") else {}), **({"tam": tam_subs(cfg)} if tam_subs(cfg) != 1 else {}), **({"nombres": False} if cfg.get("nombres") is False else {})}}
 
 
 def capas(c: dict) -> list[str]:

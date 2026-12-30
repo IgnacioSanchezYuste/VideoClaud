@@ -172,7 +172,7 @@ def revisa(video: str, rapido: bool = False, fuera: bool | None = None) -> dict:
             quizas(f"de {a:.1f} a {b:.1f} s la pantalla no cambia: si lo que se dice no lo sostiene solo, acórtalo o enseña eso de lo que se habla. No lo tapes con un zoom", f"the screen doesn't change from {a:.1f} to {b:.1f} s: if the words can't carry it, shorten them or show what they're about. Don't hide it with a zoom", a)
     ws = l.get("dicho", [])
     for a, b in zip(ws, ws[1:]):
-        if b["en"] - a["fin"] > 1.3 and not any(a["fin"] - 0.2 < e["en"] < b["en"] for e in salen):
+        if b["en"] - a["fin"] > 1.3 and not any(a["fin"] - 0.2 < e["en"] < b["en"] for e in [*salen, *(g for g in l["subtitulos"] if b["en"] - g["en"] > 0.4)]):
             quizas(f"hueco de {b['en'] - a['fin']:.1f} s sin que nadie hable ni salga nada", f"{b['en'] - a['fin']:.1f} s gap with no speech and nothing on screen", a["fin"])
     encuadre = lambda p: p.get("encuadre") or {}
     for a, b in zip(planos, planos[1:]):

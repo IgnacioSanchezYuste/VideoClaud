@@ -10,7 +10,7 @@ Traduce **lo que quiere decir**, no las palabras: los chistes, las medidas, las 
 ## La voz
 Hay dos caminos. Si el encargo no dice cuál, y se ve hablar a la persona, el primero.
 
-**Su voz con subtítulos.** Es lo más honrado y lo que mejor funciona. Saca las frases con `vc frases V001` y ponlas todas en `traduce`; cada una ocupa el tiempo de la suya. Con el modo `franja` sale la frase entera, que es como se lee una traducción:
+**Su voz con subtítulos.** Es lo más honrado y lo que mejor funciona. Saca las frases con `vc frases V001` y ponlas todas en `traduce`; cada una ocupa el tiempo de la suya. Con el modo `franja` sale la frase entera, que es como se lee una traducción. Si hablan varios, pon su nombre en el `quien` de cada plano: quien no entiende el idioma no sabe quién ha dicho qué, y la etiqueta se lo dice:
 
 ```json montaje
 {"planos": [{"clip": "yo.mp4", "de": 0, "a": 6}],

@@ -419,7 +419,7 @@ def video(c: str, versiones: Versiones) -> dict:
             x["que"] = x.get(dos("es", "en")) or x["que"]
     return {**canal.ficha(c), "carpeta": d.name, "estado": canal.estado(c), "guion": canal.guion(c), "propuestas": lee(d / "propuestas.json", []), "clips": lista_clips(c), "figuras": lista_figuras(c), "juntos": charla.resumen(c, False), "montaje": m, "version": huella(m) if m else None,
             "versiones": [{k: v[k] for k in ("n", "id", "cuando", "quien", "cambios")} for v in l[-30:]], "textos": entrega.textos(c), "notas": lee(d / "notas.json", []), "redes": lee(s.raiz / "datos/publicados.json", {}).get(c, {}).get("redes", {}),
-            "final": web(final), "otros": [{"nombre": n, "url": web(final.with_name(n))} for n in otros], "portada": web(final.with_name("portada.jpg")), "carrusel": {**{k: x for k, x in lee(d / "carrusel.json", {}).items() if k in ("formato", "texto")}, "laminas": [web(p) for p in sorted((final.parent / "carrusel").glob("*.jpg"))]}, "revision": r, "al_dia": entrega.al_dia(c), "hermanos": [f["id"] for x in carpetas() for f in [canal.ficha(x.name)] if f.get("version_de") == c]}
+            "final": web(final), "otros": [{"nombre": n, "url": web(final.with_name(n))} for n in otros], "portada": web(final.with_name("portada.jpg")), "titulo_portada": entrega.titulo_portada(c, m) if m else "", "carrusel": {**{k: x for k, x in lee(d / "carrusel.json", {}).items() if k in ("formato", "texto")}, "laminas": [web(p) for p in sorted((final.parent / "carrusel").glob("*.jpg"))]}, "revision": r, "al_dia": entrega.al_dia(c), "hermanos": [f["id"] for x in carpetas() for f in [canal.ficha(x.name)] if f.get("version_de") == c]}
 
 
 # ---------------------------------------------------------------- limpiar y sitio en el disco

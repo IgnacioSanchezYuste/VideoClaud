@@ -61,7 +61,7 @@ Lo demás:
 | `audio` | `false` lo calla; un número sube o baja su sonido en dB (`-6`) |
 | `antes`, `cola` | el sonido empieza antes o acaba después que la imagen, en segundos: `"antes": 0.2` engancha dos planos |
 | `look`, `igualar`, `estabilizar` | color de ese plano; `igualar: true` corrige una toma oscura o verdosa; `estabilizar: true` quita el temblor de un clip grabado con la mano (acerca la imagen un 10 % como mucho); el borrador ya se lo pone a los que tiemblan |
-| `quien` | quién habla (1, 2 o un nombre): en entrevistas cambia el color del subtítulo. `"voces"` lo mira palabra a palabra en el sonido, para planos en los que hablan varios |
+| `quien` | quién habla (1, 2 o un nombre): en entrevistas cambia el color del subtítulo. Con nombres (`"Marta"`, `"Él"`) y el modo `franja`, sale además una etiqueta encima de cada frase (`"nombres": false` en `subtitulos` la quita): ponlos siempre que se oiga a alguien sin verle hablar. `"voces"` lo mira palabra a palabra en el sonido, para planos en los que hablan varios |
 | `subtitulos` | `false` en ese plano |
 | `piezas` | las que van con ese plano; `en` cuenta desde que empieza |
 | `motivo` | para qué está ese plano, en tres palabras. Si no sabes ponerlo, sobra |

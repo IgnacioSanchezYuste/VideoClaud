@@ -72,6 +72,21 @@ def _que_se_lea(codigo: str, m: dict, t: float) -> None:
         m["estilo"] = {**est, "acento": estilos.legible(color, detras, 4.0)}
 
 
+def titulo_portada(video: str, m: dict | None = None) -> str:
+    """Lo que pone en la portada. Si nadie lo ha escrito, lo primero que se lee en el vídeo, que ya es su promesa; si es largo, su primera frase.
+    Un texto vacío es que no se quiere ninguno."""
+    m = m or lee(carpeta(video) / "montaje.json", {})
+    if (suyo := (m.get("portada") or {}).get("texto")) is not None:
+        return suyo
+    piezas = [*[p for p in ((m.get("planos") or [{}])[0].get("piezas") or [])], *[e for e in m.get("elementos") or [] if isinstance(e.get("en", 0), (int, float)) and e.get("en", 0) < 2 and not e.get("plano")]]
+    for x in (*[e.get("texto") for e in piezas if e.get("tipo") in ("gancho", "titular")], lee(carpeta(video) / "publicacion.json", {}).get("titulo"), m.get("titulo")):
+        x = str(x or "").strip()
+        for t in (x, re.split(r"(?<=[.!?…])\s+", x)[0].rstrip(".")):
+            if 1 < len(t.split()) <= 8:
+                return t
+    return ""
+
+
 def portada(video: str, t: float | None = None, texto: str | None = None, formato: str | None = None, pieza: dict | None = None) -> Path:
     """Un fotograma del vídeo con el título del estilo, sin subtítulos. Lo que diga montaje.json en «portada» es lo de serie."""
     codigo = codigo_de(video)
@@ -80,7 +95,7 @@ def portada(video: str, t: float | None = None, texto: str | None = None, format
         raise Fallo(dos("Todavía no hay montaje", "There is no edit yet"))
     cfg = m.get("portada", {})
     t = float(t if t is not None else cfg.get("en") if cfg.get("en") is not None else (mejores(codigo, 1) or [{"t": 0.5}])[0]["t"])
-    texto = texto if texto is not None else cfg.get("texto")
+    texto = texto if texto is not None else titulo_portada(codigo, m)
     m = copy.deepcopy(m)
     if formato:
         m["formato"] = formato
