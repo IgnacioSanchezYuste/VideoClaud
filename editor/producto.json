@@ -1,21 +1,21 @@
 {
  "nombre": "VideoClaud",
- "version": "1.1.0",
+ "version": "1.1.1",
  "repo": "IgnacioSanchezYuste/VideoClaud",
  "novedades": {
   "es": [
+   "En las fotos las personas salen enteras: ya no se corta ninguna cara",
+   "El final dice lo que tú quieras, grande y sin tapar el producto",
    "Vídeos que se entienden a la primera: menos zoom y menos efectos",
    "Portadas con el título por detrás de la cabeza",
-   "Los clips del móvil entran con un código QR y pierden el temblor",
-   "De un vídeo largo salen varios cortos",
-   "Con solo el modelo 3D de tu producto ya tienes un vídeo"
+   "De un vídeo largo salen varios cortos"
   ],
   "en": [
+   "People in photos are framed whole: no more cut-off faces",
+   "The ending says what you want, big and clear of the product",
    "Videos that make sense right away: less zoom, fewer effects",
    "Covers with the title behind the head",
-   "Clips from your phone come in with a QR code, and lose the shake",
-   "One long video turns into several shorts",
-   "Your product's 3D model is all you need for a video"
+   "One long video turns into several shorts"
   ]
  }
 }

@@ -94,18 +94,21 @@ def main() -> int:
             juntas = [x.result() for x in van]
             bien = len(app.result()) == 2 and all(x.exists() for x in app.result()) and otro.result().exists()
         di(bien and all(isinstance(x, Path) and x.read_bytes() == y for x, y in zip(juntas, solas)), f"la IA y la app miran a la vez sin pisarse{next((': ' + x for x in juntas if isinstance(x, str)), '')}")
-        # Sin haber grabado nada, solo con el producto en 3D: sale un vídeo entero y el título no lo pisa
-        for forma in ("9:16", "16:9"):
-            q = canal.nuevo("Botella de acero", encargo={"formato": forma})
+        # Sin haber grabado nada, solo con el producto en 3D: sale un vídeo entero, y ni el título ni lo que se pide al final lo pisan
+        for forma, estilo in (("9:16", "senal"), ("16:9", "bruto")):  # en el primero la letra ocupa muchos renglones
+            q = canal.nuevo("Botella de acero", encargo={"formato": forma, "cta": "Pídela en la web con envío gratis y devolución en treinta días"})
             shutil.copy(BANCO / "botella.glb", carpeta(q) / "clips")
-            m, vistas = habla.primer_corte(q), []
-            for x in (m, m | {"planos": [{k: y for k, y in p.items() if k != "piezas"} for p in m["planos"]]}):
-                escribe(carpeta(q) / "montaje.json", x)
-                vistas.append(np.asarray(Image.open(montar.foto(q, [1.4])[0]).convert("RGB")).astype(float))
-            letra = np.abs(vistas[0] - vistas[1]).sum(2) > 90
-            debajo = vistas[1][letra]
-            pisa = float((np.abs(debajo - np.median(debajo, 0)).sum(1) > 60).mean())
-            di(len(m["planos"]) == 4 and letra.mean() > 0.01 and pisa < 0.02, f"solo con un modelo en 3D sale un vídeo, y en {forma} el título no pisa el producto ({pisa:.1%})")
+            m, pisa = habla.primer_corte(q, estilo), []
+            ultimo = montar.compone(q, m)["planos"][-1]
+
+            def pinta(cosa, letra):
+                escribe(carpeta(q) / "montaje.json", m | {"planos": [p | {"escena": p["escena"] | {"variante": {"todo": cosa}}, "piezas": [z | {"color": letra, "texto": z["texto"].replace("*", "")} for z in p.get("piezas", [])]} for p in m["planos"]]})
+                return [np.asarray(Image.open(f).convert("RGB")).astype(float) for f in montar.foto(q, [1.4, ultimo["fin"] - 0.2])]
+            # Cambiando el color de cada cosa se ve dónde está: ¿cuánto producto hay dentro del bloque de letra?
+            for x, letra, cosa in zip(pinta("#00ff00", "#101010"), pinta("#00ff00", "#ffffff"), pinta("#ff00ff", "#101010")):
+                (ys, xs), hay = np.where(np.abs(x - letra).sum(2) > 150), np.abs(x - cosa).sum(2) > 150
+                pisa.append(float(hay[ys.min() : ys.max() + 1, xs.min() : xs.max() + 1].sum() / hay.sum()) if len(ys) > 2000 and hay.mean() > 0.02 else 1.0)
+            di(len(m["planos"]) == 4 and max(pisa) < 0.02 and ultimo["fin"] - ultimo["en"] > 2.7, f"solo con un modelo en 3D sale un vídeo, y en {forma} ni el título ni el final pisan el producto en {estilo} ({', '.join(f'{x:.1%}' for x in pisa)}) y da tiempo a leerlos")
         return mal
     finally:
         shutil.rmtree(base, ignore_errors=True)

@@ -82,12 +82,16 @@ export default {
     g.position.copy(C).multiplyScalar(-1); eje.add(g); eje.scale.setScalar(k); const raiz = new THREE.Group(); raiz.add(eje); s.add(raiz); if (e.tumba) eje.rotation.set(...e.tumba.map((x) => (x * Math.PI) / 180))
     const clave = new THREE.DirectionalLight('#ffffff', claro ? 1.6 : 2.2); clave.position.set(-3, 5, 4); s.add(clave); const borde = new THREE.DirectionalLight(V['--acento'], claro ? 0.6 : 2); borde.position.set(4, 2, -4); s.add(borde)
     const su = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: sombraSuelo(), transparent: true, depthWrite: false, opacity: claro ? 0.62 : 0.9 })); su.rotation.x = -Math.PI / 2; const an = Math.hypot(T.x, T.z) * k; su.scale.set(an * 1.5, an * 1.15, 1); su.position.y = (-T.y * k) / 2 - 0.02; if (e.suelo !== false) s.add(su)
-    // Para que quepa entero a lo ancho y a lo alto, gire como gire. Con `deja`, en lo que queda libre al lado del título
-    const radio = Math.hypot(T.x, T.z) * k * 0.5, tan = Math.tan((12 * Math.PI) / 180), [dx, dy, an_, al_] = { arriba: [0, -0.12, 1, 0.5], abajo: [0, 0.14, 1, 0.5], izquierda: [-0.21, 0, 0.5, 1], derecha: [0.21, 0, 0.5, 1] }[e.deja] ?? [0, ctx.movil ? 0.03 : 0, 1, 1]
-    const base = { gira: e.gira ?? -28, sube: e.sube ?? 12, zoom: e.zoom ?? 1, mira: e.mira3d || [0, 0, 0], en: 0 }, ps = [base, ...(e.pasos || [])], vel = e.vel ?? (e.pasos ? 4 : 26), alto = e.alto ?? dy
-    // Visto desde arriba, el fondo del producto también ocupa a lo alto: manda la cámara más alta del plano
-    const al = T.y * k * 0.5, desde = (b) => ((al * Math.cos(b) + radio * Math.sin(b)) / (tan * al_) + radio * Math.cos(b) - al * Math.sin(b)) * 1.06
-    const lejos = Math.max((radio / (tan * cam.aspect * an_)) * 1.12 + radio * 0.35, ...ps.map((p) => desde((Math.abs(p.sube ?? base.sube) * Math.PI) / 180)))
+    const base = { gira: e.gira ?? -28, sube: e.sube ?? 12, zoom: e.zoom ?? 1, mira: e.mira3d || [0, 0, 0], en: 0 }, ps = [base, ...(e.pasos || [])], vel = e.vel ?? (e.pasos ? 4 : 26)
+    // Para que quepa entero en su hueco (de 0 a 1: izquierda, arriba, derecha, abajo), gire como gire. Visto desde arriba, su fondo también
+    // ocupa a lo alto: manda la cámara más alta del plano
+    const radio = Math.hypot(T.x, T.z) * k * 0.5, al = T.y * k * 0.5, tan = Math.tan((12 * Math.PI) / 180), alturas = ps.map((p) => { const b = (Math.abs(p.sube ?? base.sube) * Math.PI) / 180; return [al * Math.cos(b) + radio * Math.sin(b), radio * Math.cos(b) - al * Math.sin(b), p.zoom ?? base.zoom] })
+    const pie = Math.min(0.9, ctx.zona.abajo / H + 0.03); let hueco, dx, alto, lejos
+    const coloca = (x0, y0, x1, y1) => {
+      hueco = [x0, y0, x1, y1]; dx = 0.5 - (x0 + x1) / 2; alto = e.alto ?? 0.5 - (y0 + y1) / 2
+      lejos = Math.max((radio / (tan * cam.aspect * (x1 - x0))) * 1.12 + radio * 0.35, ...alturas.map(([m, z]) => (m / (tan * (y1 - y0)) + z) * 1.06))
+    }
+    coloca(...({ arriba: [0, 0.37, 1, pie], abajo: [0, 0.1, 1, 0.61], izquierda: [0.46, 0, 0.96, 1], derecha: [0.04, 0, 0.54, 1] }[e.deja] ?? (ctx.movil ? [0, -0.03, 1, 0.97] : [0, 0, 1, 1])))
     // Los colores cambian con una cortina que recorre el producto mientras gira
     const ropa = [{ en: -9, v: e.variante }, ...(e.pasos || []).filter((p) => p.variante !== undefined).map((p) => ({ en: p.en + Math.max(0, (p.mueve ?? 0.9) - 0.65) / 2, v: p.variante }))], viste = await vestidor(gltf, g, ropa.map((x) => x.v)), ancho = Math.hypot(T.x, T.y, T.z) * k * 0.5
     const dibuja = (t) => {
@@ -108,6 +112,22 @@ export default {
     const lapas = (e.puntos || []).map((p) => { const q = lapa(p, ctx); n.append(q.n); const [x, y, z] = p.donde || [0, 0, 1]; return { q, p, v: new THREE.Vector3((x * T.x) / 2, (y * T.y) / 2, (z * T.z) / 2) } })
     return {
       n, d: lapas[0]?.q.n.lastChild, fondo: true, texto: !!lapas.length,
+      /** La letra ya tiene su sitio: el producto se queda con el que deja libre. `letra`, sus cajas; `sub`, dónde empiezan los subtítulos (de 0 a 1).
+       *  Si no le deja ni para verse, dice cuánto le falta a lo alto, para que se encoja ella. */
+      aparta(letra, sub, sea) {
+        let [x0, y0, x1, y1] = hueco; const g = 0.025, en = (i, a, b) => letra.filter((c) => (c[i] + c[i + 2]) / 2 > a && (c[i] + c[i + 2]) / 2 < b)
+        const l = { arriba: () => en(1, 0, 0.6), abajo: () => en(1, 0.4, 1), izquierda: () => en(0, 0, 0.6), derecha: () => en(0, 0.4, 1) }[e.deja]?.() ?? []
+        if (l.length && e.deja === 'arriba') y0 = Math.max(...l.map((c) => c[3])) + g / 2
+        if (l.length && e.deja === 'abajo') y1 = Math.min(...l.map((c) => c[1])) - g / 2
+        if (l.length && e.deja === 'izquierda') x0 = Math.max(...l.map((c) => c[2])) + g
+        if (l.length && e.deja === 'derecha') x1 = Math.min(...l.map((c) => c[0])) - g
+        const falta = l.length && y1 - y0 < 1 ? 0.28 - (Math.min(y1, sub ? sub - g : 1) - y0) : 0
+        if (falta > 0 && !sea) return falta
+        if (x1 - x0 > 0.2 && y1 - y0 > 0.2) coloca(x0, y0, x1, y1)
+        // Los subtítulos no le tapan los pies, salvo que la cámara esté cerca a propósito
+        const suelo = 0.5 - alto + Math.max(...alturas.filter(([, , z]) => z < 1.2).map(([m, q, z]) => m / (tan * (lejos / z - q)) / 2), -1)
+        if (sub && e.alto === undefined && suelo > sub - 0.01 && sub - g - Math.max(y0, 0.1) > 0.2) coloca(x0, Math.max(y0, 0.1), x1, sub - g)
+      },
       pinta(t) {
         const fi = ctx.fin(t, { ...e, queda: e.enPlano || e.queda }), x = parada(ps, t, ['gira', 'sube', 'zoom', 'mira']), en = e.ya ? 1 : ctx.entra(t, 0, 0.6), a = ((x.gira + vel * t + (1 - Math.min(1, en)) * -110) * Math.PI) / 180, b = (x.sube * Math.PI) / 180, d = lejos / x.zoom
         raiz.position.y = (e.flota ? Math.sin(t * 1.6) * 0.035 + 0.12 : 0) + (1 - en) * -0.25; raiz.rotation.y = a

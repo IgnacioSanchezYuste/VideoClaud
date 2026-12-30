@@ -1,10 +1,10 @@
 """Las fotos de cualquier cámara llegan del derecho y con sus colores, y lo que destaca en ellas se separa del fondo: con «relieve» crece más
-que él. También comprueba que las piezas que recortan, oyen y abren las fotos del iPhone están instaladas y conviven.
+que él. Al recortar una foto para el móvil, nadie se queda con la cara cortada por el borde. También comprueba que las piezas que recortan,
+oyen y abren las fotos del iPhone están instaladas y conviven.
 
     python3 editor/pruebas/fotos.py [imagen que se guarda]
 """
 import base64
-import io
 import shutil
 import struct
 import sys
@@ -74,6 +74,20 @@ def ancho_rojo(im: Image.Image) -> float:
     return float(np.sqrt(m.sum()))
 
 
+def caras_enteras(v: Path) -> list[tuple[bool, str]]:
+    """Una foto apaisada con alguien a un lado, recortada para el móvil: se le ve la cara entera. Y si caben los dos, salen los dos."""
+    banco, sale = Path(__file__).resolve().parents[1] / "banco/muestras", []
+    for clip, t, foto in (("noche", 1, "uno.jpg"), ("puente", 0, "dos.jpg")):
+        comun.ffmpeg("-ss", t, "-i", banco / f"{clip}.mp4", "-frames:v", 1, "-vf", f"scale=iw:ih:{medios.EN_JPG}", "-q:v", 2, v / foto)
+    for forma, foto, cuantas in (("9:16", "uno.jpg", 1), ("9:16", "dos.jpg", 1), ("1:1", "dos.jpg", 2)):
+        F = comun.FORMATOS[forma]
+        p = montar.compone("V001", {"formato": forma, "estilo": "impacto", "idioma": "es", "planos": [{"imagen": foto, "dura": 1}], "musica": False, "subtitulos": False})["planos"][0]
+        q = montar._bordes(p, F["ancho"], F["alto"])
+        ve = [round(float(x), 2) for x in montar._se_ve(q[0])] if q else []
+        sale.append((sum(x > 0.97 for x in ve) == cuantas and not any(0.06 < x < 0.97 for x in ve), f"{foto} en {forma}: {cuantas} cara{'s' * (cuantas > 1)} entera{'s' * (cuantas > 1)} y ninguna cortada {ve}"))
+    return sale
+
+
 def main() -> int:
     t0, mal, d = time.time(), [], Path(tempfile.mkdtemp(prefix="vc_fotos_"))
     di = lambda ok, que: (print(("✓ " if ok else "✗ ") + que), ok or mal.append(que))  # noqa: E731
@@ -108,6 +122,8 @@ def main() -> int:
         fs = [Image.open(f).convert("RGB").resize((540, 540)) for f in montar.foto("V001", [0.02, 1.45, 1.52, 2.95], 540, m)]
         sin, con = (ancho_rojo(fs[i + 1]) / ancho_rojo(fs[i]) for i in (0, 2))
         di(1.08 < sin < 1.16 and con > sin + 0.06, f"con relieve la pelota crece más que el fondo: {sin:.2f} sin él, {con:.2f} con él")
+        for ok, que in caras_enteras(v):
+            di(ok, que)
         if len(sys.argv) > 1:
             h = Image.new("RGB", (540 * 4, 540))
             for i, f in enumerate(fs):

@@ -7,7 +7,7 @@ import re
 from pathlib import Path
 
 from . import medios
-from .comun import FIGURA, Fallo, aviso, busca, clips, codigo_de, dos
+from .comun import FIGURA, Fallo, abrevia, aviso, busca, clips, codigo_de, dos
 from .comun import plana as llana
 from .texto import transcribe
 
@@ -379,17 +379,31 @@ def _respira(codigo: str, p: dict) -> None:
         p["a"] = round(a, 3)
 
 
-def _lo_que_dura(m: dict, texto: str, dichas: list[dict]) -> dict:
+def _lectura(texto: str) -> float:
+    """Los segundos que hacen falta para leer un texto que entra con su animación."""
+    return 0.7 + 0.3 * len(texto.replace("*", " ").split())
+
+
+def _da_tiempo(codigo: str, m: dict, p: dict, texto: str) -> bool:
+    """Alarga un plano que va con la música para que dé tiempo a leer lo que lleva. ¿Ha cabido?"""
+    if "pulsos" not in p:
+        return False
+    from . import estilos, montar
+    g = montar.golpe(codigo, m, estilos.resuelve(m["estilo"]))[0]
+    pide = 2 * math.ceil(_lectura(texto) / g / 2 - 0.05)
+    if c := next((x for x in clips(codigo) if x.name == p.get("clip")), None):
+        pide = min(pide, int((medios.datos(c)["dura"] - p.get("de", 0)) / p.get("velocidad", 1) / g))
+    p["pulsos"] = max(p["pulsos"], pide)
+    return _lectura(texto) <= p["pulsos"] * g + 0.1
+
+
+def _lo_que_dura(codigo: str, m: dict, texto: str, dichas: list[dict]) -> dict:
     """Cuánto está puesto el título: lo que se tarda en leerlo, y se va con un corte mejor que a mitad de un plano. Si es lo mismo que se está
     diciendo, no lleva debajo el subtítulo repitiéndolo."""
     ps = [llana(x) for x in texto.replace("*", " ").split()]
-    falta, t, cortes, dicho = 0.7 + 0.3 * len(ps), 0.0, [], None
-    p0 = m["planos"][0]
-    if "pulsos" in p0:  # se lee entero y se va con el corte, aunque la música vaya deprisa
-        if "clip" not in p0:
-            p0["pulsos"] = max(p0["pulsos"], min(8, 2 * math.ceil(falta / 0.92)))
-        if falta <= p0["pulsos"] * 0.46:
-            return {}
+    falta, t, cortes, dicho = _lectura(texto), 0.0, [], None
+    if _da_tiempo(codigo, m, m["planos"][0], texto):  # se lee entero y se va con el corte
+        return {}
     i = next((i for i in range(min(10, len(dichas) - len(ps) + 1)) if [llana(w["t"]) for w in dichas[i : i + len(ps)]] == ps), None) if len(ps) > 1 else None
     for p in m["planos"][:4]:
         if "clip" not in p or "a" not in p:
@@ -417,19 +431,40 @@ def _remata(codigo: str, m: dict, dichas: list[dict]) -> dict:
     else:
         p0 = m["planos"][0]
         detras = "clip" in p0 and bool(dichas) and _cabe_detras(codigo, m)
-        lado = {"pos": "centro", "alinea": "izq", "ancho": 780} if (p0.get("escena") or {}).get("deja") == "izquierda" else {}
-        p0.setdefault("piezas", []).append({"tipo": "titular", "texto": texto, **lado, **_lo_que_dura(m, texto, dichas), **({"detras": True} if detras else {})})
+        p0.setdefault("piezas", []).append({"tipo": "titular", "texto": texto, **_al_lado(m, p0, "arriba"), **_lo_que_dura(codigo, m, texto, dichas), **({"detras": True} if detras else {})})
     if como.get("fijas"):
         m["elementos"] = como["fijas"]
+    cierra, ultimo = {}, m["planos"][-1]
     if como.get("cierre") and not e.get("cta"):
-        m["planos"][-1].setdefault("piezas", []).append({k: v for k, v in como["cierre"].items() if k not in ("al_decir", "hasta_decir", "adelanta", "en")})
-    elif pide := e.get("cta") or p["cta"]:
-        m["planos"][-1].setdefault("piezas", []).append({"tipo": "suscribete", "texto": pide, "pos": "centro"} if len(pide) <= 24 else {"tipo": "rotulo", "texto": pide[:60]})
+        cierra = {k: v for k, v in como["cierre"].items() if k not in ("al_decir", "hasta_decir", "adelanta", "en")}
+    elif pide := " ".join(str(e.get("cta") or p.get("cta") or "").split()):
+        corto = {"tipo": "suscribete", "texto": pide, "pos": "centro" if dichas else "abajo"} | ({"escala": 1.5} if m["formato"] == "16:9" else {})
+        largo = {"tipo": "rotulo", "texto": abrevia(pide, 80)} if dichas else {"tipo": "titular", "texto": _dos_lineas(pide), "tam": 104, "pos": "abajo"} | ({"ancho": 830} if m["formato"] == "9:16" else {})
+        cierra = corto if len(pide) <= 24 else largo
+    elif _es_producto(ultimo) and len(m["planos"]) > 2 and 1 <= len(texto.split()) <= 4:  # un anuncio acaba con el nombre
+        cierra = {"tipo": "titular", "texto": texto}
+    if cierra:
+        ultimo.setdefault("piezas", []).append(cierra | _al_lado(m, ultimo, "abajo"))
+        _da_tiempo(codigo, m, ultimo, str(cierra.get("texto") or ""))
     if dichas:
         m["subtitulos"] = {**(m["subtitulos"] if isinstance(m.get("subtitulos"), dict) else {}), "resaltar": fuertes(dichas)} if m.get("subtitulos") is not False else False
     _intenta(_respira, codigo, m["planos"][-1])
     _a_su_gusto(m, e)
     return m
+
+
+def _es_producto(p: dict) -> bool:
+    return (p.get("escena") or {}).get("tipo") == "producto3d"
+
+
+def _al_lado(m: dict, p: dict, donde: str) -> dict:
+    """Dónde va un texto en un plano con un producto en 3D, que se aparta para dejarle sitio. En los demás planos, donde siempre."""
+    if not _es_producto(p):
+        return {}
+    q, ancho = p["escena"], m["formato"] == "16:9"
+    q["deja"] = "izquierda" if ancho else donde
+    q.pop("zoom", None)
+    return {"pos": "centro", "alinea": "izq", "ancho": 780} if ancho else {"pos": donde} | ({"ancho": 830} if (m["formato"], donde) == ("9:16", "abajo") else {})  # abajo a la derecha van los botones de la red
 
 
 def _intenta(f, *a, si_no=None):
@@ -530,21 +565,21 @@ def primer_corte(video: str, estilo: str | None = None) -> dict:
             n = [4, 2, 2, 4, 2, 2][k % 6]  # una foto se mueve un pelo; un clip ya se mueve solo
             m["planos"].append({"imagen": c.name, "pulsos": n, "encuadre": {"zoom": [1.0, 1.05] if k % 2 else [1.05, 1.0]}} if b is None else {"clip": c.name, "de": b[0], "pulsos": n, "audio": False})
         if en3d:
-            m["planos"] = _giros(en3d[0], m["planos"], "izquierda" if m["formato"] == "16:9" else "arriba")
+            m["planos"] = _giros(en3d[0], m["planos"])
     if not m["planos"]:
         raise Fallo("En los clips no hay nada que se pueda montar solo")
     return _presenta(codigo, _remata(codigo, m, dichas))
 
 
-def _giros(f, otros: list[dict], deja: str) -> list[dict]:
+def _giros(f, otros: list[dict]) -> list[dict]:
     """Un producto en 3D como en un anuncio: entero, desde arriba, por detrás (o en sus otros colores) y otra vez entero para acabar. Lo demás
-    que haya va en medio. La cámara, despacio, y en el primero queda sitio para el título."""
+    que haya va en medio. La cámara, despacio."""
     from . import vistas
     plano = lambda n, **k: {"escena": {"tipo": "producto3d", "modelo": f.name, **k}, "pulsos": n}
     vs = vistas.ficha_figura(f)["variantes"][:3]
     medio = [plano(4, gira=55, sube=26, zoom=1.05, vel=-9, ya=True), plano(2 * len(vs), gira=-30, sube=10, vel=8, ya=True, pasos=[{"en": 0.25 + 0.75 * i, "variante": v} for i, v in enumerate(vs)]) if len(vs) > 1 else plano(4, gira=150, sube=8, vel=12, ya=True)]
     k = -(-len(otros) // 2)
-    return [plano(4, gira=-42, sube=8, deja=deja, pasos=[{"en": 0.1, "gira": 18, "mueve": 2.0}]), *otros[:k], medio[0], *otros[k:], medio[1], plano(4, gira=-24, sube=8, zoom=0.92, vel=9, ya=True)]
+    return [plano(4, gira=-42, sube=8, pasos=[{"en": 0.1, "gira": 18, "mueve": 2.0}]), *otros[:k], medio[0], *otros[k:], medio[1], plano(4, gira=-24, sube=8, zoom=0.92, vel=9, ya=True)]
 
 
 def _presenta(codigo: str, m: dict) -> dict:

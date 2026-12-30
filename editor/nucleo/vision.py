@@ -63,7 +63,7 @@ def _tmp() -> Path:
 
 def caras(ruta: Path) -> list[list]:
     """[[t, [[x, y, alto, ancho, seguridad], …]], …], cinco veces por segundo (menos si dura mucho). Medidas de 0 a 1 sobre el clip."""
-    s = sitio().trabajo / "vistas" / f"caras_{ruta.stem}_{huella(2, huella_archivo(ruta))}.json"
+    s = sitio().trabajo / "vistas" / f"caras_{ruta.stem}_{huella(3 if medios.es_foto(ruta) else 2, huella_archivo(ruta))}.json"
     if not s.exists():
         with solo_uno(s):
             if not s.exists():
@@ -77,7 +77,8 @@ def _caras(ruta: Path, s: Path) -> None:
     try:
         dura = medios.datos(ruta)["dura"]
         v = 1 if medios.es_foto(ruta) or dura > 1800 else 2 if dura > 600 else 5  # de una charla de una hora no hacen falta 18.000 fotogramas
-        ffmpeg("-i", medios.derecha(ruta), "-vf", f"fps={v}:start_time=0,scale='if(gt(iw,ih),960,-2)':'if(gt(iw,ih),-2,960)':{medios.EN_JPG}", "-q:v", 4, d / "%05d.jpg")
+        ritmo = "" if medios.es_foto(ruta) else f"fps={v}:start_time=0,"  # de una foto, `fps` no saca nada en casi ningún ffmpeg
+        ffmpeg("-i", medios.derecha(ruta), "-vf", f"{ritmo}scale='if(gt(iw,ih),960,-2)':'if(gt(iw,ih),-2,960)':{medios.EN_JPG}", "-q:v", 4, d / "%05d.jpg")
         _node("caras", {"carpeta": str(d), "salida": str(d) + ".sale.json"})
         r = lee(Path(str(d) + ".sale.json"))
         escribe(s, [[round((int(f[:5]) - 1) / v, 2), c] for f, c in sorted(r.items())])

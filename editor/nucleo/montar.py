@@ -166,10 +166,8 @@ def _tapa(codigo: str, p: dict) -> None:
     p["a"] = min(d, p["de"] + largo)
 
 
-def _al_pulso(codigo: str, m: dict, est: dict) -> dict:
-    """Los planos con «pulsos» (un corte por golpe de música) pasan a segundos, y la música se queda en ese tempo."""
-    if not any("pulsos" in p for p in m.get("planos") or []):
-        return m
+def golpe(codigo: str, m: dict, est: dict) -> tuple[float, dict]:
+    """Los segundos que hay entre dos golpes de la música de un montaje, y esa música."""
     mu = {**est["musica"], **(m["musica"] if isinstance(m.get("musica"), dict) else {})}
     if mu.get("archivo"):
         r = musica.ritmo(busca(codigo, mu["archivo"]))
@@ -177,7 +175,15 @@ def _al_pulso(codigo: str, m: dict, est: dict) -> dict:
         mu.setdefault("de", r["primero"])
     else:
         bpm = mu["bpm"] = float(mu.get("bpm") or sum(musica.GENEROS[mu["genero"]]["bpm"]) / 2)
-    return {**m, "musica": mu if m.get("musica") is not False else False, "planos": [{**{k: v for k, v in p.items() if k != "pulsos"}, "dura": p["pulsos"] * 60 / bpm} if "pulsos" in p else p for p in m["planos"]]}
+    return 60 / bpm, mu
+
+
+def _al_pulso(codigo: str, m: dict, est: dict) -> dict:
+    """Los planos con «pulsos» (un corte por golpe de música) pasan a segundos, y la música se queda en ese tempo."""
+    if not any("pulsos" in p for p in m.get("planos") or []):
+        return m
+    g, mu = golpe(codigo, m, est)
+    return {**m, "musica": mu if m.get("musica") is not False else False, "planos": [{**{k: v for k, v in p.items() if k != "pulsos"}, "dura": p["pulsos"] * g} if "pulsos" in p else p for p in m["planos"]]}
 
 
 def situa(e: dict, planos: list[dict], total: float, dicho: list[dict] | None = None) -> dict:
@@ -331,11 +337,21 @@ def _foto(p: dict, est: dict, F: dict) -> None:
         elif not solo:
             aviso(f"Plano {p['n']}: en {p['ruta'].name} no destaca nada con claridad, así que va sin relieve")
     if foto and not {"x", "y", "sigue", "puntos"} & set(enc):
-        caras = max((c for _, cs in vision.caras(p["ruta"]) for c in cs), key=lambda c: c[2] * c[4], default=None)
-        mira = (*caras[:2], 0.4) if caras else (*capas_["centro"], 0.5) if p.get("capas_") else None
+        d = medios.datos(p["ruta"])
+        caras = sorted((c for _, cs in vision.caras(p["ruta"]) for c in cs), key=lambda c: -c[2] * c[4])
+        if not caras and not p.get("capas_") and not 0.87 < d["ancho"] * F["alto"] / (d["alto"] * F["ancho"]) < 1.15:  # hay que recortarla: que no se corte lo que destaca
+            try:
+                capas_ = capas_ or vision.capas(p["ruta"])
+            except (Fallo, OSError):
+                pass
+        mira = (*caras[0][:2], 0.4) if caras else (*capas_["centro"], 0.5) if capas_ else None
         if mira:
-            d, z = medios.datos(p["ruta"]), float(np.mean(enc.get("zoom", 1)))
+            z = float(np.mean(enc.get("zoom", 1)))
             esc = max(F["ancho"] / d["ancho"], F["alto"] / d["alto"]) * z
+            grupo = [c for c in caras if c[2] > caras[0][2] * 0.5 and c[4] > 0.4]
+            izq, der = min((c[0] - c[3] for c in grupo), default=0), max((c[0] + c[3] for c in grupo), default=0)
+            if len(grupo) > 1 and der - izq < F["ancho"] / (d["ancho"] * esc):  # caben todos: el grupo en medio
+                mira = ((izq + der) / 2, *mira[1:])
             for k, m, sitio_, L, lado in (("x", mira[0], 0.5, d["ancho"] * esc, F["ancho"]), ("y", mira[1], mira[2], d["alto"] * esc, F["alto"])):
                 if L - lado > 4:
                     enc[k] = round(float(np.clip((m * L - sitio_ * lado) / (L - lado), 0, 1)), 3)
@@ -885,10 +901,10 @@ def _encuadra(p: dict, F: dict) -> None:
         p["pedia"] = [round(quiere, 2), tope]
         enc |= {"zoom": [min(x, tope) for x in z] if isinstance(z, list) else min(z, tope)} | ({"puntos": [[q[0], min(q[1], tope), *q[2:]] for q in enc["puntos"]]} if "puntos" in enc else {})
     p["encuadre"] = enc
-    if "clip" in p and not {"sigue", "puntos"} & set(enc) and d["ancho"] * H > d["alto"] * W * 1.03:
+    if ("clip" in p or medios.es_foto(p["ruta"])) and not {"sigue", "puntos"} & set(enc) and d["ancho"] * H > d["alto"] * W * 1.03:
         if "x" in enc:
             enc["x"] = _sin_cortar(p, W, H)
-        else:
+        elif "clip" in p:
             a, b = sorted(fuente(p, np.array([0, p["nf"] / FPS])))
             veces = [bool(cs) for t, cs in vision.caras(p["ruta"]) if a - 0.15 <= t <= b + 0.15]
             if veces and np.mean(veces) > 0.4:

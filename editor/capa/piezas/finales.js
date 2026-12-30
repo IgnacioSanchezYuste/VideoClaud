@@ -18,8 +18,11 @@ export default {
   },
   /** El botón de seguir, que se pulsa solo. */
   async suscribete(e, ctx) {
-    const { n, d } = ctx.caja(e, 'suscr', { pos: 'abajo' }), en = ctx.idioma === 'en', b = crea('boton', `<span class="a_">${rico(e.texto || (en ? 'Follow' : 'Seguir'))}</span><span class="b_">${rico(e.hecho || (en ? 'Following' : 'Siguiendo'))}</span>`), c = crea('cursor_'); c.append(await ctx.icono('mouse-pointer-2')); b.append(c); d.append(b); const cl = e.clic ?? 0.85
-    return { n, d, texto: true, pinta(t) { const f = ctx.aparece(d, e, t, { desde: 0.5 }), k = curva.suave5(rampa(t, 0.3, cl - 0.05)), p = t >= cl && t < cl + 0.16 ? 0.93 : 1, h = t >= cl + 0.06; b.classList.toggle('hecho', h); b.style.transform = `scale(${p})`; c.style.transform = `translate(${pon(mezcla(260, 0, k), 1)}px,${pon(mezcla(260, 0, k), 1)}px) scale(${p})`; c.style.opacity = t > cl + 0.5 ? 1 - rampa(t, cl + 0.5, cl + 0.8) : lim(k * 6); return f + pon(k, 3) + p + h + pon(c.style.opacity) } }
+    const pone = e.texto || (ctx.idioma === 'en' ? 'Follow' : 'Seguir')
+    // al pulsarlo solo cambia lo que cambia de verdad en las redes: «Pídelo en la web» se queda como está
+    const luego = e.hecho || [[/^\W*(seguir|s[ií]gue)/i, 'Siguiendo'], [/^\W*suscr/i, 'Suscrito'], [/^\W*follow/i, 'Following'], [/^\W*subscr/i, 'Subscribed']].find(([q]) => q.test(pone))?.[1]
+    const { n, d } = ctx.caja(e, 'suscr', { pos: 'abajo' }), b = crea('boton', `<span class="a_">${rico(pone)}</span><span class="b_">${rico(luego || '')}</span>`), c = crea('cursor_'); c.append(await ctx.icono('mouse-pointer-2')); b.append(c); d.append(b); const cl = e.clic ?? 0.85
+    return { n, d, texto: true, pinta(t) { const f = ctx.aparece(d, e, t, { desde: 0.5 }), k = curva.suave5(rampa(t, 0.3, cl - 0.05)), p = t >= cl && t < cl + 0.16 ? 0.93 : 1, h = !!luego && t >= cl + 0.06; b.classList.toggle('hecho', h); b.style.transform = `scale(${p})`; c.style.transform = `translate(${pon(mezcla(260, 0, k), 1)}px,${pon(mezcla(260, 0, k), 1)}px) scale(${p})`; c.style.opacity = t > cl + 0.5 ? 1 - rampa(t, cl + 0.5, cl + 0.8) : lim(k * 6); return f + pon(k, 3) + p + h + pon(c.style.opacity) } }
   },
   /** Barra de avance, entera o por partes. */
   barra(e, ctx) {

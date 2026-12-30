@@ -529,6 +529,22 @@ window.preparar = async (datos, video) => {
     for (const v of bajo) if (!px(v)) pon_(v, () => y0 + (hA + hb + g) * s)
   }
 
+  // ---- Un producto en 3D se coloca en lo que la letra de su plano deja libre de verdad, sea del tamaño que sea
+  const tintaDe = (v) => { // lo que se ve de una pieza: su letra y lo que lleva fondo, sin el aire de los renglones
+    const fondos = [...v.d.querySelectorAll('*')].filter((x) => { const c = getComputedStyle(x); return c.backgroundImage !== 'none' || !/^(transparent|rgba\(.*, 0\))$/.test(c.backgroundColor) }).map(cajaDe).filter((c) => c[2] > c[0])
+    const l = [...letraDe(v.d), ...fondos]
+    return l.length ? [0, 1, 2, 3].map((i) => Math[i < 2 ? 'min' : 'max'](...l.map((c) => c[i]))) : cajaDe(v.d)
+  }
+  for (const p of planos) {
+    if (!p.vivo?.aparta) continue
+    const suya = vivos.filter((v) => v !== p.vivo && v.texto && v.d && !v.e.detras && !ENCIMA.has(v.e.tipo) && planoDe(v.e) === p)
+    const cajas = () => suya.map(tintaDe).filter((c) => c[3] - c[1] > 4).map(([a, b, c, d]) => [a / W, b / H, c / W, d / H]), sub = conSub(p.vivo.e) ? ySub(p) / H : 0
+    const l = cajas(), falta = p.vivo.aparta(l, sub); if (!falta) continue
+    const s = Math.max(0.5, 1 - falta / (Math.max(...l.map((c) => c[3])) - Math.min(...l.map((c) => c[1]))))
+    for (const v of suya) v.d.style.zoom = (parseFloat(v.d.style.zoom) || 1) * s
+    p.vivo.aparta(cajas(), sub, true)
+  }
+
   // ---- Letra suelta encima del vídeo: donde no contrasta con lo que hay detrás, se aclara lo justo y se pone una penumbra suave debajo
   const tramosDe = (v) => { // trozos de letra sin fondo ni contorno propios: [el nodo que les da el color, su color, sus cajas, el cuerpo]
     const salen = new Map(), w = document.createTreeWalker(v.d, NodeFilter.SHOW_TEXT)
