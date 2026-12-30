@@ -1,17 +1,22 @@
 """Leer clips: datos, sonido y fotogramas."""
 from __future__ import annotations
 
+import io
 import json
 from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
 
-from .comun import FOTO, SR, corre, huella_archivo
+from .comun import FOTO, SR, Fallo, a_medias, acaba, corre, dos, huella, huella_archivo, sitio
 
 
 @lru_cache(maxsize=None)
 def _datos(ruta: str, _huella: str) -> dict:
+    if es_foto(Path(ruta)):
+        from PIL import Image
+        with Image.open(derecha(Path(ruta))) as im:
+            return {"dura": 0.04, "audio": False, "video": True, "ancho": im.width, "alto": im.height, "giro": 0, "fps": 25.0, "codec": "foto", "hdr": False, "matriz": None, "rango": None}
     d = json.loads(corre(["ffprobe", "-v", "error", "-show_format", "-show_streams", "-of", "json", ruta]).stdout)
     v = next((s for s in d["streams"] if s["codec_type"] == "video" and not s.get("disposition", {}).get("attached_pic")), None)
     a = next((s for s in d["streams"] if s["codec_type"] == "audio"), None)
@@ -59,9 +64,67 @@ def es_foto(p: Path) -> bool:
     return p.suffix.lower() in FOTO
 
 
+@lru_cache(maxsize=1024)
+def _derecha(ruta: str, h: str, donde: str) -> str:
+    from PIL import Image, ImageCms, ImageOps
+    p, base = Path(ruta), Path(donde) / f"foto_{Path(ruta).stem}_{huella(1, h)}"
+    if ya := next((x for x in (Path(f"{base}.jpg"), Path(f"{base}.png")) if x.exists()), None):
+        return str(ya)
+    Image.MAX_IMAGE_PIXELS = 500_000_000  # las panorámicas del móvil pasan del tope de serie
+    if p.suffix.lower() in (".heic", ".heif"):
+        try:
+            from pi_heif import register_heif_opener
+            register_heif_opener()
+        except ImportError:
+            pass
+    try:
+        with Image.open(p) as im:
+            icc, giro = im.info.get("icc_profile"), im.getexif().get(0x0112, 1)
+            perfil = None
+            if icc:
+                try:
+                    perfil = ImageCms.ImageCmsProfile(io.BytesIO(icc))
+                    perfil = None if "srgb" in ImageCms.getProfileDescription(perfil).lower() else perfil
+                except ImageCms.PyCMSError:
+                    perfil = None
+            if p.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp", ".avif") and im.mode in ("RGB", "RGBA", "L", "LA", "P", "PA", "1") and giro in (None, 0, 1) and not perfil and max(im.size) <= 6000:
+                return ruta
+            im = ImageOps.exif_transpose(im)
+            if im.mode.startswith("I;16"):
+                im = Image.fromarray((np.asarray(im, np.uint16) >> 8).astype(np.uint8))
+            alfa = im.convert("RGBA").getchannel("A") if im.mode in ("RGBA", "LA", "PA", "P") else None
+            if perfil:
+                try:
+                    im = ImageCms.profileToProfile(im if im.mode in ("RGB", "CMYK", "L") else im.convert("RGB"), perfil, ImageCms.createProfile("sRGB"), outputMode="RGB")
+                except ImageCms.PyCMSError:
+                    pass
+            im = im.convert("RGB")
+            if alfa and alfa.getextrema()[0] < 250:
+                im.putalpha(alfa)
+            im.thumbnail((5000, 5000))
+            sale = Path(f"{base}.{'png' if im.mode == 'RGBA' else 'jpg'}")
+            sale.parent.mkdir(parents=True, exist_ok=True)
+            tmp = a_medias(sale)
+            im.info.clear()
+            im.save(tmp, **({} if im.mode == "RGBA" else {"quality": 95, "subsampling": 0}))
+            acaba(tmp, sale)
+            return str(sale)
+    except (OSError, SyntaxError, ValueError) as e:
+        if p.suffix.lower() in (".heic", ".heif"):
+            raise Fallo(dos(f"No sé abrir {p.name}, que es una foto HEIC de iPhone. Guárdala en JPG o, en el iPhone, elige Ajustes › Cámara › Formatos › «Más compatible»",
+                            f"I can't open {p.name}, an iPhone HEIC photo. Save it as JPG or, on the iPhone, choose Settings › Camera › Formats › “Most Compatible”")) from e
+        raise Fallo(dos(f"{p.name} no se puede abrir: parece que está rota", f"{p.name} can't be opened: it looks damaged")) from e
+
+
+def derecha(p: Path) -> Path:
+    """La foto lista para usar: del derecho, con colores normales y en un formato que abre cualquiera. Los móviles las guardan giradas, en
+    HEIC y con colores ampliados. Si ya está bien, es ella misma."""
+    return Path(_derecha(str(p), huella_archivo(p), str(sitio().trabajo / "vistas"))) if es_foto(p) else p
+
+
 def transparente(p: Path) -> bool:
     from PIL import Image
-    with Image.open(p) as im:
+    with Image.open(derecha(p)) as im:
         return im.mode in ("RGBA", "LA", "PA") and im.convert("RGBA").getextrema()[3][0] < 255
 
 

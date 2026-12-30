@@ -1,12 +1,27 @@
 # Jugadas: momentos que se recuerdan
 
-Un vídeo necesita **una** grande y, como mucho, dos pequeñas. Elige la que salga de la historia, no la más vistosa. Cámbiala hasta que sea de ese vídeo: los números, las palabras y los segundos de aquí son de ejemplo.
+Un vídeo necesita **una**. Elige la que salga de la historia, no la más vistosa, y cámbiala hasta que sea de ese vídeo: los números, las palabras y los segundos de aquí son de ejemplo. Una jugada se entiende sin explicarla: si alguien puede preguntar «¿y eso qué ha sido?», quítala.
+
+## Quién es, en dos segundos
+La más útil y la que más se olvida. La persona, quieta y entera, y al lado quién es y qué le pasa. A partir de ahí se puede contar cualquier cosa.
+
+```json planos
+[{"clip": "yo.mp4", "de": 0.4, "a": 3.0, "encuadre": {"sigue": "cara"},
+  "piezas": [{"tipo": "nombre", "nombre": "Luis, 34 años", "cargo": "Ayer le cerraron el taller", "en": 0.3, "dura": 2.4}]}]
+```
+
+## Los dos en pantalla
+Una conversación se sigue si se ve a quien habla y a quien escucha. Uno arriba y otro abajo, cada uno con su nombre la primera vez.
+
+```json planos
+[{"clip": "yo.mp4", "de": 0.5, "a": 4.0, "encuadre": {"sigue": "cara"}, "abajo": {"clip": "yo.mp4", "de": 5.5, "encuadre": {"sigue": "cara"}}}]
+```
 
 ## El título detrás de la persona
 Para el principio. La persona tapa parte de las letras y parece que está dentro de ellas.
 
 ```json planos
-[{"clip": "yo.mp4", "de": 0.4, "a": 2.8, "encuadre": {"sigue": "cara", "zoom": [1.0, 1.07], "movimiento": "empuje"},
+[{"clip": "yo.mp4", "de": 0.4, "a": 2.8, "encuadre": {"sigue": "cara"},
   "piezas": [{"tipo": "titular", "texto": "NADIE ME\n*AVISÓ*", "en": 0, "detras": true}]}]
 ```
 Dos líneas cortas, de 4 a 9 letras. El plano, medio o más abierto: con la cara muy cerca no queda sitio. El programa busca solo la altura a la que se lee.
@@ -16,9 +31,9 @@ La imagen se congela en el gesto más raro, la persona se recorta como una pegat
 
 ```json planos
 [{"clip": "yo.mp4", "de": 1.0, "a": 2.6, "encuadre": {"sigue": "cara"}},
- {"clip": "yo.mp4", "de": 2.6, "congela": true, "dura": 1.9, "entra": {"tipo": "parpadeo"}, "persona": {"fondo": "fuera", "borde": 14}, "encuadre": {"sigue": "cara", "zoom": [1.0, 1.1], "movimiento": "golpe"},
+ {"clip": "yo.mp4", "de": 2.6, "congela": true, "dura": 1.9, "persona": {"fondo": "fuera", "borde": 14}, "encuadre": {"sigue": "cara"},
   "piezas": [{"tipo": "titular", "texto": "LUIS\n*34 AÑOS*", "en": 0.1, "detras": true}, {"tipo": "rotulo", "texto": "Aún no lo sabe", "en": 0.8, "pos": "abajo"}]},
- {"clip": "yo.mp4", "de": 2.6, "a": 4.4, "encuadre": {"sigue": "cara", "zoom": 1.2}}]
+ {"clip": "yo.mp4", "de": 2.6, "a": 4.4, "encuadre": {"sigue": "cara"}}]
 ```
 Calla la música mientras está congelado: `{"plano": 2, "pasa": "calla", "dura": 1.8}` en `musica.partes`.
 
@@ -32,13 +47,13 @@ La etiqueta va pegada a su cabeza y se mueve con ella, como si estuviera en la e
 Luce cuando la persona se mueve y la cámara no: aquí, sin `sigue` en el `encuadre`.
 
 ## El silencio
-Lo más fuerte del vídeo se dice sin música, muy cerca y sin nada en pantalla. Funciona porque todo lo demás hacía ruido.
+Lo más fuerte del vídeo se dice sin música, más cerca y sin nada en pantalla. Es el único acercamiento de todo el vídeo; por eso se nota.
 
 ```json montaje
 {"estilo": "impacto", "planos": [
   {"clip": "yo.mp4", "de": 0.5, "a": 3.0, "encuadre": {"sigue": "cara"}},
-  {"clip": "yo.mp4", "de": 3.0, "a": 5.4, "encuadre": {"sigue": "cara", "zoom": [1.45, 1.55]}, "look": "bn", "subtitulos": false},
-  {"clip": "yo.mp4", "de": 5.4, "a": 7.5, "encuadre": {"sigue": "cara"}, "entra": "fuerte"}],
+  {"clip": "yo.mp4", "de": 3.0, "a": 5.4, "encuadre": {"sigue": "cara", "zoom": 1.22}},
+  {"clip": "yo.mp4", "de": 5.4, "a": 7.5, "encuadre": {"sigue": "cara"}}],
  "musica": {"partes": [{"plano": 2, "pasa": "calla", "dura": 2.4}, {"plano": 3, "pasa": "fuerte"}]}}
 ```
 
@@ -48,7 +63,7 @@ Un golpe de medio segundo entre dos planos, sin subtítulo. Una vez por vídeo; 
 ```json planos
 [{"clip": "yo.mp4", "de": 0.5, "a": 2.4, "encuadre": {"sigue": "cara"}},
  {"escena": {"tipo": "palabra", "texto": "*CERO*", "tono": "acento"}, "dura": 0.6},
- {"clip": "yo.mp4", "de": 2.4, "a": 4.0, "encuadre": {"sigue": "cara", "zoom": 1.3}}]
+ {"clip": "yo.mp4", "de": 2.4, "a": 4.0, "encuadre": {"sigue": "cara"}}]
 ```
 
 ## Todo se apaga menos la persona
@@ -56,7 +71,7 @@ En la palabra clave el fondo se queda en blanco y negro y la persona sigue en co
 
 ```json planos
 [{"clip": "yo.mp4", "de": 0.5, "a": 2.4, "encuadre": {"sigue": "cara"}},
- {"clip": "yo.mp4", "de": 2.4, "a": 4.6, "persona": "gris", "encuadre": {"sigue": "cara", "zoom": [1.0, 1.15], "movimiento": "golpe"}}]
+ {"clip": "yo.mp4", "de": 2.4, "a": 4.6, "persona": "gris", "encuadre": {"sigue": "cara"}}]
 ```
 
 ## La cabeza se sale del cuadro
@@ -74,7 +89,7 @@ Habla, el vídeo se aparta, la línea sube o se hunde mientras sigue hablando, y
 [{"clip": "yo.mp4", "de": 0.5, "a": 2.0, "encuadre": {"sigue": "cara"}},
  {"clip": "yo.mp4", "de": 2.0, "a": 6.0, "encuadre": {"sigue": "cara"}, "marco": "abajo",
   "piezas": [{"tipo": "linea", "titulo": "Visitas al día", "datos": [210, 190, 230, 205, 980, 1450], "etiquetas": ["L", "M", "X", "J", "V", "S"], "notas": [{"i": 4, "t": "El vídeo de la luz"}], "en": 0.2, "dibuja": 2.6}]},
- {"clip": "yo.mp4", "de": 6.0, "a": 7.6, "encuadre": {"sigue": "cara", "zoom": 1.35}}]
+ {"clip": "yo.mp4", "de": 6.0, "a": 7.6, "encuadre": {"sigue": "cara"}}]
 ```
 Los datos, de verdad y con su fuente. Si no los hay, no hay gráfica.
 
@@ -109,21 +124,21 @@ Cuatro o cinco pistas en un tablón, unidas con hilo rojo según se nombran, y a
 ```
 
 ## Al ritmo
-Planos muy cortos que caen en los golpes de la música: 4, 2, 2, 1, 1, 1, 1 y uno largo para respirar. Para enseñar un sitio, un producto, un antes y después o una semana entera en seis segundos.
+Planos cortos que caen en los golpes de la música: 4, 2, 2, 2, 2 y uno largo para respirar. Para enseñar un sitio, un producto, un antes y después o una semana entera en seis segundos, cuando nadie habla. El ritmo lo dan los cortes: la cámara, quieta. En cada plano, una sola cosa y grande, que se reconozca al momento.
 
 ```json montaje
 {"estilo": "bruto", "musica": {"genero": "percusion", "vol": -4}, "planos": [
-  {"clip": "mesa.mp4", "de": 0.5, "pulsos": 4, "encuadre": {"zoom": [1.0, 1.1], "movimiento": "empuje"}, "audio": false},
-  {"clip": "andando.mp4", "de": 1, "pulsos": 2, "encuadre": {"zoom": 1.3}, "audio": false}, {"imagen": "foto.jpg", "pulsos": 2, "encuadre": {"zoom": [1.2, 1.0]}},
-  {"clip": "mesa.mp4", "de": 3, "pulsos": 1, "encuadre": {"zoom": 1.5}, "audio": false}, {"clip": "andando.mp4", "de": 3, "pulsos": 1, "audio": false}, {"imagen": "antigua.jpg", "pulsos": 1}, {"clip": "mesa.mp4", "de": 5, "pulsos": 1, "audio": false},
-  {"clip": "andando.mp4", "de": 5, "pulsos": 6, "velocidad": 0.5, "encuadre": {"zoom": [1.15, 1.0]}, "audio": false, "piezas": [{"tipo": "titular", "texto": "TODO EN\n*UN DÍA*", "en": 0}]}]}
+  {"clip": "mesa.mp4", "de": 0.5, "pulsos": 4, "audio": false, "piezas": [{"tipo": "titular", "texto": "TODO EN\n*UN DÍA*", "en": 0}]},
+  {"clip": "andando.mp4", "de": 1, "pulsos": 2, "audio": false}, {"imagen": "foto.jpg", "pulsos": 2, "encuadre": {"zoom": [1.05, 1.0]}},
+  {"clip": "mesa.mp4", "de": 3, "pulsos": 2, "audio": false}, {"imagen": "antigua.jpg", "pulsos": 2},
+  {"clip": "andando.mp4", "de": 5, "pulsos": 6, "velocidad": 0.5, "audio": false}]}
 ```
 
 ## Frenar justo ahí
 El plano va a su velocidad, frena en el gesto (el salto, la gota, el portazo) y vuelve a arrancar.
 
 ```json planos
-[{"clip": "andando.mp4", "de": 1, "velocidad": [[0, 1.6], [0.7, 1.6], [0.85, 0.25], [2.0, 0.25], [2.2, 2]], "dura": 2.8, "encuadre": {"zoom": [1.0, 1.12]}}]
+[{"clip": "andando.mp4", "de": 1, "velocidad": [[0, 1.6], [0.7, 1.6], [0.85, 0.25], [2.0, 0.25], [2.2, 2]], "dura": 2.8}]
 ```
 
 ## Rebobinar
@@ -136,10 +151,10 @@ El plano va a su velocidad, frena en el gesto (el salto, la gota, el portazo) y 
 ```
 
 ## Entrar en una foto
-Una sola foto da para tres planos si la cámara sabe a dónde va: el conjunto, el detalle y la cara.
+Una sola foto da para dos planos si la cámara sabe a dónde va: primero entera, que se vea qué es; luego, despacio, al detalle del que se habla.
 
 ```json planos
-[{"imagen": "foto.jpg", "dura": 4.5, "encuadre": {"puntos": [[0, 1.0, 0.5, 0.5], [1.4, 1.0, 0.5, 0.5], [2.2, 2.1, 0.5, 0.3], [4.5, 2.3, 0.5, 0.32]]}, "piezas": [{"tipo": "marca", "forma": "circulo", "x": 540, "y": 860, "w": 460, "h": 460, "en": 2.5}]}]
+[{"imagen": "foto.jpg", "dura": 5, "encuadre": {"puntos": [[0, 1.0, 0.5, 0.5], [1.8, 1.0, 0.5, 0.5], [3.4, 1.6, 0.5, 0.3], [5, 1.6, 0.5, 0.3]]}, "piezas": [{"tipo": "marca", "forma": "circulo", "x": 540, "y": 860, "w": 460, "h": 460, "en": 3.4}]}]
 ```
 
 ## Antes y después, con la cortina
@@ -153,7 +168,7 @@ La cortina no va de lado a lado sin más: amaga, vuelve y entonces lo enseña.
 En 3D y sincronizado: dice «la tapa» y la cámara va a la tapa.
 
 ```json planos
-[{"escena": {"tipo": "producto3d", "modelo": "producto.glb", "gira": -30, "zoom": 1, "pasos": [{"en": 0.2, "gira": 20, "zoom": 1.1, "mueve": 1.6}, {"en": 2.2, "gira": 70, "sube": 18, "zoom": 1.7, "mira": [0, 0.6, 0], "mueve": 1.2}], "puntos": [{"t": "Tapa de acero", "sub": "No gotea", "donde": [0, 0.9, 0], "en": 3}]}, "dura": 5}]
+[{"escena": {"tipo": "producto3d", "modelo": "producto.glb", "gira": -30, "zoom": 1, "pasos": [{"en": 0.2, "gira": 20, "zoom": 1.1, "mueve": 1.6}, {"en": 2.2, "gira": 60, "sube": 12, "zoom": 1.35, "mira": [0, 0.6, 0], "mueve": 1.6}], "puntos": [{"t": "Tapa de acero", "sub": "No gotea", "donde": [0, 0.9, 0], "en": 3}]}, "dura": 5}]
 ```
 
 ## Un color por golpe de música
@@ -174,8 +189,8 @@ Una captura dentro de un móvil, con el dedo tocando y la cámara acercándose a
 Dos personajes con una sola persona: cada uno, a un lado del encuadre, con otro color de subtítulo y otro tono de imagen. Para objeciones: «ya, pero es que yo no tengo tiempo».
 
 ```json planos
-[{"clip": "yo.mp4", "de": 0.5, "a": 2.3, "encuadre": {"zoom": 1.35, "x": 0.3, "y": 0.3}, "quien": 1},
- {"clip": "yo.mp4", "de": 2.3, "a": 4.0, "encuadre": {"zoom": 1.35, "x": 0.7, "y": 0.3}, "quien": 2, "look": "frio"}]
+[{"clip": "yo.mp4", "de": 0.5, "a": 2.3, "encuadre": {"zoom": 1.2, "x": 0.3, "y": 0.3}, "quien": 1},
+ {"clip": "yo.mp4", "de": 2.3, "a": 4.0, "encuadre": {"zoom": 1.2, "x": 0.7, "y": 0.3}, "quien": 2, "look": "frio"}]
 ```
 
 ## El bucle

@@ -23,11 +23,11 @@ def preparar(baja: bool = True) -> int:
         di(("✓ " if ok else "✗ ") + que + ("" if ok else f" → {arreglo}"))
     for x in ("ffmpeg", "ffprobe", "node"):
         linea(bool(shutil.which(x)), x, dos(f"instala {x}", f"install {x}"))
-    prueba = [sys.executable, "-c", "import numpy, PIL, sherpa_onnx"]
+    prueba, resto = ([sys.executable, "-c", f"import {x}"] for x in ("numpy, PIL, sherpa_onnx", "onnxruntime, pi_heif"))
     ok = subprocess.run(prueba, capture_output=True).returncode == 0
-    if not ok:
+    if not ok or subprocess.run(resto, capture_output=True).returncode:
         di(dos("Instalando lo que falta de Python…", "Installing the missing Python packages…"))
-        subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--disable-pip-version-check", "--root-user-action=ignore", "-r", str(APP / "editor/requisitos.txt")], check=False)
+        subprocess.run([sys.executable, str(APP / "editor/instalar.py")], check=False)
         ok = subprocess.run(prueba, capture_output=True).returncode == 0
     linea(ok, "Python: numpy, pillow, sherpa-onnx", "pip install -r editor/requisitos.txt")
     if not (APP / "node_modules/playwright").exists() and shutil.which("npm"):
@@ -237,7 +237,7 @@ def main(argv: list[str] | None = None) -> int:
     orden("frases", "lo que se dice en el vídeo ya montado, frase a frase y con su segundo")
     orden("foto", "cómo queda en unos segundos concretos, sin hacer el vídeo", ("tiempos", {"nargs": "+", "type": float}))
     orden("montar", "hace el vídeo", ("--rapido", si), ("--formato", {"choices": list(FORMATOS)}))
-    orden("revisar", "control de calidad y hojas para mirarlo", ("--rapido", si))
+    orden("revisar", "control de calidad, hojas para mirarlo y alguien que lo ve sin saber nada", ("--rapido", si), ("--fuera", si), ("--siempre", si))
     orden("portada", "saca la portada", ("--en", num), ("--texto", {}), ("--formato", {"choices": list(FORMATOS)}))
     orden("entregar", "final, revisión, portada, subtítulos y textos a publicar/", ("--formatos", {"help": "1:1,16:9…"}), ("--igual", {"action": "store_true", "help": "aunque la revisión encuentre fallos: solo si lo pide la persona"}))
     orden("subtitulos", "los subtítulos en un archivo aparte", ("--ext", {"choices": ["srt", "vtt"], "default": "srt"}))
@@ -383,9 +383,9 @@ def _haz(a) -> int | None:
         monta(v, a.rapido, formato=a.formato, avance=avance)
     elif o == "revisar":
         from . import revisar
-        r = revisar.revisa(v, a.rapido)
+        r = revisar.revisa(v, a.rapido, True if a.fuera else None)
         revisar.cuenta(v, r)
-        return 0 if r["ok"] else 2
+        return 0 if r["ok"] or a.siempre else 2
     elif o == "portada":
         from .entrega import portada
         portada(v, a.en, a.texto, a.formato)

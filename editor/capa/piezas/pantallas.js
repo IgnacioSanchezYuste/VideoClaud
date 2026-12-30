@@ -61,7 +61,8 @@ export default {
     const { n, d } = ctx.caja(e, 'terminal', { pos: 'centro', alinea: 'izq', ancho: 1300 }), ls = e.lineas.map((x) => (typeof x === 'string' ? (x.startsWith('$ ') ? { orden: x.slice(2) } : { t: x }) : x)); let en = 0.3
     d.innerHTML = `<div class="cabe"><i></i><i></i><i></i><b>${limpio(e.titulo || 'terminal')}</b></div><div class="cu"></div>`; const cu = d.lastChild, vel = e.vel ?? 30
     const fs = ls.map((x) => { const f = crea('l_' + (x.orden ? ' or' : ''), x.orden ? '<u>›</u><span class="tx"></span>' : `<span class="tx">${rico(x.t)}</span>`); cu.append(f); const a = x.en ?? en; en = a + (x.orden ? x.orden.length / vel + 0.35 : 0.14); return [f, a, x] })
-    return { n, d, texto: true, pinta(t) { return ctx.aparece(d, e, t, { desde: 0.92, sube: 50 }) + fs.map(([f, a, x]) => { const ve = t >= a; f.style.visibility = ve ? '' : 'hidden'; return ve ? (x.orden ? teclea(f.lastChild, x.orden, t, { en: a, vel }) + f.lastChild.className : 1) : 0 }).join() } }
+    const listo = () => { for (const [f, , x] of fs) if (x.orden) f.lastChild.textContent = x.orden; cu.style.minHeight = cu.offsetHeight + 'px' } // la ventana mide desde el principio lo que va a ocupar
+    return { n, d, texto: true, listo, pinta(t) { return ctx.aparece(d, e, t, { desde: 0.92, sube: 50 }) + fs.map(([f, a, x]) => { const ve = t >= a; f.style.visibility = ve ? '' : 'hidden'; return ve ? (x.orden ? teclea(f.lastChild, x.orden, t, { en: a, vel }) + f.lastChild.className : 1) : 0 }).join() } }
   },
   /** Código con las líneas importantes encendidas. */
   codigo(e, ctx) {

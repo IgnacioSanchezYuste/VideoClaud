@@ -22,4 +22,5 @@ La orden es `./vc` desde la raíz del programa (`vc.cmd` en Windows). Abajo, `vc
 | Textos para publicar | `vc guia textos` |
 
 5. **Mira lo que haces**: `vc foto V001 0.5 3 7` enseña esos segundos ya montados. Abre las imágenes. Si no lo has mirado, no está hecho.
-6. **Entrega**: `vc comprobar V001`, `vc entregar V001`. Queda todo en `publicar/`. No lo publiques tú.
+6. **Que lo vea alguien de fuera**: `vc revisar V001` mide el vídeo y se lo enseña a alguien que no sabe nada de él. Si no ha entendido lo que querías contar, cambia el vídeo.
+7. **Entrega**: `vc comprobar V001`, `vc entregar V001`. Queda todo en `publicar/`. No lo publiques tú.

@@ -93,7 +93,7 @@ def mini(p: Path, t: float | None = None, ancho: int = 280) -> Path:
         s.parent.mkdir(parents=True, exist_ok=True)
         antes = [] if medios.es_foto(p) else ["-ss", t if t is not None else min(1.0, medios.datos(p)["dura"] / 3)]
         tmp = a_medias(s)
-        ffmpeg(*antes, "-i", p, "-frames:v", 1, "-vf", f"scale={ancho}:-2", tmp)
+        ffmpeg(*antes, "-i", medios.derecha(p), "-frames:v", 1, "-vf", ",".join([f"scale={ancho}:-2", *medios.colores(p), f"scale=in_color_matrix=bt709:in_range=tv:out_color_matrix=bt601:out_range=pc:{medios.JUSTO},format=yuvj420p"]), tmp)
         acaba(tmp, s)
     return s
 
@@ -107,8 +107,8 @@ def ligero(p: Path) -> Path:
         if not d.get("video"):
             ffmpeg("-i", p, "-vn", "-c:a", "aac", "-b:a", "128k", tmp)
         else:
-            hdr = "zscale=t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv," if d.get("hdr") else ""
-            ffmpeg("-i", p, "-vf", f"{hdr}scale=w='if(gt(iw,ih),-2,480)':h='if(gt(iw,ih),480,-2)',format=yuv420p", "-r", 30, "-c:v", "libx264", "-preset", "veryfast", "-crf", 26, "-g", 15, "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", tmp)
+            ffmpeg("-i", p, "-vf", f"{','.join(medios.colores(p))},scale=w='if(gt(iw,ih),-2,480)':h='if(gt(iw,ih),480,-2)',format=yuv420p", "-r", 30, "-c:v", "libx264", "-preset", "veryfast", "-crf", 26, "-g", 15,
+                   "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv", "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", tmp)
         acaba(tmp, s)
     return s
 

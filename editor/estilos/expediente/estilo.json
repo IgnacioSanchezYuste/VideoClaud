@@ -13,10 +13,11 @@
  "vars": {"alinea": "izq", "tam-titular": 112, "tam-gancho": 80, "escena": "madera", "mapa": "tinta", "foto": "bn", "marco-foto": "cinta", "trazo": "mano", "rotulador": "#f4d35e"},
  "look": "archivo",
  "grano": 9,
- "subtitulos": {"modo": "maquina", "y": 1320, "palabras": 6, "letras": 28},
- "transicion": {"normal": "parpadeo", "fuerte": "negro", "suave": "papel"},
+ "subtitulos": {"modo": "maquina", "y": 1320, "palabras": 6, "letras": 25},
+ "transicion": {"normal": "papel", "fuerte": "negro", "suave": "fundido"},
  "voz": "bruno",
   "musica": {"genero": "suspense", "vol": -13, "agacha": 8},
  "efectos": {"titular": ["keyboard-typing-quick-medium", -10], "gancho": ["impact-deep-soft", -8], "palabra": ["cinematic-slam-big", -8], "expediente": ["props-page-turn", -6], "tablon": ["foley-paper-touch", -8, "paso"]},
+ "fotos": {"zoom": 1.04, "relieve": 0.3},
  "ritmo": {"plano_max": 4.5, "algo_cada": 3}
 }

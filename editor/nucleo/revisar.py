@@ -7,7 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import canal, estilos, habla, medios, sonido
+from . import canal, claridad, espectador, estilos, habla, medios, sonido
 from .comun import FORMATOS, Fallo, carpeta, codigo_de, corre, di, dos, escribe, lee, nombra, sello, sitio
 from .vistas import hoja_revision
 
@@ -35,7 +35,7 @@ def textos(m: dict, linea: dict) -> str:
 
 
 def curva(l: dict) -> list[float]:
-    """Cuánto pasa en cada medio segundo: cortes, transiciones, piezas y palabras. Donde se hunde, la gente se va."""
+    """Cuánto hay que mirar en cada medio segundo: cortes, transiciones, piezas y palabras. Ni parado mucho rato ni siempre arriba."""
     n = max(1, int(np.ceil(l["total"] * 2)))
     y = np.zeros(n)
     pon = lambda t, v: y.__setitem__(min(n - 1, max(0, int(t * 2))), y[min(n - 1, max(0, int(t * 2)))] + v)
@@ -96,8 +96,9 @@ def _oido(v: Path, l: dict, idioma: str = "es") -> tuple[float | None, list[dict
     return (igual / A if raras else 2 * igual / max(1, A + B)), mal
 
 
-def revisa(video: str, rapido: bool = False) -> dict:
-    """{ok, mal: [{t, que}], ojo: [{t, que}], curva, hojas, lufs, pico, dura, nota}. `mal` no se entrega; `ojo` hay que mirarlo."""
+def revisa(video: str, rapido: bool = False, fuera: bool | None = None) -> dict:
+    """{ok, mal: [{t, que}], ojo: [{t, que}], curva, hojas, lufs, pico, dura, nota, fuera}. `mal` no se entrega; `ojo` hay que mirarlo.
+    `fuera`: que lo mire además alguien que no sabe nada del vídeo. Sin decirlo, cuando edita una IA."""
     codigo = codigo_de(video)
     obra = sitio().obra(codigo)
     v, l = obra / f"{codigo}{'_rapido' if rapido else ''}.mp4", lee(obra / "linea.json")
@@ -156,28 +157,30 @@ def revisa(video: str, rapido: bool = False) -> dict:
         no("en el primer segundo no hay texto: quien mira sin sonido no sabe de qué va", "there is no text in the first second: people watching muted can't tell what it's about", 0)
     tope = ritmo.get("plano_max", 3.5)
     if planos[0]["fin"] > max(3.0, tope * 1.1) and not any(0.3 < e["en"] < 2.5 for e in salen):
-        quizas(f"el primer plano dura {planos[0]['fin']:.1f} s sin que pase nada más: corta antes o mete algo", f"the first shot lasts {planos[0]['fin']:.1f} s with nothing else happening: cut sooner or add something", 0)
+        quizas(f"el primer plano dura {planos[0]['fin']:.1f} s sin que pase nada más: ¿ya se sabe de qué va? Si no, empieza por la frase que lo dice", f"the first shot lasts {planos[0]['fin']:.1f} s with nothing else happening: is it clear by then what this is about? If not, start with the line that says it", 0)
     if l.get("dicho") and total - l["dicho"][-1]["fin"] < 0.12:
         quizas("acaba encima de la última palabra: deja un respiro", "it ends on top of the last word: leave some air", total - 0.5)
 
+    # ---- Que se entienda y no maree
+    claridad.mira(l, quizas, no)
+
     # ---- El ritmo
     cambios = sorted({0.0, total, *(p["en"] for p in planos), *(e["en"] for e in salen), *(p["en"] + g for p in planos for g in (p.get("encuadre") or {}).get("golpes", []))})
-    limite = max(3.0, ritmo.get("algo_cada", 3) * 1.7)
+    limite = max(5.5, ritmo.get("algo_cada", 3) * 2.4)
     for a, b in zip(cambios, cambios[1:]):
         if b - a > limite:
-            quizas(f"de {a:.1f} a {b:.1f} s no cambia nada: mete un corte, un acercamiento o una pieza", f"nothing changes from {a:.1f} to {b:.1f} s: add a cut, a push-in or a graphic", a)
+            quizas(f"de {a:.1f} a {b:.1f} s la pantalla no cambia: si lo que se dice no lo sostiene solo, acórtalo o enseña eso de lo que se habla. No lo tapes con un zoom", f"the screen doesn't change from {a:.1f} to {b:.1f} s: if the words can't carry it, shorten them or show what they're about. Don't hide it with a zoom", a)
     ws = l.get("dicho", [])
     for a, b in zip(ws, ws[1:]):
         if b["en"] - a["fin"] > 1.3 and not any(a["fin"] - 0.2 < e["en"] < b["en"] for e in salen):
             quizas(f"hueco de {b['en'] - a['fin']:.1f} s sin que nadie hable ni salga nada", f"{b['en'] - a['fin']:.1f} s gap with no speech and nothing on screen", a["fin"])
-    zoom = lambda p: (p.get("encuadre") or {}).get("zoom", 1)
+    encuadre = lambda p: p.get("encuadre") or {}
     for a, b in zip(planos, planos[1:]):
         if a.get("ruta") and a.get("ruta") == b.get("ruta") and a.get("clase") == b.get("clase") == "toma" and not b.get("entra") and not a.get("tapa"):
             salta = b.get("de", 0) - a.get("a", 0)
-            za, zb = (x[-1] if isinstance(x, list) else x for x in (zoom(a), zoom(b)))
-            zb = zoom(b)[0] if isinstance(zoom(b), list) else zb
-            if 0.05 < abs(salta) < 6 and abs(za - zb) < 0.07 and a.get("marco") == b.get("marco"):
-                quizas(f"salto en {b['en']:.1f} s: dos trozos seguidos con el mismo encuadre. Cambia el zoom o tápalo", f"jump cut at {b['en']:.1f} s: two pieces in a row with the same framing. Change the zoom or cover it", b["en"])
+            za, zb = (x[i] if isinstance(x, list) else x for x, i in ((encuadre(a).get("zoom", 1), -1), (encuadre(b).get("zoom", 1), 0)))
+            if 0.05 < abs(salta) < 6 and abs(za - zb) < 0.07 and a.get("marco") == b.get("marco") and (a.get("caras") or b.get("caras")) and not (encuadre(a).get("sigue") and encuadre(b).get("sigue")):
+                quizas(f"en {b['en']:.1f} s la cabeza pega un salto: pon `\"sigue\": \"cara\"` en los dos trozos o tápalo con algo de lo que se habla", f"the head jumps at {b['en']:.1f} s: use `\"sigue\": \"cara\"` in both pieces or cover it with something they're talking about", b["en"])
     vistos: dict = {}
     for p in planos:
         if p.get("clip") and p.get("clase") == "toma":
@@ -231,10 +234,17 @@ def revisa(video: str, rapido: bool = False) -> dict:
         for f in habla.traducido(l.get("dicho", []), m["subtitulos"]["traduce"])[1]:
             quizas(f"Falta traducir: «{f['t']}»", f"Not translated yet: “{f['t']}”", f["en"])
     mal, ojo = unicos(mal), unicos(ojo)
-    # Una nota orientativa: lo que falla pesa, lo dudoso menos, y los valles de atención también
-    valles = sum(x < 0.16 for x in c[1:-2]) / max(1, len(c))
+    # Una nota orientativa: lo que falla pesa, lo que no deja entenderlo también, y lo dudoso menos
+    valles = sum(x < 0.12 for x in c[1:-2]) / max(1, len(c))
+    nota = max(5, 100 - sum(18 for _ in mal) - sum(9 if x.get("peso") == 2 else 4 for x in ojo) - 20 * valles)
+    if e := espectador.mira(v, l, m, obra, espectador.toca() if fuera is None else fuera):
+        nota = nota * 0.4 + e["nota"] * 6
+        if e["nota"] < espectador.BASTA:  # a la tercera se deja pasar: ya decide la persona
+            (no if e["veces"] < 3 else quizas)(f"a quien lo ha visto sin saber nada le ha costado entenderlo ({e['nota']:g} de 10)", f"someone who knew nothing about it found it hard to follow ({e['nota']:g} out of 10)", e["confunde"][0]["t"] if e["confunde"] else None)
+        for x in e["confunde"]:
+            quizas(x["que"], x["que"], x["t"], fuera=True)
     r = {"ok": not mal, "mal": mal, "ojo": ojo, "curva": c, "hojas": [str(h) for h in hojas], "lufs": round(lufs, 1), "pico": round(pico, 1), "dura": round(total, 2), "entiende": round(entiende, 2) if entiende is not None else None,
-         "nota": max(5, round(100 - 16 * len(mal) - 4 * len(ojo) - 45 * valles)), "rapido": rapido, "de": sello(m)}
+         "nota": round(nota), "fuera": e, "rapido": rapido, "de": sello(m)}
     escribe(obra / "revision.json", r)
     return r
 
@@ -242,10 +252,15 @@ def revisa(video: str, rapido: bool = False) -> dict:
 def cuenta(video: str, r: dict) -> None:
     di(f"{codigo_de(video)} · {r['dura']:.1f} s · {r['lufs']} LUFS · pico {r['pico']} dB" + (f" · se entiende el {r['entiende'] * 100:.0f} %" if r["entiende"] is not None else "") + f" · nota {r['nota']}")
     marca = lambda x: f"[{x['t']:.1f} s] " if x["t"] is not None else ""
+    if e := r.get("fuera"):
+        di(f"  Alguien que no sabía nada lo ha visto y ha entendido esto: «{e['cuenta']}»")
+        di(f"  Se entiende {e['nota']:g} de 10. " + (f"Supo de qué iba en el segundo {e['lo_supe']:g}. " if e["lo_supe"] is not None else "No llegó a saber de qué iba. ") + (f"Se habría ido en el {e['me_iria']:g}. " if e["me_iria"] is not None else "Lo habría visto entero. ") + (f"Lo mejor: {e['mejor']}" if e["mejor"] else ""))
+        for x in e["sobra"]:
+            di("  − sobra:", marca(x) + x["que"])
     for x in r["mal"]:
         di("  ✗", marca(x) + x["que"] + (f" (ocupa x {x['caja'][0]}–{x['caja'][2]}, y {x['caja'][1]}–{x['caja'][3]})" if x.get("caja") else ""))
     for x in r["ojo"]:
-        di("  ·", marca(x) + x["que"])
+        di("  ·", marca(x) + ("no lo entendió o le molestó: " if x.get("fuera") else "") + x["que"])
     if not r["mal"] and not r["ojo"]:
         di("  ✓ Sin nada que señalar")
     barras = "▁▂▃▄▅▆▇█"

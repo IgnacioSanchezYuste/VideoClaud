@@ -13,7 +13,7 @@
  "mov": {"tipo": "suave", "dura": 0.9, "paso": 0.06, "sale": 0.28, "texto": "borroso"},
  "vars": {"alinea": "centro", "tam-titular": 148, "tam-gancho": 100, "escena": "estudio", "mapa": "claro", "trazo": "limpio"},
  "look": "limpio",
- "subtitulos": {"modo": "linea", "y": 1340, "palabras": 6, "letras": 28},
+ "subtitulos": {"modo": "linea", "y": 1340, "palabras": 6, "letras": 26},
  "transicion": {"normal": "desenfoque", "fuerte": "zoom", "suave": "fundido"},
  "voz": "clara",
   "musica": {"genero": "house", "vol": -10, "agacha": 9},

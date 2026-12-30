@@ -47,7 +47,7 @@ hay ffmpeg && hay ffprobe || muere "Hace falta ffmpeg: https://ffmpeg.org/downlo
 
 di "Preparando el editor…" "Setting up the editor…"
 [ -x .venv/bin/python ] || "$py" -m venv .venv || muere "No se ha podido preparar Python." "Python could not be set up."
-.venv/bin/python -m pip install -q --disable-pip-version-check -r editor/requisitos.txt || muere "No se han podido bajar las piezas de Python. Mira si hay internet." "The Python parts could not be downloaded. Check your connection."
+.venv/bin/python editor/instalar.py || muere "No se han podido bajar las piezas de Python. Mira si hay internet." "The Python parts could not be downloaded. Check your connection."
 PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci --no-audit --no-fund --loglevel=error || muere "No se han podido bajar las piezas de Node. Mira si hay internet." "The Node parts could not be downloaded. Check your connection."
 di "Bajando el navegador que dibuja los gráficos…" "Downloading the browser that draws the graphics…"
 node node_modules/playwright/cli.js install chromium-headless-shell || dos "No se ha podido bajar. Se usará Chrome o Edge si lo tienes, que va más lento." "It could not be downloaded. Chrome or Edge will be used if you have it, which is slower."

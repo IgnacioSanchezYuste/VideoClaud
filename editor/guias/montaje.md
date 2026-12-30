@@ -9,9 +9,9 @@
   "formato": "9:16",
   "idioma": "es",
   "planos": [
-    {"clip": "yo.mp4", "de": 0.4, "a": 2.6, "encuadre": {"sigue": "cara", "zoom": [1.0, 1.08]}, "motivo": "gancho",
+    {"clip": "yo.mp4", "de": 0.4, "a": 2.6, "encuadre": {"sigue": "cara"}, "motivo": "de qué va",
      "piezas": [{"tipo": "titular", "texto": "TU LUZ\n*TE HUNDE*", "en": 0, "detras": true}]},
-    {"clip": "yo.mp4", "de": 3.1, "a": 5.4, "entra": "normal", "encuadre": {"sigue": "cara", "zoom": 1.25}},
+    {"clip": "yo.mp4", "de": 3.1, "a": 5.4, "encuadre": {"sigue": "cara", "zoom": 1.12}, "motivo": "otra idea, un poco más cerca"},
     {"escena": {"tipo": "dato", "valor": 73, "despues": "%", "texto": "se va antes del segundo 3"}, "dura": 2.2}
   ],
   "musica": {"genero": "trap", "partes": [{"en": 3.0, "pasa": "calla", "dura": 0.5}]},
@@ -41,7 +41,7 @@
 ## Un plano
 De qué sale, uno de los tres:
 - `"clip": "yo.mp4", "de": 3.1, "a": 5.4`: ese trozo. Con `dura` en vez de `a`, desde `de` y lo que dure.
-- `"imagen": "foto.jpg", "dura": 2`: una foto. Ponle siempre movimiento en `encuadre`.
+- `"imagen": "foto.jpg", "dura": 2`: una foto. En los estilos de historia ya se mueve sola un pelo; en los demás, `"encuadre": {"zoom": [1, 1.05]}`.
 - `"escena": {"tipo": "mapa", …}, "dura": 4`: una pantalla dibujada entera; vale cualquier pieza. `"fondo"` y `"tono"` dentro cambian lo de detrás.
 
 Lo demás:
@@ -54,7 +54,7 @@ Lo demás:
 | `congela`, `reves` | `"congela": true` con `dura` para el tiempo en `de`; `"reves": true` lo pasa hacia atrás (8 s como mucho) |
 | `encuadre` | la cámara; justo debajo |
 | `entra` | cómo llega: `"normal"`, `"fuerte"` o `"suave"` (las del estilo), o `{"tipo": "papel", "dura": 0.5}`. Sin nada, corte seco: es lo normal |
-| `tapa` | se sigue oyendo este plano, pero se ve otra cosa: `{"clip": "mesa.mp4", "de": 2}` o `{"imagen": "foto.jpg", "encuadre": {"zoom": [1, 1.1]}}` |
+| `tapa` | se sigue oyendo este plano, pero se ve otra cosa: `{"clip": "mesa.mp4", "de": 2}` o `{"imagen": "foto.jpg"}`. Solo lo que se está nombrando |
 | `marco` | el vídeo deja sitio a los gráficos: `abajo arriba tarjeta lado burbuja esquina foto cine pantalla fuera`. Con opciones: `{"tipo": "tarjeta", "salta": true, "fondo": "papel"}`; con `salta`, la cabeza se sale de la tarjeta |
 | `persona` | la persona, separada del fondo: `"gris"`, `"desenfoque"`, `"oscuro"`, `"color"`, `"fuera"` (la recorta sobre un fondo dibujado) o `{"fondo": "fuera", "borde": 14, "color": "#ffffff"}`. Recortada baja sola para que el título asome por detrás; `baja` (0 a 0.36) lo fija a mano |
 | `abajo` | pantalla partida: `{"clip": "otro.mp4", "de": 0, "encuadre": {…}}` va en la mitad de abajo |
@@ -69,16 +69,17 @@ Lo demás:
 ### La cámara: `encuadre`
 | | |
 |---|---|
-| `zoom` | `1.2`, o `[1, 1.12]` para que se acerque durante el plano |
-| `sigue` | `"cara"`: la cara siempre en su sitio aunque se mueva. Si salen varias personas, `1`, `2`… contando desde la izquierda. `altura_cara` (0.36) la sube o la baja |
+| `zoom` | `1.12`, o `[1, 1.08]` para que se acerque durante el plano. Lo normal es no ponerlo: la cámara, quieta. No pasa de lo que aguanta el clip sin verse borroso |
+| `sigue` | `"cara"`: la cara siempre en su sitio aunque se mueva, sin que baile la imagen. Si el clip es más ancho que el vídeo y no dices nada, ya busca a la persona. Si salen varias personas, `1`, `2`… contando desde la izquierda. `altura_cara` (0.36) la sube o la baja |
 | `x`, `y` | qué parte se ve, de 0 a 1 (0.5 es el centro) |
 | `movimiento` | `empuje` (arranca deprisa y se posa), `golpe` (de golpe y se queda), `suave`, `temblor` (un impacto), `latido` |
 | `golpes` | `[1.2, 1.8]`: un empujón en cada uno de esos segundos del plano |
 | `puntos` | `[[0, 1, 0.5, 0.5], [1.5, 1.9, 0.7, 0.3]]`: segundo, zoom, x, y. Recorre una foto o una pantalla |
-| `mano` | `1`: cámara en mano. Da vida a planos muy quietos |
+| `relieve` | solo fotos y planos congelados: de 0 a 1, separa a la persona o la cosa del fondo y al moverse parece que hay profundidad. `0.35` se nota lo justo. Necesita algo de `zoom` |
+| `mano` | `1`: cámara en mano |
 | `aire` | de 0 a 0.35: inventa techo encima de una cabeza pegada al borde, para que quepa un título. Con un título `detras` va solo |
 | `giro` | grados, o `[-1, 1.5]` |
-| `modo` | `"encajar"`: se ve entero, con el fondo borroso. Último recurso: mejor recorta |
+| `modo` | `"encajar"`: se ve entero, con el fondo borroso. Para lo que no se entiende recortado: dos personas en un plano ancho, una pantalla, un partido |
 
 ### Varias cámaras, micro aparte y gente que habla
 `vc material` dice qué clips se grabaron a la vez, dónde se oye mejor y qué cara es la de cada voz. No hace falta cuadrar nada a mano:

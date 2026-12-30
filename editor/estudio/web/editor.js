@@ -332,7 +332,7 @@ export class Editor {
     const t = this.t, i = Math.max(0, this.vista.planos.findLastIndex((p) => p.en <= t + 0.001))
     eligeClip(this, (c, como, de = 0) => {
       if (como === 'tapa') return this.toca([{ que: 'cambia', ruta: ['planos', i], cambios: { tapa: c.foto ? { imagen: c.nombre } : { clip: c.nombre, de } } }], { sel: { pista: 'planos', i } })
-      this.toca([{ que: 'plano', k: i + 1, plano: c.foto ? { imagen: c.nombre, dura: 2.5, encuadre: { zoom: [1, 1.1], movimiento: 'suave' } } : { clip: c.nombre, de, a: Math.min(c.dura || 3, de + 3) } }])
+      this.toca([{ que: 'plano', k: i + 1, plano: c.foto ? { imagen: c.nombre, dura: 2.5, encuadre: { zoom: [1, 1.05] } } : { clip: c.nombre, de, a: Math.min(c.dura || 3, de + 3) } }])
     }, this.m.planos[i]?.clip || this.m.planos[i]?.narra)
   }
   masVoz() {
@@ -381,7 +381,7 @@ export class Editor {
   }
 
   dePlano(x, i, pon) {
-    const c = [], e = x.encuadre || {}, z = Array.isArray(e.zoom) ? e.zoom[1] : e.zoom, enc = (k) => (v) => pon({ [k]: v }, ['encuadre'])
+    const c = [], e = x.encuadre || {}, enc = (k) => (v) => pon({ [k]: v }, ['encuadre'])
     if (x.motivo) c.push(h('p.suave-t', x.motivo))
     if (x.narra) { const n = typeof x.narra === 'object' ? x.narra : { texto: x.narra }; c.push(campo(T('Lo que dice la voz', 'What the voice says'), h('textarea', { rows: 3, value: n.texto, onchange: (ev) => pon({ texto: ev.target.value }, ['narra']) })), this.lista(T('Voz', 'Voice'), n.voz, [['', T('La del vídeo', "The video's")], ...Object.entries(this.cat.voces).map(([k, v]) => [k, `${k[0].toUpperCase() + k.slice(1)} · ${T(v[0], v[1])}`])], (v) => pon({ voz: v }, ['narra']))) }
     if (x.escena) {
@@ -389,8 +389,15 @@ export class Editor {
       return { titulo: `${T('Plano', 'Shot')} ${i + 1} · ${p.titulo}`, campos: [...c, ...p.campos, this.entrada(x, i)] }
     }
     if (x.clip) c.push(boton(T('Buscar otra toma de lo mismo', 'Swap this clip'), () => eligeClip(this, (cl, _, de = 0) => pon(cl.foto ? { imagen: cl.nombre, clip: null, de: null, a: null, dura: this.tiempo().fin - this.tiempo().en } : { clip: cl.nombre, de, a: Math.min(cl.dura || 99, de + this.tiempo().fin - this.tiempo().en) })), { ic: 'repite' }))
-    c.push(this.num('Zoom', z, { min: 1, max: 2.5, step: 0.02, def: 1, un: '×' }, (v) => pon({ zoom: Array.isArray(e.zoom) && v ? [e.zoom[0], v] : v }, ['encuadre'])),
-      this.lista(T('Movimiento de cámara', 'Camera move'), e.movimiento, [['', T('Quieta', 'Still')], ['empuje', T('Se acerca despacio', 'Slow push in')], ['golpe', T('Golpe de zoom', 'Punch in')], ['suave', T('Zoom suave', 'Smooth zoom')], ['latido', T('Al ritmo', 'On the beat')], ['temblor', T('Cámara en mano', 'Handheld')]], enc('movimiento')),
+    // El tamaño y el movimiento van aparte: lo que se guarda es el zoom de salida y el de llegada
+    const parada = !!x.imagen || !!x.congela, dos = Array.isArray(e.zoom), base = dos ? Math.min(...e.zoom) : e.zoom || 1, por = (k) => +(base * k).toFixed(2), tope = this.vista.planos[i]?.tope
+    const solo = ['golpe', 'latido', 'temblor'], va = e.puntos ? 'puntos' : solo.includes(e.movimiento) ? e.movimiento : e.mano ? 'mano' : dos && e.zoom[0] !== e.zoom[1] ? (e.zoom[1] > e.zoom[0] ? 'cerca' : 'lejos') : parada && e.zoom !== undefined ? 'no' : ''
+    c.push(this.num('Zoom', base, { min: 1, max: Math.max(tope || 2.5, por(1)), step: 0.02, def: 1, un: '×' }, (v) => pon({ zoom: dos ? e.zoom.map((k) => +((k * v) / base).toFixed(3)) : v }, ['encuadre'])),
+      ...(tope && base >= tope - 0.021 ? [h('p.suave-t', T('Más cerca, este clip se vería borroso.', 'Any closer and this clip would look blurry.'))] : []),
+      this.lista(T('Movimiento de cámara', 'Camera move'), va, [['', parada ? T('El del estilo', "The style's") : T('Quieta', 'Still')], ...(parada ? [['no', T('Quieta', 'Still')]] : []), ['cerca', T('Se acerca un poco', 'Moves in a little')], ['lejos', T('Se aleja un poco', 'Moves out a little')], ['golpe', T('Golpe de zoom', 'Punch in')], ['latido', T('Al ritmo', 'On the beat')],
+        ['temblor', T('Sacudida al entrar', 'Shake on entry')], ['mano', T('Cámara en mano', 'Handheld')], ...(e.puntos ? [['puntos', T('A su manera', 'Custom')]] : [])],
+      (v) => pon({ zoom: { no: base, cerca: [base, por(1.05)], lejos: [por(1.05), base], golpe: [base, por(1.12)] }[v] ?? (base > 1 && (v || !parada) ? base : null), movimiento: solo.includes(v) ? v : null, mano: v === 'mano' ? 1 : null, puntos: null }, ['encuadre'])),
+      ...(parada ? [this.lista(T('Profundidad', 'Depth'), e.relieve === true ? 0.6 : e.relieve === false ? 0 : e.relieve, [['', T('La del estilo', "The style's")], [0, T('Plana', 'Flat')], [0.35, T('Suave', 'Subtle')], [0.6, T('Fuerte', 'Strong')]], enc('relieve'))] : []),
       this.aQuien(x, e, enc('sigue')))
     if (!e.sigue) c.push(this.num(T('Izquierda o derecha', 'Left or right'), e.x, { min: 0, max: 1, step: 0.02, def: 0.5 }, enc('x')), this.num(T('Arriba o abajo', 'Up or down'), e.y, { min: 0, max: 1, step: 0.02, def: 0.5 }, enc('y')))
     c.push(this.lista(T('Cómo se coloca', 'Layout'), typeof x.marco === 'object' ? x.marco?.tipo : x.marco, [['', T('A pantalla completa', 'Full screen')], ['tarjeta', T('En una tarjeta', 'On a card')], ['abajo', T('Abajo, con hueco arriba', 'Bottom, room above')], ['arriba', T('Arriba, con hueco abajo', 'Top, room below')], ['lado', T('A un lado', 'To one side')], ['burbuja', T('Burbuja pequeña', 'Small bubble')], ['esquina', T('En la esquina', 'Corner')], ['foto', T('Como una foto', 'As a photo')], ['cine', T('Franja de cine', 'Cinema bars')], ['pantalla', T('Dentro de un móvil', 'Inside a phone')]], (v) => pon({ marco: v })),

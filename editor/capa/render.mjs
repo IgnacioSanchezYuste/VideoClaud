@@ -12,7 +12,7 @@ fs.mkdirSync(path.join(salida, 'o'), { recursive: true }); fs.mkdirSync(almacen,
 const nombre = (i, opaco) => path.join(salida, opaco ? 'o' : '', String(i).padStart(5, '0') + (opaco ? '.jpg' : '.png'))
 const lista = o.solo ? o.solo : Array.from({ length: datos.fotogramas }, (_, i) => i)
 const n = Math.max(1, Math.min(datos.hilos || 4, Math.ceil(lista.length / 24)))
-const fuera = {}, avisos = {}, opacos = []
+const fuera = {}, avisos = {}, letra = {}, opacos = []
 let fotos = 0, latido = Date.now(), hechos = 0, dicho = 0
 // Si el navegador se queda colgado, mejor decirlo que esperar para siempre
 setInterval(() => { if (Date.now() - latido > 120_000) console.error('El navegador que dibuja no contesta. Cierra programas y prueba otra vez.'), process.exit(1) }, 5000).unref()
@@ -49,7 +49,7 @@ async function trabajador() {
     enlaza(g, nombre(i, opaco))
     if (++hechos - dicho >= lista.length / 50) { dicho = hechos; try { fs.writeFileSync(process.argv[2] + '.avance', (hechos / lista.length).toFixed(3)) } catch { /* es solo para la barra */ } }
   }
-  Object.assign(fuera, await p.evaluate(() => window.fuera)); Object.assign(avisos, await p.evaluate(() => window.avisos))
+  Object.assign(fuera, await p.evaluate(() => window.fuera)); Object.assign(avisos, await p.evaluate(() => window.avisos)); Object.assign(letra, await p.evaluate(() => window.letra))
   await b.close()
 }
 await Promise.all(Array.from({ length: n }, trabajador))
@@ -63,4 +63,4 @@ if (opacos.length && !o.solo) {
   fs.writeFileSync(vacio, transparente(datos.ancho, datos.alto)) // del mismo tamaño: si cambia a mitad, ffmpeg vuelve a empezar
   for (const i of opacos) enlaza(vacio, nombre(i, false))
 }
-console.log(JSON.stringify({ fotos, fuera, avisos, opacos: tramos }))
+console.log(JSON.stringify({ fotos, fuera, avisos, letra, opacos: tramos }))

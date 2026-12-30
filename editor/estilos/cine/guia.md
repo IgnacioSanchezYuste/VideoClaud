@@ -6,21 +6,21 @@ Un tráiler. Bandas negras, planos que duran, letra fina muy separada y un golpe
 {
   "estilo": {"id": "cine", "paleta": "oro"},
   "planos": [
-    {"clip": "noche.mp4", "de": 5.9, "a": 7.9, "encuadre": {"sigue": "cara", "zoom": [1.0, 1.08]}, "audio": false},
-    {"escena": {"tipo": "titular", "texto": "Tuvo una oportunidad", "entrada": "borroso"}, "dura": 1.5, "entra": "suave"},
-    {"clip": "cohete.mp4", "de": 0.5, "a": 3.0, "velocidad": 1.25, "encuadre": {"zoom": [1.0, 1.16]}, "audio": false},
-    {"clip": "noche.mp4", "de": 7.9, "a": 9.0, "encuadre": {"sigue": "cara", "zoom": [1.75, 1.85]}, "audio": false},
-    {"clip": "despegue.mp4", "de": 0.1, "a": 2.4, "velocidad": 0.9, "entra": "suave", "encuadre": {"x": 0.52, "zoom": [1.0, 1.08]}, "audio": false},
+    {"clip": "despegue.mp4", "de": 0.0, "a": 2.3, "velocidad": 0.9, "encuadre": {"x": 0.52}, "audio": false, "motivo": "se fue"},
+    {"escena": {"tipo": "titular", "texto": "Se fue\na las estrellas", "entrada": "borroso"}, "dura": 1.7, "entra": "suave"},
+    {"clip": "noche.mp4", "de": 5.9, "a": 7.9, "encuadre": {"sigue": "cara", "zoom": [1.0, 1.05]}, "audio": false, "motivo": "y volvió otro"},
+    {"escena": {"tipo": "titular", "texto": "Cuarenta años después\nha vuelto", "entrada": "borroso"}, "dura": 1.9, "entra": "suave"},
     {"escena": {"tipo": "titular", "sobre": "Este otoño", "texto": "*La última señal*", "entrada": "borroso"}, "dura": 2.0, "entra": "normal"}
   ],
-  "musica": {"partes": [{"en": 0, "pasa": "suave"}, {"plano": 3, "pasa": "sube", "dura": 2}, {"plano": 5, "pasa": "fuerte"}, {"plano": 6, "pasa": "calla", "dura": 2}]},
-  "portada": {"en": 7.0}
+  "musica": {"partes": [{"en": 0, "pasa": "suave"}, {"plano": 3, "pasa": "sube", "dura": 2}, {"plano": 4, "pasa": "fuerte"}, {"plano": 5, "pasa": "calla", "dura": 2}]},
+  "portada": {"en": 5.2}
 }
 ```
 
 ## Haz
-- **Imagen, silencio, frase, imagen.** El texto va en su propia pantalla, no encima de lo que se mira.
-- Planos de 2 a 4 segundos con un avance casi invisible. Cuando algo explota, la cámara no se mueve.
+- **Que se sepa de quién va y qué le pasa.** Las pantallas de texto, leídas seguidas, son una frase que se entiende sola.
+- Imagen, silencio, frase, imagen. El texto va en su propia pantalla, no encima de lo que se mira.
+- Planos de 2 a 4 segundos, quietos o con un avance casi invisible (de 1 a 1.05). Cuando algo explota, la cámara no se mueve.
 - Una voz, grave y cerca. Seis frases en todo el vídeo.
 - Corta a negro antes de la revelación. Un segundo entero.
 - Guarda el plano más grande para el penúltimo lugar; el último es el título.

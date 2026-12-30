@@ -1,17 +1,19 @@
 """Ojos: dónde están las caras de un clip, qué es persona y qué es fondo, y recortar objetos de fotos. Todo en local."""
 from __future__ import annotations
 
+import io
 import os
 import shutil
 import tempfile
 import threading
 import urllib.request
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
 
 from . import medios
-from .comun import APP, FPS, Fallo, a_medias, acaba, corre, di, escribe, ffmpeg, huella, huella_archivo, lee, modelos, sitio
+from .comun import APP, FPS, Fallo, a_medias, acaba, aviso, corre, di, dos, escribe, ffmpeg, huella, huella_archivo, lee, modelos, sitio
 
 _G, _R = "https://storage.googleapis.com/mediapipe-models", "https://github.com/danielgatis/rembg/releases/download/v0.0.0"
 MODELOS = {  # todos Apache-2.0: se pueden usar en algo de pago
@@ -66,7 +68,7 @@ def caras(ruta: Path) -> list[list]:
         d = _tmp()
         try:
             v = 1 if medios.es_foto(ruta) else 5
-            ffmpeg("-i", ruta, "-vf", f"fps={v},scale='if(gt(iw,ih),960,-2)':'if(gt(iw,ih),-2,960)'", "-q:v", 4, d / "%05d.jpg")
+            ffmpeg("-i", medios.derecha(ruta), "-vf", f"fps={v},scale='if(gt(iw,ih),960,-2)':'if(gt(iw,ih),-2,960)'", "-q:v", 4, d / "%05d.jpg")
             _node("caras", {"carpeta": str(d), "salida": str(d) + ".sale.json"})
             r = lee(Path(str(d) + ".sale.json"))
             escribe(s, [[round((int(f[:5]) - 1) / v, 2), c] for f, c in sorted(r.items())])
@@ -184,10 +186,21 @@ def cuadros(video: Path, tramos: list[tuple[int, int]], d: Path, filtro: str = "
         raise Fallo(f"No se han podido sacar los fotogramas de {video.name}")
 
 
+@lru_cache(maxsize=1)
+def sabe_recortar() -> bool:
+    """La pieza que recorta no existe para todos los ordenadores (los Mac con Intel más nuevos, por ejemplo). Sin ella, las fotos van enteras."""
+    try:
+        import onnxruntime  # noqa: F401
+        return True
+    except ImportError:
+        aviso(dos("En este ordenador falta la pieza que recorta fotos (onnxruntime), así que irán enteras", "This computer is missing the part that cuts out photos (onnxruntime), so they will stay whole"))
+        return False
+
+
 def _figura(im):
     """Lo que destaca en una foto, en gris y del mismo tamaño: personas, productos y lo que llevan en la mano."""
-    from PIL import Image, ImageFilter
     import onnxruntime as ort
+    from PIL import Image, ImageFilter
     r = ort.InferenceSession(str(modelo("isnet-general-use.onnx")), providers=["CPUExecutionProvider"])
     x = np.asarray(im.resize((1024, 1024), Image.LANCZOS), np.float32)
     x = ((x / max(1e-6, x.max()) - 0.5) / 1.0).transpose(2, 0, 1)[None]
@@ -204,6 +217,8 @@ def silueta_parada(video: Path, t: float) -> Path | None:
     s = sitio().trabajo / "vistas" / f"parada_{video.stem}_{huella(1, huella_archivo(video), round(t, 3))}.png"
     if s.exists():
         return s if s.stat().st_size > 200 else None
+    if not sabe_recortar():
+        return None
     from PIL import Image
     d, m = _tmp(), _tmp()
     try:
@@ -227,16 +242,100 @@ def silueta_parada(video: Path, t: float) -> Path | None:
         shutil.rmtree(m, ignore_errors=True)
 
 
+def _rellena(x: np.ndarray, v: np.ndarray) -> np.ndarray:
+    """Tapa lo que no se ve (v = 0) con lo que hay alrededor, de lo muy pequeño a lo grande, para que no se note la costura."""
+    from PIL import Image
+    h, w = v.shape
+    y = np.dstack([x * v[..., None], v])
+    if min(h, w) <= 2:
+        return y[..., :3] + y[..., :3].sum((0, 1)) / max(1e-6, v.sum()) * (1 - v[..., None])
+    H, W = (h + 1) // 2, (w + 1) // 2
+    y = np.pad(y, ((0, 2 * H - h), (0, 2 * W - w), (0, 0)), "edge").reshape(H, 2, W, 2, 4).sum((1, 3))
+    chico = _rellena(y[..., :3] / np.maximum(y[..., 3:], 1e-6), np.minimum(1, y[..., 3]))
+    grande = np.dstack([np.asarray(Image.fromarray(chico[..., i].astype(np.float32)).resize((2 * W, 2 * H), Image.BILINEAR))[:h, :w] for i in range(3)])
+    return x * v[..., None] + grande * (1 - v[..., None])
+
+
+def _mayor(m: np.ndarray) -> float:
+    """Qué parte de lo marcado está en un solo trozo."""
+    queda, mejor = m.copy(), 0
+    while queda.any():
+        zona = np.zeros_like(m)
+        zona[np.unravel_index(int(queda.argmax()), m.shape)] = True
+        while True:
+            z = np.pad(zona, 1)
+            crece = (z[1:-1, 1:-1] | z[:-2, 1:-1] | z[2:, 1:-1] | z[1:-1, :-2] | z[1:-1, 2:]) & m
+            if (crece == zona).all():
+                break
+            zona = crece
+        mejor = max(mejor, int(zona.sum()))
+        queda &= ~zona
+    return mejor / max(1, int(m.sum()))
+
+
+def capas(ruta: Path, t: float | None = None) -> dict | None:
+    """Una foto, o un fotograma quieto de un clip, en dos capas: lo que destaca, recortado, y el fondo con el hueco relleno. Al moverlas a
+    distinta velocidad parece que hay profundidad. → {fondo, figura, ancla, centro, claro}, o nada si no destaca nada. `claro`: es una sola
+    figura bien recortada, así que se puede usar sin mirarla."""
+    ruta = medios.derecha(ruta)
+    base = sitio().trabajo / "vistas" / f"capas_{ruta.stem}_{huella(3, huella_archivo(ruta), *([] if t is None else [round(t, 3)]))}"
+    fin, fondo, figura = (Path(f"{base}{x}") for x in (".json", "_fondo.jpg", "_figura.png"))
+    with _cerrojo:  # de una en una: cada recorte ocupa un buen trozo de memoria
+        if (d := lee(fin)) is None or d["vale"] and not (fondo.exists() and figura.exists()):
+            if not sabe_recortar():
+                return None
+            from PIL import Image, ImageFilter
+            if t is None:
+                with Image.open(ruta) as f:
+                    im = f.convert("RGB")
+            else:
+                crudo = corre(["ffmpeg", "-v", "error", "-ss", f"{t:.4f}", "-i", ruta, "-frames:v", 1, "-vf", ",".join([*medios.colores(ruta), "format=rgb24"]), "-f", "image2pipe", "-c:v", "png", "-"]).stdout
+                im = Image.open(io.BytesIO(crudo)).convert("RGB")
+            im.thumbnail((3200, 3200), Image.LANCZOS)
+            chica = np.asarray(im.resize((384, 384)), np.float32).mean(2)
+            lisa = float((chica.reshape(96, 4, 96, 4).std((1, 3)) < 0.4).mean())  # una captura o un dibujo tienen zonas planas del todo; una foto, no
+            a = _figura(im)
+            x = np.asarray(a.resize((256, 256)), np.float32)
+            m = x > 128
+            cubre, dudas = float(m.mean()), float(((x > 40) & (x < 215)).mean() / max(m.mean(), 1e-3))
+            d = {"vale": 0.012 < cubre < 0.86 and dudas < 1}
+            if d["vale"]:
+                ys, xs = np.nonzero(m)
+                izq, der, arr, aba = (float(np.percentile(xs, 1)) / 256, (float(np.percentile(xs, 99)) + 1) / 256, float(np.percentile(ys, 1)) / 256, (float(np.percentile(ys, 99)) + 1) / 256)
+                # crece desde los pies, casi; si la foto se los corta, desde el pecho
+                d |= {"ancla": [round((izq + der) / 2, 3), round(arr + (aba - arr) * (0.4 if aba > 0.97 else 0.75), 3)], "centro": [round((izq + der) / 2, 3), round((arr + aba) / 2, 3)], "arriba": round(arr, 3),
+                      "claro": dudas < 0.25 and 0.03 < cubre < 0.72 and lisa < 0.3 and _mayor(np.asarray(a.resize((128, 128))) > 128) > 0.85}
+                k = min(1, 1000 / max(im.size))
+                w, h = max(4, round(im.width * k)), max(4, round(im.height * k))
+                hueco = a.resize((w, h), Image.BILINEAR).filter(ImageFilter.MaxFilter(2 * max(2, round(min(w, h) * 0.011)) + 1)).filter(ImageFilter.GaussianBlur(2))
+                chico = np.asarray(im.resize((w, h), Image.LANCZOS), np.float32)
+                v = 1 - np.asarray(hueco, np.float32) / 255
+                grano = np.abs(chico - np.asarray(im.resize((w, h), Image.LANCZOS).filter(ImageFilter.GaussianBlur(1.2)), np.float32)).mean(2)
+                ruido = np.random.default_rng(1).normal(0, float(np.median(grano[v > 0.9])) * 0.9 if (v > 0.9).any() else 0, (h, w, 1))
+                lleno = Image.fromarray(np.clip(_rellena(chico, v) + ruido * (1 - v[..., None]), 0, 255).astype(np.uint8)).resize(im.size, Image.BICUBIC)
+                fondo.parent.mkdir(parents=True, exist_ok=True)
+                for sale, que, k_ in ((fondo, Image.composite(lleno, im, hueco.resize(im.size, Image.BILINEAR)), {"quality": 94, "subsampling": 0}), (figura, None, {})):
+                    if que is None:
+                        im.putalpha(a)
+                        que = im
+                    tmp = a_medias(sale)
+                    que.save(tmp, **k_)
+                    acaba(tmp, sale)
+            escribe(fin, d)
+    return {**d, "fondo": fondo, "figura": figura} if d["vale"] else None
+
+
 def recorte(ruta: Path) -> Path:
     """La foto sin fondo, en PNG. Sirve para productos, objetos y personas."""
     s = sitio().trabajo / "vistas" / f"recorte_{ruta.stem}_{huella(2, huella_archivo(ruta))}.png"
     if s.exists():
         return s
-    from PIL import Image, ImageOps
-    with Image.open(ruta) as im:
-        im = ImageOps.exif_transpose(im)
+    from PIL import Image
+    with Image.open(medios.derecha(ruta)) as im:
         if im.mode in ("RGBA", "LA", "PA") and im.convert("RGBA").getextrema()[3][0] < 250:
             return ruta  # ya venía recortada
+        if not sabe_recortar():
+            return ruta
         im = im.convert("RGB")
     im.thumbnail((2400, 2400))
     a = _figura(im)

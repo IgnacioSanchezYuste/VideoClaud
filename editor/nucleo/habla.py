@@ -3,9 +3,10 @@ from __future__ import annotations
 
 import difflib
 import re
+from pathlib import Path
 
 from . import medios
-from .comun import Fallo, aviso, busca, clips, codigo_de
+from .comun import Fallo, aviso, busca, clips, codigo_de, dos
 from .comun import plana as llana
 from .texto import transcribe
 
@@ -27,23 +28,33 @@ def frases(ws: list[dict], hueco: float = 0.7) -> list[dict]:
 
 
 def traducido(ws: list[dict], tabla: dict) -> tuple[list[dict], list[dict]]:
-    """Lo mismo que se dice, en otro idioma: {frase: su traducción}. Cada una ocupa el tiempo de la suya. Devuelve también las que faltan."""
+    """Lo mismo que se dice, en otro idioma: {frase: su traducción}. Cada una ocupa el tiempo de la suya. Devuelve también las que faltan.
+    Vale aunque un corte le haya comido una palabra a la frase, y aunque la mitad sea de un plano sin subtítulos (lo `mudo`)."""
     llave = lambda s: "".join(llana(x) for x in s.split())
     tabla, salen, faltan = {llave(k): v for k, v in tabla.items()}, [], []
+
+    def busca(l: list[dict]) -> str | None:
+        k = llave(" ".join(w["t"] for w in l))
+        return tabla.get(k) or next((tabla[c] for c in difflib.get_close_matches(k, list(tabla), 1, 0.84)), None)
+
     for f in frases(ws):
-        suyas, x = ws[f["i"] : f["j"]], tabla.get(llave(f["t"]))
+        suyas = ws[f["i"] : f["j"]]
+        x, se_ven = busca(suyas), [w for w in suyas if not w.get("mudo")]
+        if x is None and 0 < len(se_ven) < len(suyas) and (x := busca(se_ven)):
+            salen += [w for w in suyas if w.get("mudo")]
+            suyas = se_ven
         if x is None:
-            faltan.append(f)
+            faltan += [f] if se_ven else []
             salen += suyas
             continue
-        ps = x.split()
-        largo, a = sum(len(p) + 1 for p in ps), f["en"]
+        ps, a, fin = x.split(), suyas[0]["en"], suyas[-1]["fin"]
+        largo, dura = sum(len(p) + 1 for p in ps), fin - a
         for p in ps:
-            b = a + (f["fin"] - f["en"]) * (len(p) + 1) / largo
+            b = a + dura * (len(p) + 1) / largo
             de = min(suyas, key=lambda w: abs(w["en"] + w["fin"] - a - b))
             salen.append({**de, "t": p, "en": round(a, 3), "fin": round(b, 3)})
             a = b
-    return salen, faltan
+    return sorted(salen, key=lambda w: w["en"]), faltan
 
 
 def en_otro_idioma(ws: list[dict], idioma: str) -> str | None:
@@ -192,7 +203,8 @@ def fuertes(ws: list[dict], cuantas: int = 12) -> list[str]:
     return list(dict.fromkeys(salen))[:cuantas]
 
 
-ZOOMS = [1.0, 1.16, 1.05, 1.24]
+CERCA = 1.12  # el segundo encuadre de quien habla: se nota que cambia, y no parece un zoom
+NOMBRES_VACIOS = set("clip clips video videos vídeo toma tomas plano planos foto fotos imagen imagenes recurso recursos broll grabacion prueba final copia nuevo nueva camara movil screen recording photo image shot take footage vertical horizontal".split())
 
 
 RITMOS = {"frenetico": 0.62, "vivo": 0.85, "tranquilo": 1.35}  # lo que duran los planos con lo que se elige en las preguntas
@@ -231,18 +243,31 @@ def _base(codigo: str, estilo: str | None, hablado: bool) -> tuple[dict, float]:
 
 
 def _hablados(m: dict, segs: list, angulos: dict | None = None) -> None:
+    """La persona hablando, con la cámara quieta. Hay dos encuadres, el normal y otro un poco más cerca, y se pasa de uno a otro al empezar
+    otra idea, no en cada corte. Como la cara se queda siempre en el mismo sitio, los cortes casi no se ven."""
     from . import vistas
 
-    def encuadre(c, k: int) -> dict:
-        a, enc = vistas.analiza(c), {"zoom": ZOOMS[k % 4] if ZOOMS[k % 4] > 1.01 else [1.0, 1.05]}
-        return enc | ({"sigue": "cara"} if a.get("cara") and a["cara"]["rato"] > 0.3 else {})
+    def encuadre(c) -> dict:
+        a = vistas.analiza(c)
+        return ({"sigue": "cara"} if a.get("cara") and a["cara"]["rato"] > 0.3 else {}) | ({"zoom": CERCA} if cerca else {})
+    cerca, en, desde, antes = False, 0.0, 0.0, None
     for k, (c, x) in enumerate(segs):
-        q = {"clip": c.name, "de": x["de"], "a": x["a"], "encuadre": encuadre(c, k)}
+        if antes and en - desde > 4 and (antes[0] != c or not x.get("t") or antes[1].get("t", "")[-1:] in ".!?…" or x["de"] - antes[1]["a"] > 0.6):
+            cerca, desde = not cerca, en
+        q = {"clip": c.name, "de": x["de"], "a": x["a"], "encuadre": encuadre(c)}
         otras = (angulos or {}).get(c.name) or []
         if otras and k % 5 in (2, 4):  # hay otra cámara grabando lo mismo: de vez en cuando se ve desde ella
             o = otras[k // 5 % len(otras)]
-            q["tapa"] = {"clip": o.name, "encuadre": encuadre(o, k)}
+            q["tapa"] = {"clip": o.name, "encuadre": encuadre(o)}
         m["planos"].append(q)
+        en, antes = en + x["a"] - x["de"], (c, x)
+
+
+def _nombrado(archivo: Path, ws: list[dict]) -> bool:
+    """Si lo que dice el nombre de un archivo se dice en estas palabras: «mesa_rota.mp4» va encima de «se me rompió la mesa»."""
+    suyas = [x for x in (llana(y) for y in re.split(r"[\W\d_]+", archivo.stem)) if len(x) > 3 and x not in NOMBRES_VACIOS and x not in VACIAS]
+    dichas = [llana(w["t"]) for w in ws]
+    return any(a == b or len(b) > 3 and a[: max(4, len(a) - 2)] == b[: max(4, len(a) - 2)] for a in suyas for b in dichas)
 
 
 def _cabe_detras(codigo: str, m: dict) -> bool:
@@ -266,9 +291,7 @@ def _remata(codigo: str, m: dict, dichas: list[dict]) -> dict:
         m["planos"][0].setdefault("piezas", []).append({k: v for k, v in abre.items() if k not in ("al_decir", "hasta_decir", "adelanta", "sub", "sobre")} | {"texto": texto})
     else:
         p0 = m["planos"][0]
-        if detras := "clip" in p0 and bool(dichas) and _cabe_detras(codigo, m):  # se abre un poco el plano, para que se vea pared por la que asomen las letras
-            z = p0.get("encuadre", {}).get("zoom", 1)
-            p0["encuadre"] = {**p0.get("encuadre", {}), "zoom": [1.08, 1.16] if (max(z) if isinstance(z, list) else z) > 1.16 else z}
+        detras = "clip" in p0 and bool(dichas) and _cabe_detras(codigo, m)
         p0.setdefault("piezas", []).append({"tipo": "titular", "texto": texto, "dura": 2.2, **({"detras": True} if detras else {})})
     if como.get("fijas"):
         m["elementos"] = como["fijas"]
@@ -357,25 +380,27 @@ def primer_corte(video: str, estilo: str | None = None) -> dict:
             m["planos"] += ps
         else:
             _hablados(m, segs, angulos)
-        # Imágenes de recurso encima de lo que se dice: nunca en los primeros segundos ni al final
-        recurso = [(c, b) for c in mudos for b in (vistas.analiza(c).get("buenos") or [[0, 2]])[:2]]
-        recurso = recurso[::2] + recurso[1::2] + [(c, None) for c in fotos]
-        en, ultimo = 0.0, 0.0
+        # Una imagen encima de lo que se dice, solo si es de lo que se está hablando: puesta porque sí, despista. Nunca al empezar ni al final
+        recurso, en, ultimo = [*mudos, *fotos], 0.0, 0.0
         for k, q in enumerate(m["planos"]):
             d = q["a"] - q["de"]
-            if recurso and en > 2.4 and en - ultimo > 3.2 and 0.9 < d < 4.5 and k < len(m["planos"]) - 1 and "tapa" not in q and "abajo" not in q:
-                c, b = recurso.pop(0)
-                q["tapa"] = {"imagen": c.name, "encuadre": {"zoom": [1.0, 1.1]}} if b is None else {"clip": c.name, "de": b[0], "encuadre": {"zoom": [1.0, 1.06]}}
-                ultimo = en
+            if en > 2 and en - ultimo > 3.2 and 0.9 < d < 4.5 and k < len(m["planos"]) - 1 and "tapa" not in q and "abajo" not in q:
+                suyas = [w for w in dichas if q["de"] - 0.05 <= w["en"] <= q["a"]] if len(hablan) == 1 else []
+                if c := next((c for c in recurso if _nombrado(c, suyas)), None):
+                    recurso.remove(c)
+                    q["tapa"] = {"imagen": c.name, "encuadre": {"zoom": [1.0, 1.05]}} if medios.es_foto(c) else {"clip": c.name, "de": (vistas.analiza(c).get("buenos") or [[0, 2]])[0][0]}
+                    ultimo = en
             en += d
+        if recurso:
+            aviso(dos(f"Sin poner, porque no sé dónde van: {', '.join(c.name for c in recurso)}. Arrástralos a su sitio o pídeselo a la IA.", f"Left out, because I don't know where they belong: {', '.join(c.name for c in recurso)}. Drag them into place or ask the AI."))
     else:
         p, e = canal.perfil(), canal.ficha(codigo)["encargo"]
         meta = float(e.get("duracion") or min(p["duracion"], 30))
         por = max(1, round(meta / 1.6 / max(1, len(mudos) + len(fotos))))
         elegidos = [(c, b) for c in mudos for b in (vistas.analiza(c).get("buenos") or [[0, min(2.0, medios.datos(c)["dura"])]])[:por]] + [(c, None) for c in fotos]
         for k, (c, b) in enumerate(elegidos[: max(4, round(meta / 1.1))]):
-            n, enc = [4, 2, 2, 4, 2, 2][k % 6], {"zoom": [1.0, 1.1] if k % 2 else [1.12, 1.0], "movimiento": "empuje"}
-            m["planos"].append({"imagen": c.name, "pulsos": n, "encuadre": enc} if b is None else {"clip": c.name, "de": b[0], "pulsos": n, "encuadre": enc, "audio": False})
+            n = [4, 2, 2, 4, 2, 2][k % 6]  # una foto se mueve un pelo; un clip ya se mueve solo
+            m["planos"].append({"imagen": c.name, "pulsos": n, "encuadre": {"zoom": [1.0, 1.05] if k % 2 else [1.05, 1.0]}} if b is None else {"clip": c.name, "de": b[0], "pulsos": n, "audio": False})
     if not m["planos"]:
         raise Fallo("En los clips no hay nada que se pueda montar solo")
     return _presenta(codigo, _remata(codigo, m, dichas))

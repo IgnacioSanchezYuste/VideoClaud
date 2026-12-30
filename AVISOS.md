@@ -80,6 +80,7 @@ Tal como las reparten Google Fonts y Fontsource. *As distributed by Google Fonts
 | CAM++ de · *from* [3D-Speaker](https://github.com/modelscope/3D-Speaker) © Alibaba | distinguir una voz de otra · *telling voices apart* | Apache-2.0 |
 | DPDFNet © Ceva | quitar ruido · *noise removal* | Apache-2.0 |
 | [NumPy](https://numpy.org), [Pillow](https://python-pillow.org) | cálculo e imágenes · *maths and images* | BSD-3-Clause, MIT-CMU |
+| [pi-heif](https://github.com/bigcat88/pillow_heif), con [libheif](https://github.com/strukturag/libheif) y [libde265](https://github.com/strukturag/libde265) · *with libheif and libde265* | abrir las fotos HEIC del iPhone · *opening iPhone HEIC photos* | BSD-3-Clause, LGPL-3.0 (las dos bibliotecas, sin tocar · *both libraries, unmodified*) |
 
 El modelo de voz OpenRAIL-M no permite usos dañinos: suplantar a alguien, engañar o acosar, entre otros. *The OpenRAIL-M voice model forbids harmful uses such as impersonation, deception or harassment.*
 

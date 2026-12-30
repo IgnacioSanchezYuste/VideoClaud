@@ -6,7 +6,6 @@ import json
 import os
 import queue
 import re
-import shutil
 import signal
 import subprocess
 import sys
@@ -16,7 +15,7 @@ import uuid
 from pathlib import Path
 
 from nucleo import canal, comun, entrega
-from nucleo.comun import APP, Fallo, ajustes_ordenador, carpeta, codigo_de, dos, extension, lee, sitio
+from nucleo.comun import APP, Fallo, ajustes_ordenador, carpeta, claude, codigo_de, dos, extension, lee, sitio
 
 SIN_VENTANA = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 AQUI = Path(__file__).parent
@@ -24,12 +23,12 @@ AQUI = Path(__file__).parent
 # Lo que se le pide a la IA. {v}: el vídeo; {extra}: lo que ha escrito la persona o la app; {d}: la carpeta del vídeo
 ENCARGOS = {
     "direcciones": "Antes de montar {v}, propón tres maneras distintas de contarlo para que la persona elija. Lee `vc guia direcciones` y mira el material (`vc material {v}`; si no hay clips, sáltatelo). Escribe `{d}/propuestas.json` y no montes nada todavía.\n\n{extra}",
-    "editar": "Edita {v} de principio a fin, siguiendo `vc guia editar`. Empieza por `vc material {v}`. Si ya hay un `montaje.json` hecho solo por el programa, es un borrador: aprovecha los cortes buenos, pero el tuyo tiene que ser de otro nivel. Déjalo entregado (`vc entregar {v}`).\n\n{extra}",
-    "ia": "Haz {v} entero sin que nadie grabe nada, siguiendo `vc guia sin-grabar`: guion con voz de IA, escenas dibujadas, mapas, datos, fotos y vídeos libres. Si la persona ha dejado algo suyo (su producto, un modelo en 3D, fotos), es lo que quiere que salga: míralo antes con `vc material {v}`. Déjalo entregado (`vc entregar {v}`).\n\n{extra}",
+    "editar": "Edita {v} de principio a fin, siguiendo `vc guia editar`. Empieza por `vc material {v}`. Lo primero es que se entienda a la primera: quién es, de qué va y por qué importa, con la cámara quieta y sin nada en pantalla que no signifique algo. Si ya hay un `montaje.json` hecho solo por el programa, es un borrador: aprovecha los cortes buenos y mejora lo que de verdad cambia un vídeo: por dónde empieza, el orden, lo que se enseña y lo que sobra. Déjalo entregado (`vc entregar {v}`).\n\n{extra}",
+    "ia": "Haz {v} entero sin que nadie grabe nada, siguiendo `vc guia sin-grabar`: guion con voz de IA, escenas dibujadas, mapas, datos, fotos y vídeos libres. Lo tiene que entender alguien que no sabe nada del tema. Si la persona ha dejado algo suyo (su producto, un modelo en 3D, fotos), es lo que quiere que salga: míralo antes con `vc material {v}`. Déjalo entregado (`vc entregar {v}`).\n\n{extra}",
     "guion": "Escribe el guion de {v} con `vc guia guion` y guárdalo en `{d}/guion.json`. No montes nada.\n\n{extra}",
     "largo": "{v} es un vídeo largo. Sigue `vc guia cortos`: saca los mejores trozos y móntalos como vídeos cortos que se entiendan solos.\n\n{extra}",
     "notas": "La persona ha dejado notas sobre la línea de tiempo de {v}. Haz todas, en orden, y nada más; marca cada una con `\"hecha\": true` en `{d}/notas.json` según la acabes. Mira cómo queda cada cambio con `vc foto {v}`.\n\n{extra}",
-    "pulir": "{v} ya está montado, pero tiene que subir de nivel. Míralo como lo miraría un editor muy exigente (`vc montar {v} --rapido`, `vc revisar {v} --rapido` y las hojas), apunta los cinco puntos más flojos, arréglalos y vuelve a mirarlo. No cambies lo que ha tocado la persona.\n\n{extra}",
+    "pulir": "{v} ya está montado, pero se puede mejorar. Míralo como quien lo ve por primera vez y no sabe nada (`vc montar {v} --rapido`, `vc revisar {v} --rapido --fuera` y las hojas) y apunta los cinco puntos más flojos. Primero quita: lo que no se entiende, los zooms, los efectos y los textos de más. Después añade solo lo que ayude a seguirlo. Vuelve a mirarlo antes de darlo por bueno. No cambies lo que ha tocado la persona.\n\n{extra}",
     "ganchos": "Prepara otros tres principios para {v}, distintos de verdad (pregunta, dato, conflicto, resultado antes que proceso…), siguiendo `vc guia ganchos`. Cada uno es otra versión del vídeo (`vc version {v} \"gancho B\"`) en la que solo cambian los tres primeros segundos. Entrégalos.\n\n{extra}",
     "textos": "Escribe los textos para publicar {v} con `vc guia textos` y guárdalos en `{d}/publicacion.json`.\n\n{extra}",
     "carrusel": "Haz el carrusel de {v} siguiendo `vc guia carrusel`: otra pieza que se entiende sin haber visto el vídeo, con su mismo estilo. Escribe `{d}/carrusel.json`, sácalo con `vc carrusel {v}` y mira todas las láminas.\n\n{extra}",
@@ -45,17 +44,6 @@ ENCARGOS = {
 
 def encargos() -> dict:
     return {**ENCARGOS, **getattr(extension(), "ENCARGOS", {})}
-
-
-def claude() -> str | None:
-    """El Claude Code instalado. En Windows, mejor el .exe que el .cmd de npm."""
-    if x := os.environ.get("VC_CLAUDE"):
-        return None if x == "no" else x
-    casa = Path.home() / ".local/bin"
-    for x in (shutil.which("claude.exe"), str(casa / "claude.exe") if (casa / "claude.exe").exists() else None, shutil.which("claude"), str(casa / "claude") if (casa / "claude").exists() else None, *(p for p in ("/opt/homebrew/bin/claude", "/usr/local/bin/claude") if os.path.exists(p))):
-        if x:
-            return x
-    return None
 
 
 _sesion: dict = {}
@@ -276,7 +264,9 @@ class Cola:
     def _abre(self, orden: list, video: str | None, entrada=subprocess.DEVNULL) -> subprocess.Popen:
         s = sitio()
         s.raiz.mkdir(parents=True, exist_ok=True)
-        entorno = {**os.environ, "PATH": str(APP) + os.pathsep + os.environ.get("PATH", ""), "PYTHONUTF8": "1", "DISABLE_AUTOUPDATER": "1", "BASH_DEFAULT_TIMEOUT_MS": "900000", "BASH_MAX_TIMEOUT_MS": "1800000", "VC_APP": "1", "VC_VIDEO": video or ""}
+        entorno = {**os.environ, "PATH": str(APP) + os.pathsep + os.environ.get("PATH", ""), "PYTHONUTF8": "1", "DISABLE_AUTOUPDATER": "1", "BASH_DEFAULT_TIMEOUT_MS": "900000", "BASH_MAX_TIMEOUT_MS": "1800000", "VC_APP": "1", "VC_VIDEO": video or "",
+                   "VC_IA": "" if entrada is subprocess.DEVNULL else "1"}
+        entorno.pop("CLAUDECODE", None)
         if not s.propio:
             entorno |= {"VC_TALLER": str(s.taller), "VC_CANAL": s.canal}
         self.proceso = subprocess.Popen([str(x) for x in orden], cwd=s.raiz, stdin=entrada, stdout=subprocess.PIPE, stderr=subprocess.STDOUT if entrada is subprocess.DEVNULL else subprocess.PIPE,

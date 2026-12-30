@@ -203,8 +203,9 @@ def planos(que: dict, ts: list[dict], tope: float = 4.0, formato: str = "9:16") 
             q = {"encuadre": _mitad(ca, pa, W, H), "abajo": {"clip": cb["ruta"].name, "encuadre": _mitad(cb, pb, W, H)}}
         else:
             ca, pa = ven[v] if ven.get(v) else ven[con[0]]
-            z = _zoom(ca, pa, W, H, 0.2 if H > W else 0.3, [1.0, 1.14, 1.05, 1.2][k % 4])
-            q = {"encuadre": {"sigue": pa["n"] if len(ca["gente"]) > 1 else "cara", "zoom": [z, round(z * 1.05, 2)] if k % 3 == 1 else z}}
+            # Cada persona, siempre con el mismo encuadre. Si se la ve dos veces seguidas, la segunda un poco más cerca
+            z = _zoom(ca, pa, W, H, 0.2 if H > W else 0.3, 1.12 if seguidas % 2 else 1.0)
+            q = {"encuadre": {"sigue": pa["n"] if len(ca["gente"]) > 1 else "cara", "zoom": z}}
         return q if ca["ruta"] == base else {"tapa": {"clip": ca["ruta"].name, **q}}
 
     puede = len(dos) == 2 and H > W
@@ -214,13 +215,14 @@ def planos(que: dict, ts: list[dict], tope: float = 4.0, formato: str = "9:16") 
     for i in range(len(piezas) - 2):
         if puede and all(corto[i : i + 3]) and piezas[i]["q"] != piezas[i + 1]["q"] != piezas[i + 2]["q"]:
             cruce[i : i + 3] = [True] * 3
-    salen, k, sin_ver, antes = [], 0, 0.0, None
+    salen, k, sin_ver, antes, seguidas, vista_ = [], 0, 0.0, None, 0, None
     for i, p in enumerate(piezas):
         d, q = p["a"] - p["de"], p["q"]
         otro = next((v for v in con if v != q), None)
 
         def pon(de: float, a: float, ve: int | None, partido: bool = False) -> None:
-            nonlocal k
+            nonlocal k, seguidas, vista_
+            seguidas, vista_ = seguidas + 1 if ve == vista_ and not partido else 0, None if partido else ve
             salen.append({"clip": base.name, "de": round(de, 3), "a": round(a, 3), "quien": q, **monta(ve, k, partido)})
             k += 1
         sin_ver += d

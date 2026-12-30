@@ -22,7 +22,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from nucleo import archivo, canal, comun, efectos, ejemplo, entrega, estilos, generos, guias, largo, marcaweb, montar, musica, redes, referencia, texto, version, vistas, voz
-from nucleo.comun import APP, FORMATOS, Fallo, ajustes_ordenador, calla, carpeta, carpetas, clips, codigo_de, de_url, di, dos, escribe, extension, lector, lee, sitio, url
+from nucleo.comun import APP, FORMATOS, Fallo, ajustes_ordenador, calla, carpeta, carpetas, clips, codigo_de, de_url, di, dos, escribe, extension, lector, lee, sitio, url, vale
 
 from . import agente, piloto as mod_piloto, tablero
 
@@ -291,7 +291,7 @@ def _musica(p):
 @ruta("GET", "/api/ordenador")
 def _ordenador(p):
     a = ajustes_ordenador()
-    return {"taller": str(sitio().taller), "carpeta": str(sitio().raiz), "modelo": a.get("modelo", ""), "claves": {k: bool(a.get(k)) for k in ("pexels", "pixabay")} | {"zernio": bool(redes.clave())}, "copia": a.get(f"copia_{sitio().canal}", ""), "ocupa": tablero.ocupa(), "arranque": bool(a.get("arranque"))}
+    return {"taller": str(sitio().taller), "carpeta": str(sitio().raiz), "modelo": a.get("modelo", ""), "claves": {k: bool(a.get(k)) for k in ("pexels", "pixabay")} | {"zernio": bool(redes.clave())}, "copia": a.get(f"copia_{sitio().canal}", ""), "ocupa": tablero.ocupa(), "arranque": bool(a.get("arranque")), "espectador": a.get("espectador", True)}
 
 
 @ruta("GET", "/api/sistema")
@@ -423,7 +423,7 @@ def _usalogo(p):
 @ruta("POST", "/api/ordenador")
 def _pon_ordenador(p):
     d = p.d
-    if sobra := set(d) - {"idioma", "modelo", "pexels", "pixabay", "zernio", "copia", "listo", "arranque", "taller"}:
+    if sobra := set(d) - {"idioma", "modelo", "pexels", "pixabay", "zernio", "copia", "listo", "arranque", "taller", "espectador"}:
         raise Fallo(f"No conozco {', '.join(sorted(sobra))}")
     sale, c = {}, sitio().canal
     if d.get("zernio"):
@@ -641,10 +641,14 @@ def _final(p, v):
     return {"id": agente.orden_final(E_.cola, v, fs)["id"]}
 
 
-@ruta("POST", "/api/rapido/{v}")
-def _rapido(p, v):
+@ruta("POST", "/api/fuera/{v}")
+def _fuera(p, v):
+    """Que lo vea alguien que no sabe nada y cuente lo que ha entendido."""
     c = codigo_de(v)
-    return {"id": E_.cola.orden(c, [["montar", c, "--rapido"], ["revisar", c, "--rapido"]], dos("Prueba rápida y control de calidad", "Quick render and quality check"))["id"]}
+    if not agente.sesion()["dentro"]:
+        raise Fallo(dos("Para esto hace falta Claude. Entra desde Ajustes → Este ordenador.", "This needs Claude. Sign in from Settings → This computer."))
+    ya = (sitio().obra(c) / f"{c}.mp4").exists() and vale(lee(sitio().obra(c) / "final.json", {}).get("de"), lee(carpeta(c) / "montaje.json"))
+    return {"id": E_.cola.orden(c, [["revisar", c, "--fuera", "--siempre"]] if ya else [["montar", c, "--rapido"], ["revisar", c, "--rapido", "--fuera", "--siempre"]], dos("Lo mira alguien que no sabe nada del vídeo", "Someone who knows nothing about it is watching the video"))["id"]}
 
 
 @ruta("POST", "/api/portada/{v}")

@@ -6,16 +6,16 @@ Lo grabaste tú, hoy, con la mano. Fecha en una esquina, fotos sobre la mesa y l
 {
   "estilo": {"id": "diario", "paleta": "verano"},
   "planos": [
-    {"clip": "puente.mp4", "de": 0.3, "a": 2.2, "encuadre": {"x": 0.45, "zoom": [1.0, 1.06], "mano": 1.4}, "subtitulos": false, "audio": -8,
-     "piezas": [{"tipo": "titular", "texto": "Un martes\nen *Ámsterdam*", "en": 0.1, "pos": 640}]},
-    {"escena": {"tipo": "fotos", "modo": "mesa", "paso": 0.42, "fotos": [{"clip": "puente.mp4", "de": 5.0, "mira": [0.66, 0.35], "pie": "ella"}, {"clip": "noche.mp4", "de": 6.4, "mira": [0.32, 0.3], "pie": "papá, sin dormir"}, {"clip": "despegue.mp4", "de": 0.6, "pie": "20:14, por fin"}]}, "dura": 2.5, "entra": "normal"},
-    {"clip": "puente.mp4", "de": 2.5, "a": 3.75, "encuadre": {"sigue": "cara", "zoom": 1.35, "mano": 1.6}},
-    {"clip": "despegue.mp4", "de": 0.0, "a": 2.3, "entra": "fuerte", "encuadre": {"x": 0.52, "zoom": [1.0, 1.1], "mano": 1.2}, "audio": false,
-     "piezas": [{"tipo": "titular", "texto": "y entonces\n*se fue*", "en": 0.4, "pos": 330}]}
+    {"clip": "puente.mp4", "de": 0.3, "a": 1.94, "encuadre": {"x": 0.42, "mano": 0.6}, "subtitulos": false, "audio": -14,
+     "piezas": [{"tipo": "titular", "sobre": "martes", "texto": "Me dijo que\n*se iba*", "en": 0.05, "pos": "abajo"}]},
+    {"clip": "puente.mp4", "de": 1.94, "a": 4.0, "encuadre": {"sigue": "cara", "mano": 0.6}, "motivo": "y por qué"},
+    {"escena": {"tipo": "fotos", "modo": "mesa", "paso": 0.6, "fotos": [{"clip": "puente.mp4", "de": 3.6, "mira": [0.32, 0.35], "pie": "él"}, {"clip": "puente.mp4", "de": 5.0, "mira": [0.68, 0.35], "pie": "yo"}]}, "dura": 2.2, "entra": "normal"},
+    {"clip": "despegue.mp4", "de": 0.0, "a": 2.4, "entra": "fuerte", "encuadre": {"x": 0.52, "mano": 0.6}, "audio": false,
+     "piezas": [{"tipo": "titular", "sobre": "viernes", "texto": "*Se fue*", "en": 0.3}]}
   ],
   "musica": {"partes": [{"en": 0, "pasa": "suave"}, {"plano": 4, "pasa": "media"}]},
-  "subtitulos": {"traduce": {"be awesome in space.": "molar en el espacio"}},
-  "portada": {"en": 1.0}
+  "subtitulos": {"traduce": {"and I just want to be awesome in space.": "solo quiero molar en el espacio"}},
+  "portada": {"en": 7.6}
 }
 ```
 
@@ -23,11 +23,11 @@ Lo grabaste tú, hoy, con la mano. Fecha en una esquina, fotos sobre la mesa y l
 - **Deja lo imperfecto**: una risa, un desenfoque, el golpe de coger el móvil. Es lo que hace que te crean.
 - Ordena por cómo se vivió, no por lo bonito. Empieza a mitad de algo.
 - Frases cortas, en minúscula y en primera persona. Como en una libreta.
-- Tres fotos sobre la mesa resumen una mañana en dos segundos.
+- Dos o tres fotos sobre la mesa resumen una mañana. Con su pie: quién es, dónde está.
 - Sonido de sitio: pasos, tazas, viento. Baja la música para que se oiga.
 
 ## No hagas
-- Estabilizarlo todo. Aquí la mano se nota.
+- Estabilizarlo todo. Aquí la mano se nota; pero poco (`mano` 0.6): con más, marea.
 - Titulares de anuncio.
 - Correr. Un plano de cuatro segundos sin que pase nada puede ser el mejor.
 - Fechas o sitios inventados.

@@ -2,9 +2,9 @@
 .estilo-impacto .titular .linea, .estilo-impacto .palabra .linea { line-height: 1.04 }
 .estilo-impacto .titular:not(.detras) .linea { text-shadow: 0 10px 40px rgba(0,0,0,.42), 0 2px 0 rgba(0,0,0,.25) }
 .estilo-impacto .titular.detras .linea { line-height: .98 }
-.estilo-impacto .antetitulo, .estilo-impacto .subtitulo { font: 800 38px/1.2 'Inter Tight'; letter-spacing: .02em; background: var(--acento); color: var(--sobre); padding: 8px 20px 10px; border-radius: 8px; margin: 0 0 18px; text-shadow: none }
+.estilo-impacto .antetitulo, .estilo-impacto .subtitulo { font: 800 42px/1.2 'Inter Tight'; letter-spacing: .02em; background: var(--acento); color: var(--sobre); padding: 8px 20px 10px; border-radius: 8px; margin: 0 0 18px; text-shadow: none }
 .estilo-impacto .subtitulo { margin: 20px 0 0; background: var(--negro); color: var(--c-tinta) }
 .estilo-impacto .gancho .linea { font: 400 1em/1.22 Anton; text-transform: uppercase; padding: .02em .22em .06em; border-radius: .08em }
 .estilo-impacto .gancho em { text-decoration: underline; text-decoration-thickness: .07em; text-underline-offset: .09em }
-.estilo-impacto .sub { font: 800 66px/1.02 'Inter Tight'; letter-spacing: -.025em }
+.estilo-impacto .sub { font: 800 72px/1.04 'Inter Tight'; letter-spacing: -.025em }
 .estilo-impacto .sub .li.clave { font: 400 138px/1 Anton; text-transform: uppercase; letter-spacing: -.01em; margin: 6px 0 }

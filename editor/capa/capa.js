@@ -256,6 +256,7 @@ window.preparar = async (datos, video) => {
     if (p.caras) p.caras = [p.cara]
     for (const v of suyos) { const f = Math.round(baja * v.e.ocupa.length / COLS); v.e.ocupa = '0'.repeat(f * COLS) + v.e.ocupa.slice(0, -f * COLS || undefined) }
   }
+  const PIERDE = (l) => (l.length <= 7 ? 0 : 0.13) // en una palabra corta no puede faltar ni una letra; en una larga, una
   const busca = (v) => {
     const m = v.e.ocupa, filas = m.length / COLS, cara = planoDe(v.e)?.cara, fijo = Array.isArray(v.e.pos) || typeof v.e.pos === 'number'
     const ls = renglones(v.n).map(palabrasDe), todas = ls.flat(2); if (!todas.length) return null
@@ -278,10 +279,10 @@ window.preparar = async (datos, video) => {
       const sale = ls.map((ps) => {
         if (!ps.length) return false
         let van = 0, mal = false
-        for (const l of ps) { // se lee si a ninguna palabra le faltan demasiadas letras; en las muy cortas, ninguna
+        for (const l of ps) { // se lee si a ninguna palabra le faltan letras
           const ks = l.map((c) => tapa(pon_(c))), t = ks.filter((k) => k > (l.length <= 3 ? 0.28 : 0.5)).length / l.length + (l.length > 3 && ks[0] > 0.5 ? 0.12 : 0)
           juega ||= ks.some((k) => k > 0.12)
-          mal ||= t > (l.length <= 3 ? 0 : l.length <= 5 ? 0.21 : 0.34); van = Math.max(van, t)
+          mal ||= t > PIERDE(l); van = Math.max(van, t)
         }
         if (!mal) { coste += van * 0.5; return false }
         const l = ps.flat(), r = pon_([Math.min(...l.map((c) => c[0])), Math.min(...l.map((c) => c[1])), Math.max(...l.map((c) => c[2])), Math.max(...l.map((c) => c[3]))])
@@ -302,7 +303,7 @@ window.preparar = async (datos, video) => {
         let coste = 0.3 + (1 - s) * 1.1 + (y2 - y - altoA) / H * 0.25, juega = false, mal = false
         for (const ps of ls.slice(0, k)) for (const l of ps) {
           const ks = l.map((c) => tapa(pon_(c))), t = ks.filter((k) => k > (l.length <= 3 ? 0.28 : 0.5)).length / l.length + (l.length > 3 && ks[0] > 0.5 ? 0.12 : 0)
-          juega ||= ks.some((k) => k > 0.12); mal ||= t > (l.length <= 3 ? 0 : l.length <= 5 ? 0.21 : 0.34); coste += t * 0.5
+          juega ||= ks.some((k) => k > 0.12); mal ||= t > PIERDE(l); coste += t * 0.5
         }
         if (mal) break
         if (juega) coste -= 0.15
@@ -343,32 +344,41 @@ window.preparar = async (datos, video) => {
   for (const v of [...vivos]) {
     const e = v.e, filas = (e.claro || '').length / COLS
     if (!e.detras || !e.ocupa || !filas || !e.texto || planoDe(e)?.persona?.fondo) continue
-    let negro = 0, blanco = 0
+    let negro = 0, blanco = 0, conColor = false
+    const alturas = [], claras = []
     for (const o of [v, ...vivos.filter((x) => x !== v && x.e.texto === e.texto && x.e.en === e.en && x.e.detras)]) for (const l of renglones(o.n)) {
       const f = getComputedStyle(l)
       if (l.style.visibility === 'hidden' || o.n.parentElement !== detras || f.backgroundImage !== 'none' || f.backgroundColor !== 'rgba(0, 0, 0, 0)') continue // con fondo propio ya se lee
-      const ve = letrasDe(l).map(([a, b, c, d]) => { const i = Math.floor((a + c) / 2 / W * COLS), k = Math.floor((b + d) / 2 / H * filas) * COLS + i; return i >= 0 && i < COLS && +e.ocupa[k] < 5 ? e.claro[k] / 9 : null }).filter((x) => x !== null).sort()
+      const ve = letrasDe(l).flatMap(([a, b, c, d]) => { const i = Math.floor((a + c) / 2 / W * COLS), s = []; if (i >= 0 && i < COLS) for (let j = Math.max(0, Math.floor(b / H * filas)); j <= Math.min(filas - 1, Math.floor((d - 1) / H * filas)); j++) if (+e.ocupa[j * COLS + i] < 5) s.push(e.claro[j * COLS + i] / 9); return s }).sort((a, b) => a - b)
       if (!ve.length) continue
       const luma = (n) => { const [r, g, b] = getComputedStyle(n).color.match(/[\d.]+/g).map((x) => lineal(x / 255)); return 0.2126 * r + 0.7152 * g + 0.0722 * b }
       for (const n of l.querySelectorAll('.pa').length ? l.querySelectorAll('.pa') : [l]) {
         const t = luma(n), claro = t > 0.3, q = ve[Math.floor(ve.length * (claro ? 0.85 : 0.15))]
-        if (claro) negro = Math.max(negro, 1 - vuelta(Math.max(0.01, (t + 0.05) / 2.8 - 0.05)) / Math.max(q, 0.01))
+        if (claro) { const k = 1 - vuelta(Math.max(0.01, (t + 0.05) / 2.8 - 0.05)) / Math.max(q, 0.01); negro = Math.max(negro, k); if (k > 0) { claras.push([n, ve[Math.floor(ve.length * 0.15)]]); const [r, g, b] = getComputedStyle(n).color.match(/[\d.]+/g); conColor ||= Math.max(r, g, b) - Math.min(r, g, b) > 48 } }
         else blanco = Math.max(blanco, (vuelta(Math.min(0.9, (t + 0.05) * 2.8 - 0.05)) - q) / Math.max(1 - q, 0.05))
       }
+      for (const c of letrasDe(l)) alturas.push(c[1] / H * 100, c[3] / H * 100)
+    }
+    // Un título blanco sobre un cielo blanco se escribe en negro, si con eso basta: queda más limpio que apagar el cielo
+    if (negro > 0.12 && !conColor) {
+      const velo_ = Math.max(blanco, ...claras.map(([, q]) => (0.36 - q) / Math.max(1 - q, 0.05)))
+      if (velo_ + 0.12 < negro && velo_ < 0.2) { for (const [n] of claras) Object.assign(n.style, { color: '#0b0c0e', textShadow: 'none' }); negro = 0; blanco = Math.max(0, velo_) }
     }
     const a = Math.min(0.52, Math.max(negro, blanco)); if (a < 0.07) continue
     const n = crea('capa'), corte = (x) => planos.some((p) => Math.abs(p.en - x) < 0.07) || x > datos.fotogramas / fps - 0.07, de = e.en < 0.05 || corte(e.en), a_ = corte(e.en + e.dura)
-    n.style.background = negro >= blanco ? '#000' : '#fff'; detras.prepend(n)
+    // Solo a la altura del título, y se va borrando: toda la imagen apagada parece un error. Si el título está arriba, llega hasta el borde
+    const tono = (k) => `rgba(${negro >= blanco ? '0,0,0' : '255,255,255'},${k})`, y0 = Math.min(...alturas) - 2, y1 = Math.max(...alturas) + 2, SUAVE = [[0, 1], [5, 0.86], [11, 0.5], [17, 0.17], [23, 0]]
+    n.style.background = `linear-gradient(${[...(y0 < 34 ? [] : SUAVE.map(([d, k]) => `${tono(k)} ${pon(y0 - d, 2)}%`).reverse()), ...SUAVE.map(([d, k]) => `${tono(k)} ${pon(y1 + d, 2)}%`)].join(',')})`; detras.prepend(n)
     vivos.unshift({ n, e: { tipo: 'velo', en: e.en, dura: e.dura, detras: true, firma_: 'velo' }, pinta(t) { const k = pon(a * Math.min(de ? 1 : N.lim(t / 0.3), a_ ? 1 : N.lim((e.dura - t) / 0.25)), 3); n.style.opacity = k; return k } })
   }
 
-  // ---- Un texto al que no se le ha dicho dónde ir no tapa ni una cara, ni los subtítulos, ni otro texto: busca el sitio libre más
-  // cercano al suyo y, si no lo hay, se encoge un poco. Con los subtítulos deja aire; si es un título, bajan ellos y se leen después
+  // ---- Un texto sin su sitio en px no tapa ni una cara, ni los subtítulos, ni otro texto: busca el sitio libre más cercano al que le
+  // toca (o al de `arriba`, `centro` o `abajo`) y, si no lo hay, se encoge un poco. Con los subtítulos deja aire; si es un título, bajan ellos
   const cajaDe = (n) => { const r = n.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map((v) => v * W / ancho) }
   const comun_ = (a, b) => Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]))
   for (const v of vivos) {
     const e = v.e, p = planoDe(e)
-    if (!v.texto || !v.d || e.detras || e.pos !== undefined || e.pista || p?.clase !== 'toma' || p.m.tipo !== 'lleno' || p.persona?.fondo === 'fuera' || !v.n.classList.contains('caja')) continue
+    if (!v.texto || !v.d || e.detras || typeof e.pos === 'number' || Array.isArray(e.pos) || e.pista || p?.clase !== 'toma' || p.m.tipo !== 'lleno' || p.persona?.fondo === 'fuera' || !v.n.classList.contains('caja')) continue
     const q = cajaDe(v.d), alto_ = q[3] - q[1]; if (alto_ < 4 || (q[2] - q[0]) * alto_ > W * H * 0.5) continue
     const caras = planos.filter((x) => x.en < e.en + e.dura - 0.25 && x.en + x.nf / fps > e.en + 0.25).flatMap((x) => (x.caras || []).map(([x_, y, h]) => [x_ * W - h * H * 0.42, (y - h * 0.62) * H, x_ * W + h * H * 0.42, (y + h * 0.58) * H]))
     const quita = caras.map((c) => [c, 3]), ys = conSub(e) ? ySub(p) : null, suyos = planos.filter((x) => x.en < e.en + e.dura - 0.1 && x.en + x.nf / fps > e.en + 0.1)
@@ -388,6 +398,45 @@ window.preparar = async (datos, video) => {
     baja(mejor.y, mejor.s)
     if (mejor.s < 1) v.d.style.zoom = (parseFloat(v.d.style.zoom) || 1) * mejor.s
     v.n.style.top = (parseFloat(v.n.style.top) || 0) + mejor.y - cajaDe(v.d)[1] + 'px'; v.sitio = `@${pon(mejor.y, 0)}×${mejor.s}`
+  }
+
+  // ---- Un texto encima de un dibujo: que no se pisen. El texto arriba (o abajo, si se ha pedido), el dibujo pegado a él, y los dos
+  // centrados como un solo bloque. Lo que lleva su sitio en px se queda ahí y se aparta el otro
+  const ENCIMA = new Set(['sello', 'pegatina', 'marca', 'marca_agua', 'estallido', 'nota']), SUELTAS = new Set(['titular', 'gancho', 'palabra', 'texto', 'cita'])
+  const letraDe = (n) => { // las cajas de lo que se lee ahora mismo
+    const s = [], r = document.createRange(), w = document.createTreeWalker(n, NodeFilter.SHOW_TEXT)
+    while (w.nextNode()) {
+      if (!w.currentNode.data.trim() || !w.currentNode.parentElement.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue
+      r.selectNodeContents(w.currentNode)
+      for (const c of r.getClientRects()) if (c.width > 2) s.push([c.left, c.top + c.height * 0.16, c.right, c.bottom - c.height * 0.16].map((v) => v * W / ancho))
+    }
+    return s
+  }
+  /** Qué parte de la letra de uno cae encima de la del otro. */
+  const letraPisada = (a, b) => {
+    const area = (l) => l.reduce((n, c) => n + (c[2] - c[0]) * (c[3] - c[1]), 0), x = letraDe(a), y = letraDe(b)
+    return x.length && y.length ? x.reduce((n, c) => n + y.reduce((m, d) => m + comun_(c, d), 0), 0) / Math.min(area(x), area(y)) : 0
+  }
+  for (const p of planos) {
+    const b = p.vivo
+    if (p.clase !== 'escena' || b.cubre || !b.d || !b.n.classList.contains('caja')) continue
+    const B = cajaDe(b.d), hb = B[3] - B[1], en = (v) => cajaDe(v.d), alto_ = (v) => en(v)[3] - en(v)[1]
+    if (hb < 4 || (B[2] - B[0]) * hb > W * H * 0.7) continue
+    const mal = vivos.filter((v) => v.texto && v.d && !v.e.detras && !v.e.pista && !Array.isArray(v.e.pos) && !ENCIMA.has(v.e.tipo) && v.n.classList.contains('caja') && planoDe(v.e) === p
+      && (SUELTAS.has(v.e.tipo) ? v.e.dura > p.nf / fps * 0.6 || comun_(en(v), B) > 0.02 * Math.min((en(v)[2] - en(v)[0]) * alto_(v), (B[2] - B[0]) * hb) : letraPisada(v.n, b.n) > 0.04))
+    if (!mal.length || mal.some((v) => mal.some((o) => o !== v && o.e.en < v.e.en + v.e.dura - 0.1 && o.e.en + o.e.dura > v.e.en + 0.1 && (o.e.pos === 'abajo') === (v.e.pos === 'abajo')))) continue
+    const px = (v) => typeof v.e.pos === 'number', bajo = mal.filter((v) => v.e.pos === 'abajo' || (px(v) && v.e.pos > (B[1] + B[3]) / 2)), alto = mal.filter((v) => !bajo.includes(v))
+    const g = H * 0.028, mide_ = (l) => (l.length ? Math.max(...l.map(alto_)) + g : 0), hA = mide_(alto), hD = mide_(bajo), quieto = p.e.pos !== undefined
+    let z0 = zona.arriba, z1 = mal.some((v) => conSub(v.e)) ? ySub(p) - 50 : zona.abajo
+    if (alto.some(px)) z0 = Math.max(...alto.filter(px).map((v) => en(v)[3])) + g - hA
+    if (bajo.some(px)) z1 = Math.min(...bajo.filter(px).map((v) => en(v)[1])) - g + hD
+    if (quieto) { z0 = Math.max(z0, B[1] - hA); z1 = Math.min(z1, B[3] + hD) }
+    const s = Math.min(1, (z1 - z0) / (hA + hb + hD)); if (s < 0.6) continue
+    const y0 = z0 + (z1 - z0 - (hA + hb + hD) * s) * (alto.some(px) ? 0 : 0.42)
+    const pon_ = (v, y) => { if (s < 1) v.d.style.zoom = (parseFloat(v.d.style.zoom) || 1) * s; v.n.style.top = (parseFloat(v.n.style.top) || 0) + y(alto_(v)) - en(v)[1] + 'px'; v.sitio = `${v.sitio || ''}@${pon(en(v)[1], 0)}×${pon(s)}` }
+    for (const v of alto) if (!px(v)) pon_(v, (h) => y0 + (hA - g) * s - h)
+    if (!quieto) pon_(b, () => y0 + hA * s)
+    for (const v of bajo) if (!px(v)) pon_(v, () => y0 + (hA + hb + g) * s)
   }
 
   // ---- Letra suelta encima del vídeo: donde no contrasta con lo que hay detrás, se aclara lo justo y se pone una penumbra suave debajo
@@ -478,7 +527,7 @@ window.preparar = async (datos, video) => {
     return s
   }
   window.trae = (i) => (F.trae ? F.trae(i, window.necesita(i)) : null)
-  window.fuera = {}; window.avisos = {}
+  window.fuera = {}; window.avisos = {}; window.letra = {}
   for (const [k, t] of Object.entries(sinLeer)) window.avisos[`la persona tapa ${k} y no se lee`] = t
   const esc = ancho / W
   const caja = (n) => { const r = n.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map((v) => v / esc) }
@@ -490,6 +539,19 @@ window.preparar = async (datos, video) => {
     if (!huecos.has(k + txt)) { regla.font = k; const m = regla.measureText(txt), h = m.fontBoundingBoxAscent + m.fontBoundingBoxDescent || 1; huecos.set(k + txt, [Math.max(0, m.fontBoundingBoxAscent - m.actualBoundingBoxAscent) / h, Math.max(0, m.fontBoundingBoxDescent - m.actualBoundingBoxDescent) / h]) }
     return huecos.get(k + txt)
   }
+  /** La letra más pequeña de una pieza ya puesta: [px del vídeo, lo que dice]. En un móvil, por debajo de 30 no se lee. */
+  const menuda = (n) => {
+    const w = document.createTreeWalker(n, NodeFilter.SHOW_TEXT); let r = null
+    while (w.nextNode()) {
+      const x = w.currentNode.parentElement, txt = w.currentNode.data.trim()
+      if (!/[\p{L}\p{N}]{2}/u.test(txt) || !x.offsetWidth || x.closest('.fuente, [data-adorno]') || !x.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue
+      const px = parseFloat(getComputedStyle(x).fontSize) * x.getBoundingClientRect().width / x.offsetWidth / esc
+      if (!r || px < r[0]) r = [Math.round(px * 10) / 10, txt.slice(0, 40)]
+    }
+    return r
+  }
+  const medidas = new Set()
+  const pequena = (nombre, n) => { if (medidas.has(n)) return; medidas.add(n); const r = menuda(n); if (r) window.letra[nombre] = r }
   const mide = (nombre, n, detras) => {
     for (const x of n.querySelectorAll?.(TEXTO) || []) {
       if (getComputedStyle(x).opacity <= 0.2) continue
@@ -497,7 +559,7 @@ window.preparar = async (datos, video) => {
       const [ha, hb] = x.querySelector('.rd') ? [0, 0] : hueco(x)
       for (const r of x.querySelector('.rd') ? x.getClientRects() : rango.getClientRects()) {
         const c = { left: r.left, right: r.right, width: r.width, top: r.top + r.height * ha, bottom: r.bottom - r.height * hb }
-        if (c.width > 1 && ((!detras && (c.left < (zona.izq - (W > H ? 48 : 14)) * esc || c.right > (W > H ? zona.der + 48 : c.bottom > H * 0.46 * esc ? Math.max(zona.der, 972) : W - 48) * esc + 3)) || c.top < zona.arriba * esc - 3 || c.bottom > zona.abajo * esc + 3)) window.fuera[nombre] = [c.left, c.top, c.right, c.bottom].map((v) => Math.round(v / esc))
+        if (c.width > 1 && ((!detras && (c.left < (zona.izq - (W > H ? 48 : 14)) * esc || c.right > (W > H ? zona.der + 48 : c.bottom > H * 0.46 * esc ? Math.max(zona.der, 972) : W - 48) * esc + 3)) || c.top < zona.arriba * esc - 14 || c.bottom > zona.abajo * esc + 14)) window.fuera[nombre] = [c.left, c.top, c.right, c.bottom].map((v) => Math.round(v / esc))
       }
     }
   }
@@ -549,6 +611,7 @@ window.preparar = async (datos, video) => {
       const f = sub.pinta(t, y)
       if (f) { firmas.push('s' + (datos.subtitulos.grupos[parseInt(f)]?.palabras.map((w) => w.t + (w.clave ? '*' : '')).join(' ') || '') + (datos.subtitulos.grupos[parseInt(f)]?.quien ?? '') + f.slice(f.indexOf('.'))); mide('subtítulo', sub.n); cajaSub.push(caja(sub.n.firstChild)) }
     }
+    if (p.vivo?.texto && !tr && t - p.en > Math.min(0.7, p.nf / fps / 2)) pequena(p.vivo.e.tipo, p.vivo.n)
     const puestas = []
     for (const v of vivos) {
       const l = t - v.e.en, ve = l >= -1e-6 && l < v.e.dura - 1e-6 && (!v.e.donde || (v.e.donde === 'video') === (p.clase !== 'escena' && p.m.tipo === 'lleno'))
@@ -557,13 +620,15 @@ window.preparar = async (datos, video) => {
       firmas.push(`${v.e.firma_}${v.sitio || ''}:${v.pinta(Math.max(0, l))}`)
       if (v.texto && l > 0.3) {
         const nombre = `${v.e.tipo} «${N.llano(v.e.texto || v.e.dice || v.e.hasta || v.e.titulo || '').slice(0, 30)}»`
-        if (l > Math.min(0.7, v.e.dura / 2)) mide(nombre, v.n, v.e.detras) // ya quieto: el rebote de la entrada no cuenta. Lo que va detrás de la persona ocupa todo el ancho a propósito
+        if (l > Math.min(0.7, v.e.dura / 2)) mide(nombre, v.n, v.e.detras), pequena(nombre, v.n) // ya quieto: el rebote de la entrada no cuenta. Lo que va detrás de la persona ocupa todo el ancho a propósito
         const d = caja(v.d || v.n.firstElementChild || v.n), area = Math.max(1, (d[2] - d[0]) * (d[3] - d[1]))
         if (cajaSub[0] && !v.e.detras && pisa(d, cajaSub[0]) > 0.12 * Math.min(area, (cajaSub[0][2] - cajaSub[0][0]) * (cajaSub[0][3] - cajaSub[0][1]))) window.avisos[`${nombre} se monta con los subtítulos`] = pon(t)
         if (!v.e.detras && !v.fondo && p.m.tipo === 'lleno') for (const [cx, cy, ch] of p.caras || []) { const r = (ch * H) / 2; if (pisa(d, [cx * W - r * 0.8, cy * H - r, cx * W + r * 0.8, cy * H + r]) > 0.35 * (1.6 * r) * (2 * r)) window.avisos[`${nombre} tapa la cara`] = pon(t) }
         if (!v.e.detras && area < W * H * 0.6 && l > 0.5 && v.e.dura - l > 0.3) {
-          for (const [otra, x, s] of puestas) if (pisa(d, x) > 0.3 * Math.min(area, s)) window.avisos[`${otra} y ${nombre} se pisan`] = pon(t)
-          puestas.push([nombre, d, area])
+          const mira = i % 12 === 0 // letra sobre letra: cuesta medirlo, así que no en todos los fotogramas
+          for (const [otra, x, s, n] of puestas) if (pisa(d, x) > 0.3 * Math.min(area, s) || (mira && pisa(d, x) && letraPisada(n, v.n) > 0.05)) window.avisos[`${otra} y ${nombre} se pisan`] = pon(t)
+          if (mira && p.clase === 'escena' && !tr && !p.vivo.cubre && !ENCIMA.has(v.e.tipo) && letraPisada(v.n, p.vivo.n) > 0.05) window.avisos[`${nombre} y ${p.vivo.e.tipo} se pisan`] = pon(t)
+          puestas.push([nombre, d, area, v.n])
         }
       }
     }

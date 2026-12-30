@@ -19,5 +19,6 @@
  "voz": "max",
   "musica": {"genero": "orquesta", "vol": -11, "agacha": 8},
  "efectos": {"titular": ["cinematic-drum-big", -11], "gancho": ["impact-deep-soft", -7], "palabra": ["cinematic-slam-big", -6], "capitulo": ["cinematic-drum-big", -7], "dato": ["impact-deep-soft", -8]},
+ "fotos": {"zoom": 1.05, "relieve": 0.35},
  "ritmo": {"plano_max": 5, "algo_cada": 4}
 }

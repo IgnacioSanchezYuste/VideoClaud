@@ -14,7 +14,7 @@
  "vars": {"cartel": 1, "alinea": "centro", "tam-gancho": 104, "escena": "humo", "mapa": "noche"},
  "look": "vivo",
  "subtitulos": {"modo": "bloque", "y": 1180, "palabras": 4, "letras": 19},
- "transicion": {"normal": "latigo", "fuerte": "golpe", "suave": "zoom"},
+ "transicion": {"normal": "latigo", "fuerte": "golpe", "suave": "desenfoque"},
  "voz": "leo",
   "musica": {"genero": "trap", "vol": -11, "agacha": 9},
  "efectos": {"titular": ["boom-hit-soft", -7], "palabra": ["boom-hit-medium", -6], "gancho": ["impact-deep-soft", -8]},

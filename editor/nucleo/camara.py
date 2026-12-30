@@ -9,7 +9,8 @@ import numpy as np
 
 from .comun import FPS, Fallo
 
-CLAVES = {"zoom", "x", "y", "movimiento", "modo", "sigue", "puntos", "mano", "giro", "golpes", "altura_cara", "aire"}
+CLAVES = {"zoom", "x", "y", "movimiento", "modo", "sigue", "puntos", "mano", "giro", "golpes", "altura_cara", "aire", "relieve"}
+QUIETA = f"loop=loop=-1:size=1,settb=1/{FPS},setpts=N"  # un solo fotograma, repetido: lo de antes se hace una vez y no en cada uno
 MOVIMIENTOS = ("", "golpe", "suave", "temblor", "empuje", "latido")
 
 
@@ -63,11 +64,32 @@ def sigue(pista: list, t: np.ndarray, pegado: bool = False) -> np.ndarray | None
         return np.stack([_suaviza(sale[:, i], FPS * (0.09 if i < 2 else 0.4)) for i in range(3)], 1)
     sale[:, 2] = np.median(sale[:, 2])
     for i in (0, 1):
-        s = sale[:, i]
-        if np.ptp(s) < 0.035:  # casi quieta: la cámara no se mueve
-            sale[:, i] = np.median(s)
+        sale[:, i] = _suaviza(sale[:, i], FPS * 0.15)
+    return sale
+
+
+def _operador(v: np.ndarray, holgura: float) -> np.ndarray:
+    """La cámara, llevada por alguien con oficio: quieta mientras la cara no se salga de su sitio (`holgura` a cada lado). Si se sale, un solo
+    movimiento suave hasta el sitio siguiente. Perseguir cada gesto hace que baile el fondo y maree."""
+    if np.ptp(v) < holgura * 3.2:  # cabe entera sin tocar la cámara
+        return np.full(len(v), float(np.clip(np.median(v), v.max() - holgura * 1.6, v.min() + holgura * 1.6)))
+    tramos_, de, lo, hi = [], 0, v[0] - holgura, v[0] + holgura
+    for i, x in enumerate(v):
+        if max(lo, x - holgura) > min(hi, x + holgura):
+            tramos_.append((de, i, lo, hi))
+            de, lo, hi = i, x - holgura, x + holgura
         else:
-            sale[:, i] = _suaviza(s, FPS * 0.45)
+            lo, hi = max(lo, x - holgura), min(hi, x + holgura)
+    if not tramos_ or len(v) - de > FPS * 0.7:  # nada de empezar a moverse justo antes del corte
+        tramos_.append((de, len(v), lo, hi))
+    if len(tramos_) > 2 and len(v) / len(tramos_) < FPS * 1.6:  # va andando: se la acompaña
+        return _suaviza(v, FPS * 0.7)
+    sitios = [float(np.clip(np.median(v[a:b]), l, h)) for a, b, l, h in tramos_]
+    sale, f = np.full(len(v), sitios[0]), np.arange(len(v))
+    for (a, _, _, _), antes, luego in zip(tramos_[1:], sitios, sitios[1:]):
+        tarda = FPS * min(1.5, 0.8 + abs(luego - antes) / holgura * 0.08)
+        k = np.clip((f - (a - tarda * 0.55)) / tarda, 0, 1)
+        sale += (luego - antes) * k * k * (3 - 2 * k)
     return sale
 
 
@@ -127,7 +149,7 @@ def camino(enc: dict, nf: int, W: int, H: int, Ws: float, Hs: float, cara: np.nd
         zoom = np.maximum(zoom, 1 + 0.02 * mano)
     w, h = W / zoom, H / zoom
     if cara is not None:
-        cx, cy = cara[:, 0] * Ws, cara[:, 1] * Hs + (0.5 - enc.get("altura_cara", 0.36)) * h
+        cx, cy = _operador(cara[:, 0] * Ws, w.min() * 0.1), _operador(cara[:, 1] * Hs, h.min() * 0.06) + (0.5 - enc.get("altura_cara", 0.36)) * h
     else:
         cx, cy = (Ws - w) * fx + w / 2, (Hs - h) * fy + h / 2
     cx, cy = np.clip(cx, w / 2, Ws - w / 2) + dx, np.clip(cy, h / 2, Hs - h / 2) + dy
@@ -136,14 +158,40 @@ def camino(enc: dict, nf: int, W: int, H: int, Ws: float, Hs: float, cara: np.nd
     return {"cx": cx, "cy": cy, "z": zoom, "giro": np.radians(g0 + (g1 - g0) * k), "mano": mano}
 
 
-def filtros(enc: dict, nf: int, W: int, H: int, ancho: int, alto: int, cara: np.ndarray | None = None) -> list[str]:
-    """Del original a una ventana W × H que se mueve."""
+def delante(c: dict, capa: dict, W: int, H: int, Ws: float, Hs: float) -> dict:
+    """La misma cámara, vista por lo que está más cerca: crece y se mueve más que el fondo. `capa`: {"fuerza": 0.6, "ancla": [x, y],
+    "arriba": y}, el punto desde el que crece y dónde acaba por arriba. Donde el zoom es menor las dos capas casan, así que la figura
+    siempre tapa su hueco."""
+    k, i = capa["fuerza"], int(np.argmin(c["z"])) if np.ptp(c["z"]) > 1e-3 else len(c["z"]) // 2
+    r = 1 + k * 1.1 * (c["z"] / c["z"][i] - 1)
+    z, sale, techo_ = c["z"] * r, dict(c), capa["arriba"] * Hs
+
+    def desde(q, a, S, lado):
+        return np.clip(a + (c[q] + k * 0.5 * (c[q] - c[q][i]) - a) / r, lado / z / 2, S - lado / z / 2)
+
+    sale["cx"] = desde("cx", capa["ancla"][0] * Ws, Ws, W)
+    fuera = np.minimum((techo_ - c["cy"]) * c["z"] / H + 0.5, 0.04)  # si la cabeza cabe en el fondo, que quepa también al crecer
+    for a in np.linspace(capa["ancla"][1] * Hs, techo_, 9):
+        sale["cy"] = desde("cy", a, Hs, H)
+        if ((techo_ - sale["cy"]) * z / H + 0.5 >= fuera - 1e-3).all():
+            break
+    return sale | {"z": z}
+
+
+def filtros(enc: dict, nf: int, W: int, H: int, ancho: int, alto: int, cara: np.ndarray | None = None, capa: dict | None = None, quieto: bool = False) -> list[str]:
+    """Del original a una ventana W × H que se mueve. `capa`: lo que va delante en una foto con relieve. `quieto`: entra un solo fotograma."""
+    antes = alto
     arriba, alto, cara = techo(enc, ancho, alto, cara)
     if arriba:
-        return arriba + filtros({k: v for k, v in enc.items() if k != "aire"}, nf, W, H, ancho, alto, cara)
+        if capa:  # sobre la figura recortada no hay techo que repetir: solo sitio
+            baja = lambda y: (y * antes + alto - antes) / alto  # noqa: E731
+            arriba, capa = [f"pad=iw:ih+{alto - antes}:0:{alto - antes}:color=black@0"], {**capa, "ancla": [capa["ancla"][0], baja(capa["ancla"][1])], "arriba": baja(capa["arriba"])}
+        return arriba + filtros({k: v for k, v in enc.items() if k != "aire"}, nf, W, H, ancho, alto, cara, capa, quieto)
     esc = max(W / ancho, H / alto)
     Ws, Hs = ancho * esc, alto * esc
     c = camino(enc, nf, W, H, Ws, Hs, cara)
+    if capa:
+        c = delante(c, capa, W, H, Ws, Hs)
     w, h = W / c["z"], H / c["z"]
     # Solo se trabaja sobre lo que la ventana llega a pisar: se recorta del original antes de ampliarlo
     marg = (0 if np.ptp(c["z"]) < 1e-6 and np.ptp(c["cx"]) < 0.01 else 4) + 0.012 * W * c["mano"] + np.abs(np.sin(c["giro"])).max() * H
@@ -151,7 +199,7 @@ def filtros(enc: dict, nf: int, W: int, H: int, ancho: int, alto: int, cara: np.
     def lado(centro, largo, total, minimo, px):  # → primer píxel del original, cuántos, y a cuántos se amplía
         a, b = max(0.0, (centro - largo / 2).min() - marg), min(total, (centro + largo / 2).max() + marg)
         if b - a < minimo:  # `perspective` no puede sacar una imagen mayor que la que entra
-            a = min(max(0.0, (a + b - minimo) / 2), total - minimo)
+            a = max(0.0, min((a + b - minimo) / 2, total - minimo))  # sin pasar de cero ni por un pelo: un -1e-13 acababa pidiendo dos píxeles de más
             b = a + minimo
         p0 = int(a / esc // 2 * 2)
         n = min(px - p0, int(np.ceil((b / esc - p0) / 2) * 2))
@@ -165,7 +213,7 @@ def filtros(enc: dict, nf: int, W: int, H: int, ancho: int, alto: int, cara: np.
     escala = ([] if (nx, ny) == (ancho, alto) else [f"crop={nx}:{ny}:{px}:{py}"]) + [f"scale={Wb}:{Hb}:flags=lanczos"]
     quieta = np.ptp(c["cx"]) < 0.5 and np.ptp(c["cy"]) < 0.5 and np.ptp(c["z"]) < 1e-3 and not c["giro"].any() and not c["mano"]
     if quieta and abs(c["z"][0] - 1) < 1e-3:
-        return [*escala, f"crop={W}:{H}:{min(Wb - W, max(0, round(c['cx'][0] - W / 2 - x0)))}:{min(Hb - H, max(0, round(c['cy'][0] - H / 2 - y0)))}"]
+        return [*escala, f"crop={W}:{H}:{min(Wb - W, max(0, round(c['cx'][0] - W / 2 - x0)))}:{min(Hb - H, max(0, round(c['cy'][0] - H / 2 - y0)))}", *([QUIETA] if quieto else [])]
     cos, sen = np.cos(c["giro"]), np.sin(c["giro"])
     esquinas = []
     for u, v in ((0, 0), (Wb, 0), (0, Hb), (Wb, Hb)):
@@ -181,4 +229,4 @@ def filtros(enc: dict, nf: int, W: int, H: int, ancho: int, alto: int, cara: np.
         tx, ty = f"+{W * 0.0042 * m:.3f}*(sin(on*0.071+1)+0.6*sin(on*0.163))", f"+{W * 0.0036 * m:.3f}*(sin(on*0.083)+0.6*sin(on*0.139+2))"
         ex = [(a + tx, b + ty) for a, b in ex]
     p = ":".join(f"x{i}='{a}':y{i}='{b}'" for i, (a, b) in enumerate(ex))
-    return [*escala, f"perspective={p}:interpolation=linear:sense=source:eval=frame", f"crop={W}:{H}:0:0"]
+    return [*escala, *([QUIETA] if quieto else []), f"perspective={p}:interpolation=linear:sense=source:eval=frame", f"crop={W}:{H}:0:0"]

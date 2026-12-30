@@ -54,7 +54,7 @@ try {
 
   Write-Host (D 'Preparando el editor...' 'Setting up the editor...') -ForegroundColor Cyan
   if (-not (Test-Path '.venv\Scripts\python.exe')) { & $py -m venv .venv; if ($LASTEXITCODE) { throw (D 'No se ha podido preparar Python.' 'Python could not be set up.') } }
-  & .venv\Scripts\python.exe -m pip install -q --disable-pip-version-check -r editor\requisitos.txt
+  & .venv\Scripts\python.exe editor\instalar.py
   if ($LASTEXITCODE) { throw (D 'No se han podido bajar las piezas de Python. Mira si hay internet.' 'The Python parts could not be downloaded. Check your connection.') }
   $env:PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = '1'  # se baja debajo, solo el que hace falta
   & cmd /c "npm ci --no-audit --no-fund --loglevel=error"

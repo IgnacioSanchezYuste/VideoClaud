@@ -14,7 +14,7 @@
  "vars": {"alinea": "izq", "tam-titular": 132, "tam-gancho": 90, "escena": "malla", "mapa": "claro"},
  "look": "calido",
  "subtitulos": {"modo": "caja", "y": 1190, "palabras": 4, "letras": 20},
- "transicion": {"normal": "zoom", "fuerte": "carrusel", "suave": "fundido"},
+ "transicion": {"normal": "desenfoque", "fuerte": "carrusel", "suave": "fundido"},
  "voz": "nora",
   "musica": {"genero": "lofi", "vol": -17, "agacha": 9},
  "efectos": {"titular": ["swish-medium", -11], "gancho": ["pop-medium-in", -9], "cita": ["pop-small-bubble", -11]},

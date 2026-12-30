@@ -1,3 +1,5 @@
 numpy>=2
-pillow>=11
+pillow>=11.1
 sherpa-onnx>=2.0.4
+onnxruntime>=1.20  # opcional: recortar fotos y darles relieve
+pi-heif>=1.0  # opcional: las fotos HEIC del iPhone

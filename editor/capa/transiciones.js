@@ -20,14 +20,14 @@ export const transiciones = {
     A.style.transform = `translate(${dx * k * W * S}px,${dy * k * H * S}px)`; B.style.transform = `translate(${-dx * (1 - k) * W * S}px,${-dy * (1 - k) * H * S}px)`
     borroso(A, 'bA', dx ? v : 0, dy ? v : 0); borroso(B, 'bB', dx ? v : 0, dy ? v : 0)
   },
-  // Atraviesa el plano
+  // Un paso hacia delante (o hacia atrás) y ya es el otro. Poco: con más, marea y no se sabe qué ha pasado
   zoom(A, B, p, { o }) {
-    const f = o.hacia === 'fuera' ? -1 : 1, k = curva.vaiven(p), v = Math.sin(Math.PI * p) * 20
-    A.style.transform = `scale(${f > 0 ? 1 + k * 2.4 : 1 - k * 0.45})`; B.style.transform = `scale(${f > 0 ? mezcla(0.55, 1, k) : mezcla(2.6, 1, k)})`
-    B.style.opacity = curva.suave((p - 0.32) / 0.3); borroso(A, 'bA', v, v); borroso(B, 'bB', v * 0.6, v * 0.6)
+    const f = o.hacia === 'fuera' ? -1 : 1, k = curva.suave(p), v = Math.sin(Math.PI * lim(p)) * 12
+    A.style.transform = `scale(${f > 0 ? 1 + k * 0.2 : 1.12 - k * 0.12})`; B.style.transform = `scale(${mezcla(f > 0 ? 1.1 : 1.18, 1, curva.sale(p))})`
+    B.style.opacity = curva.suave((p - 0.25) / 0.45); borroso(A, 'bA', v, v); borroso(B, 'bB', v * 0.6, v * 0.6)
   },
-  // Entra con un puñetazo
-  golpe(A, B, p, { velo }) { A.style.opacity = 0; const k = Math.exp(-p * 7); B.style.transform = `scale(${1 + 0.32 * k}) rotate(${-1.4 * k}deg)`; velo.style.background = '#fff'; velo.style.opacity = 0.85 * Math.exp(-p * 11) },
+  // Entra con un golpe seco
+  golpe(A, B, p, { velo }) { A.style.opacity = 0; B.style.transform = `scale(${1 + 0.1 * Math.exp(-p * 7)})`; velo.style.background = '#fff'; velo.style.opacity = 0.5 * Math.exp(-p * 11) },
   empuja(A, B, p, { W, H, o }) {
     const [dx, dy] = DIR[o.hacia || 'arriba'], k = curva.suave5(p)
     A.style.transform = `translate(${dx * k * W}px,${dy * k * H}px)`; B.style.transform = `translate(${-dx * (1 - k) * W}px,${-dy * (1 - k) * H}px)`
@@ -80,11 +80,11 @@ export const transiciones = {
   diagonal(A, B, p, { W, H }) { const k = curva.vaiven(p), x = mezcla(W * 1.45, -W * 0.5, k); recorta(B, `M${x} 0L${W * 2} 0L${W * 2} ${H}L${x - W * 0.42} ${H}Z`); A.style.transform = `translateX(${-k * W * 0.18}px)` },
   // Fallo digital: los canales de color se separan y la imagen salta
   glitch(A, B, p, { W, H, semilla }) {
-    const q = Math.floor(p * 9), r = azar(semilla + q * 13), f = Math.sin(Math.PI * lim(p)) , ve = r() < p * 1.15
-    B.style.opacity = ve ? 1 : 0; const X = ve ? B : A, d = (r() - 0.5) * 90 * f
+    const q = Math.floor(p * 7), r = azar(semilla + q * 13), f = Math.sin(Math.PI * lim(p)), ve = p > 0.45 // cambia una sola vez: ir y venir entre los dos marea
+    B.style.opacity = ve ? 1 : 0; const X = ve ? B : A, d = (r() - 0.5) * 64 * f
     const m = filtro('rgb').querySelectorAll('feOffset'); m[0].setAttribute('dx', d); m[1].setAttribute('dx', -d)
-    X.style.filter = 'url(#rgb)'; X.style.transform = `translate(${(r() - 0.5) * 60 * f}px,${(r() - 0.5) * 40 * f}px) scale(${1 + r() * 0.08 * f})`
-    if (r() < 0.5) { const y = r() * H * 0.8, h = 40 + r() * H * 0.2; X.style.clipPath = `path(evenodd,'M0 0H${W}V${H}H0Z${rect(0, y, W, h)}')`; if (X === B) A.style.transform = `translateX(${(r() - 0.5) * 200}px)` }
+    X.style.filter = 'url(#rgb)'; X.style.transform = `translate(${(r() - 0.5) * 26 * f}px,${(r() - 0.5) * 12 * f}px) scale(${1 + 0.03 * f})`
+    if (r() < 0.4) { const y = r() * H * 0.8, h = 40 + r() * H * 0.12; X.style.clipPath = `path(evenodd,'M0 0H${W}V${H}H0Z${rect(0, y, W, h)}')` }
   },
   // Entra una fuga de luz, como al cambiar de carrete
   luz(A, B, p, { velo, W, H, semilla }) {
@@ -92,8 +92,11 @@ export const transiciones = {
     velo.style.opacity = 1; velo.style.mixBlendMode = 'screen'
     velo.style.background = `radial-gradient(ellipse ${W * 0.8}px ${H * 0.62}px at ${x * 100}% ${30 + r() * 40}%, rgba(255,236,190,${k}), rgba(255,132,38,${0.85 * k}) 32%, rgba(210,38,18,${0.5 * k}) 58%, transparent 78%)`
   },
-  // Parpadeo entre los dos, a golpes
-  parpadeo(A, B, p, { velo, estilo }) { const q = Math.floor(p * 6); B.style.opacity = [0, 1, 0, 1, 0, 1, 1][q]; velo.style.background = estilo.vars['--acento']; velo.style.opacity = q === 0 || q === 3 ? 0.9 : 0 },
+  // Un parpadeo: se cierran los párpados y al abrirlos ya es otra cosa. Nunca a fogonazos, que además hacen daño a quien es sensible a la luz
+  parpadeo(A, B, p, { velo }) {
+    const c = curva.suave(Math.min(1, (1 - Math.abs(p * 2 - 1)) * 1.25)) * 53; B.style.opacity = p < 0.5 ? 0 : 1
+    velo.style.opacity = 1; velo.style.background = `linear-gradient(#000 ${c - 5}%,transparent ${c}%,transparent ${100 - c}%,#000 ${105 - c}%)`
+  },
   // Diapositiva de proyector
   carrusel(A, B, p, { H, velo }) { const k = curva.vaiven(lim(p / 0.72)), t = Math.sin(Math.max(0, p - 0.72) * 60) * (1 - p) * 26; A.style.transform = `translateY(${-k * H * 1.04}px)`; B.style.transform = `translateY(${(1 - k) * H * 1.04 + t}px)`; velo.style.background = '#000'; velo.style.opacity = 0.25 * Math.sin(Math.PI * lim(p * 1.3)) },
 }

@@ -194,9 +194,9 @@ async function publicar(c) {
   const cambiar = (t) => { location.hash = `#/video/${d.id}/editar`; const va = () => (ed?.vista ? ed.ir(t) : setTimeout(va, 200)); setTimeout(va, 300) }
   col.append(h('div.ancho-2', h('div.final.seccion', video, h('label.si-no', ok, T('Lo he visto entero y me vale', "I've watched it through and it's good")), h('div.botones', h('a', { href: d.final, download: `${d.titulo}.mp4` }, boton(T('Descargar', 'Download'), () => {}, { ic: 'guardar' })), boton(T('Carpeta', 'Folder'), () => intenta(() => pide('abrir', { ruta: 'publicar/' + d.carpeta })), { ic: 'carpeta', clase: 'suave' }), h('a', { href: '/api/subtitulos/' + d.id, download: '' }, boton('SRT', () => {}, { ic: 'subs', clase: 'suave', titulo: T('Subtítulos en un archivo', 'Subtitles as a file') })))), der))
   if (r) der.append(h('div.caja', h('div.nota-g', h('div.aro', { style: { '--n': r.nota } }, String(r.nota)), h('div', { style: { flex: 1 } }, h('h2', r.nota >= 90 ? T('Está muy bien', 'Looking great') : r.nota >= 75 ? T('Está bien', 'Looking good') : T('Se puede mejorar', 'Could be better')), h('small', `${dura(r.dura)} · ${n1(r.lufs)} LUFS${r.entiende ? ` · ${T('se entiende el', 'speech clarity')} ${Math.round(r.entiende * 100)} %` : ''}`)), boton(T('Dale otra vuelta', 'Take it further'), () => ia('pulir', '', T('Dale otra vuelta', 'Take it further')), { ic: 'ia' })), curva(r, video),
-    h('div.cosas', [...r.mal.map((x) => ['mal', x]), ...r.ojo.map((x) => ['ojo', x])].map(([k, x]) => h('div.' + k, icono(k === 'mal' ? 'mal' : 'aviso', 16), h('span', x.que), x.t !== undefined && x.t !== null && h('button.suave', { type: 'button', style: { padding: '0 8px' }, onclick: () => cambiar(x.t) }, seg(x.t))))),
+    h('div.cosas', [...r.mal.map((x) => ['mal', x]), ...r.ojo.filter((x) => !x.fuera).map((x) => ['ojo', x])].map(([k, x]) => h('div.' + k, icono(k === 'mal' ? 'mal' : 'aviso', 16), h('span', x.que), x.t !== undefined && x.t !== null && h('button.suave', { type: 'button', style: { padding: '0 8px' }, onclick: () => cambiar(x.t) }, seg(x.t))))),
     r.mal.length > 0 && h('div.botones', boton(r.mal.length === 1 ? T('Que lo arregle la IA', 'Have the AI fix it') : T('Que los arregle la IA', 'Have the AI fix them'), () => ia('pulir', T('Arregla solo esto y deja lo demás como está:\n', 'Fix only this and leave the rest as it is:\n') + r.mal.map((x) => `- ${x.t !== undefined && x.t !== null ? seg(x.t) + ': ' : ''}${x.que}`).join('\n'), T('Arregla lo que ha salido mal', 'Fix what came out wrong')), { clase: 'principal', ic: 'ia' }))))
-  der.append(portada(), textos())
+  der.append(deFuera(r, cambiar), portada(), textos())
   const mio = turno, cuentas = estado.conectado ? await pide('cuentas').catch((e) => { avisa(e.message, { mal: true }); return {} }) : {}
   if (mio !== turno) return
   const redes = enRedes(cuentas)
@@ -204,7 +204,17 @@ async function publicar(c) {
   mira()
   function mira() { redes?.visto?.(ok.checked && d.al_dia) }
 }
-/** Dónde sube y baja la atención que pide el vídeo */
+/** Lo que ha entendido alguien que no sabía nada del vídeo */
+function deFuera(r, cambiar) {
+  const e = r?.fuera, va = haciendolo('revisar'), peros = [...(e?.confunde || []), ...(e?.sobra || []).map((x) => ({ ...x, sobra: true }))]
+  const mira = boton(va ? T('Viéndolo…', 'Watching…') : e ? T('Que lo vuelva a ver', 'Watch it again') : T('Que lo vea', 'Have them watch it'), () => intenta(async () => { await pide('fuera/' + d.id); repite() }), { ic: 'ojo', clase: e ? 'suave' : '', disabled: va || !!(e && r.vale) })
+  return h('div.caja', h('header', { style: { display: 'flex', alignItems: 'center' } }, h('h2', { style: { flex: 1 } }, T('¿Se entiende?', 'Is it clear?')), mira),
+    ...(!e ? [h('p.suave-t', T('Quien hace el vídeo ya sabe la historia y no nota lo que falta. Aquí lo ve una vez alguien que no sabe nada y cuenta lo que ha entendido.', "Whoever makes the video already knows the story and can't tell what's missing. Here someone who knows nothing watches it once and says what they understood."))]
+      : [h('div.nota-g', h('div.aro', { style: { '--n': e.nota * 10 } }, n1(e.nota)), h('div', { style: { flex: 1 } }, h('p', `«${e.cuenta}»`), h('small', [e.lo_supe !== null ? T(`Supo de qué iba en el segundo ${n1(e.lo_supe)}`, `Knew what it was about at ${n1(e.lo_supe)} s`) : T('No llegó a saber de qué iba', 'Never knew what it was about'), e.me_iria !== null ? T(`se habría ido en el ${n1(e.me_iria)}`, `would have left at ${n1(e.me_iria)} s`) : T('lo habría visto entero', 'would have watched it all')].join(' · ')))),
+        h('div.cosas', peros.map((x) => h('div.ojo', icono(x.sobra ? 'tijeras' : 'pregunta', 16), h('span', (x.sobra ? T('Sobra: ', 'Not needed: ') : '') + x.que), x.t !== null && h('button.suave', { type: 'button', style: { padding: '0 8px' }, onclick: () => cambiar(x.t) }, seg(x.t))))),
+        ...(peros.length ? [h('div.botones', boton(T('Que la IA lo aclare', 'Have the AI clear it up'), () => ia('pulir', T('Esto es lo que contó alguien que vio el vídeo una vez sin saber nada. Haz que se entienda, quitando antes que añadiendo, y deja lo demás como está:\n', "This is what someone said after watching the video once, knowing nothing. Make it clear, removing rather than adding, and leave the rest as it is:\n") + peros.map((x) => `- ${x.t !== null ? seg(x.t) + ': ' : ''}${x.sobra ? T('sobra: ', 'not needed: ') : ''}${x.que}`).join('\n'), T('Hace que se entienda mejor', 'Makes it clearer')), { ic: 'ia' }))] : [])]))
+}
+/** Cuánto hay que mirar en cada momento del vídeo */
 function curva(r, video) {
   const n = r.curva || []; if (n.length < 3) return ''
   const W = 600, H = 86, x = (i) => (i / (n.length - 1)) * W, y = (v) => H - 6 - Math.min(1, v) * (H - 16), pts = n.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`)
@@ -212,7 +222,7 @@ function curva(r, video) {
   s.innerHTML = `<polygon points="0,${H} ${pts.join(' ')} ${W},${H}" fill="#d9ff2b" fill-opacity=".14"/><polyline points="${pts.join(' ')}" fill="none" stroke="#d9ff2b" stroke-width="2" vector-effect="non-scaling-stroke"/><line y1="0" y2="${H}" stroke="#fff" stroke-width="1" vector-effect="non-scaling-stroke"/>`
   const l = s.lastChild; video.addEventListener('timeupdate', () => { const k = (video.currentTime / r.dura) * W; l.setAttribute('x1', k); l.setAttribute('x2', k) })
   s.onclick = (e) => { const b = s.getBoundingClientRect(); video.currentTime = ((e.clientX - b.left) / b.width) * r.dura; video.play() }
-  return h('div', h('small', T('Cuánto pasa en cada momento. Donde baja mucho rato, se van. Pulsa para verlo.', 'How much is going on at each moment. Long dips are where people leave. Click to watch.')), s)
+  return h('div', h('small', T('Cuánto hay que mirar en cada momento. Lo bueno es que suba y baje. Pulsa para verlo.', 'How much there is to look at in each moment. Ups and downs are good. Click to watch.')), s)
 }
 function portada() {
   const p = d.montaje?.portada || {}, v = { en: p.en, texto: p.texto ?? '', detras: !!p.detras, pos: p.pos || '' }, img = h('img', { src: d.portada || '', alt: '', style: { width: '100%', borderRadius: '12px' } }), tiras = h('div.portadas', h('small', { style: { gridColumn: '1 / -1' } }, T('Buscando los mejores momentos…', 'Finding the best frames…')))

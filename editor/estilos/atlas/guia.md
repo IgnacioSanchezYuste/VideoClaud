@@ -8,7 +8,7 @@ Explica el mundo con papel, mapas y rotulador. Parece hecho a mano por alguien q
   "planos": [
     {"escena": {"tipo": "mapa", "vista": [-6.6, 36.4, 7], "puntos": [{"lugar": [-6.35, 36.78], "t": "Sanlúcar", "en": 0}], "vuela": 1.4, "mueve": 2.2, "hasta": [-38, -8, 104],
       "rutas": [{"de": [-6.35, 36.78], "por": [[-16.5, 28.3], [-24, 12], [-30, -6], [-43, -23], [-58, -36], [-66, -50]], "a": [-70, -53], "medio": "barco", "en": 0.5, "dura": 3, "sigue": true}]}, "dura": 4.5,
-     "piezas": [{"tipo": "titular", "texto": "SALIERON\n*239 HOMBRES*", "en": 0, "dura": 1.7, "pos": 250}, {"tipo": "fecha", "texto": "20 septiembre 1519", "en": 0.25, "dura": 2, "pos": "abajo"}, {"tipo": "rotulo", "texto": "Nadie sabía si había paso", "en": 2.9, "pos": "abajo"}]},
+     "piezas": [{"tipo": "titular", "sobre": "La primera vuelta al mundo", "texto": "SALIERON\n*239 HOMBRES*", "en": 0, "dura": 2.2, "pos": 250}, {"tipo": "fecha", "texto": "20 septiembre 1519", "en": 0.25, "dura": 2, "pos": "abajo"}, {"tipo": "rotulo", "texto": "Nadie sabía si había paso", "en": 2.9, "pos": "abajo"}]},
     {"escena": {"tipo": "documento", "papel": "carta", "cabecera": "Sanlúcar, 6 de septiembre de 1522", "texto": "Partimos con cinco naves. *Volvemos con una sola*, y en ella muy pocos hombres.", "firma": "J. S. Elcano"}, "dura": 2, "entra": "fuerte",
      "piezas": [{"tipo": "rotulo", "texto": "Recreación", "en": 0.1, "pos": 1420}]},
     {"escena": {"tipo": "proporcion", "a": 18, "de": 239, "columnas": 18, "texto": "Volvieron *18*", "caen": 0.75}, "dura": 2.7, "entra": "normal"}
@@ -19,6 +19,7 @@ Explica el mundo con papel, mapas y rotulador. Parece hecho a mano por alguien q
 ```
 
 ## Haz
+- **En la primera pantalla, de qué va**: quién, qué y cuándo. El mapa es bonito, pero si no se sabe quién va en el barco no le importa a nadie.
 - **Cada escena, una prueba distinta**: mapa, papel, cifra, foto recortada, línea de tiempo. Nunca dos mapas seguidos.
 - El mapa empieza donde está la gente de la historia y se abre cuando se entiende lo lejos que está. La ruta se dibuja mientras se cuenta, no antes.
 - Los textos largos no se leen: se subrayan. La cámara va a la frase que importa.

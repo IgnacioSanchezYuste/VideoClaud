@@ -23,7 +23,7 @@ El programa y el trabajo van aparte. Los canales viven en `~/VideoClaud/canales/
 2. **La base**: ffmpeg hace cada plano por separado (corte, cámara, velocidad, color) y lo guarda. Al tocar un plano solo se rehace ese.
 3. **La capa**: `capa/capa.html` dibuja títulos, mapas, marcos, transiciones y personas recortadas en un navegador sin ventana. Cada fotograma tiene una firma con lo que se ve en él; los que no cambian no se vuelven a dibujar.
 4. **El sonido**: voces niveladas, música compuesta a medida (`musica.py`), efectos y mezcla, con el volumen que piden las redes.
-5. **`revisar`** mide el resultado y saca hojas de fotos. La IA las abre; la persona ve una nota y los fallos, si los hay.
+5. **`revisar`** mide el resultado (sonido, letra, cámara, ritmo) y saca hojas de fotos. Después se lo enseña a otra IA que no sabe nada del vídeo (`espectador.py`): tiene que contar de qué va, dónde se ha perdido y qué sobra. Por debajo de un 8, la que edita no puede entregarlo. La persona ve la nota, los fallos y lo que ha entendido.
 
 La vista previa de la app es **la misma página** que el paso 3 con el vídeo ligero debajo: por eso lo que se ve al editar es lo que sale.
 

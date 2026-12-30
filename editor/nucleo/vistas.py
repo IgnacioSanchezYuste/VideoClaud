@@ -24,7 +24,7 @@ def letra(n: int):
 
 def foto(p: Path, t: float, alto: int) -> Image.Image:
     if medios.es_foto(p):
-        im = ImageOps.exif_transpose(Image.open(p)).convert("RGB")
+        im = Image.open(medios.derecha(p)).convert("RGB")
         im.thumbnail((alto * 3, alto))
         return im
     b = medios.fotograma(p, t, alto)
@@ -36,6 +36,7 @@ def analiza(p: Path) -> dict:
     s = sitio().trabajo / "analisis" / f"{p.stem}_{huella(VERSION, huella_archivo(p))}.json"
     if d := lee(s):
         return d
+    p = medios.derecha(p)
     d = medios.datos(p)
     sale = {"dura": d["dura"], "audio": d["audio"], "video": d["video"]}
     if d["video"]:

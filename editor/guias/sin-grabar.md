@@ -48,7 +48,8 @@ Así queda el principio de uno:
 
 ## 4. Que no parezca un pase de diapositivas
 - Ninguna escena igual a la anterior: cambia el tamaño, el fondo y de dónde entra. Mapa, papel, número, foto, dibujo: alterna.
-- Algo se mueve siempre, aunque sea despacio. Las fotos, con `encuadre` que se acerca o se desplaza; las importantes, por capas (`"persona"` las separa del fondo).
+- Algo se mueve siempre, aunque sea despacio. En los estilos de historia las fotos ya avanzan solas un pelo; a la más importante, `"encuadre": {"relieve": true}` le separa la figura del fondo. Nada de acercamientos grandes: la foto tiene que verse entera antes de irse.
+- Presenta a cada persona, sitio y fecha la primera vez que salen: quien mira no ha leído tu guion.
 - Encadena: que lo último de una escena sea lo primero de la siguiente (el punto del mapa se vuelve el punto de la gráfica).
 - Las transiciones, en los cambios de capítulo. Entre frases, corte.
 - Efectos de sonido de lo que se ve: el papel, el sello, el viento, el mar.

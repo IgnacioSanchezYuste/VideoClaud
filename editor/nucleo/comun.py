@@ -24,7 +24,7 @@ from urllib.parse import quote
 APP = Path(__file__).resolve().parents[2]
 PROPIO = json.loads((APP / "sitio.json").read_text("utf-8")) if (APP / "sitio.json").exists() else {}  # solo si el editor va dentro del repo de alguien
 CASA = Path(os.environ.get("VC_CASA") or PROPIO.get("casa") or Path.home() / ".videoclaud").expanduser()  # ajustes del ordenador y modelos de IA bajados
-VIDEO, FOTO, AUDIO = {".mp4", ".mov", ".mkv", ".webm", ".m4v", ".avi", ".3gp", ".mts"}, {".jpg", ".jpeg", ".png", ".webp", ".heic", ".avif"}, {".wav", ".mp3", ".m4a", ".aac", ".ogg", ".opus", ".flac"}
+VIDEO, FOTO, AUDIO = {".mp4", ".mov", ".mkv", ".webm", ".m4v", ".avi", ".3gp", ".mts"}, {".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif", ".avif", ".tif", ".tiff"}, {".wav", ".mp3", ".m4a", ".aac", ".ogg", ".opus", ".flac"}
 FIGURA = {".glb", ".stl"}  # modelos en 3D: el del producto, o la pieza que se va a imprimir
 FPS = 30
 SR = 48_000
@@ -97,6 +97,17 @@ _sitio, _cerrojo = None, threading.RLock()
 
 def ajustes_ordenador() -> dict:
     return lee(CASA / "ordenador.json", {})
+
+
+def claude() -> str | None:
+    """El Claude Code instalado. En Windows, mejor el .exe que el .cmd de npm."""
+    if x := os.environ.get("VC_CLAUDE"):
+        return None if x == "no" else x
+    casa = Path.home() / ".local/bin"
+    for x in (shutil.which("claude.exe"), str(casa / "claude.exe") if (casa / "claude.exe").exists() else None, shutil.which("claude"), str(casa / "claude") if (casa / "claude").exists() else None, *(p for p in ("/opt/homebrew/bin/claude", "/usr/local/bin/claude") if os.path.exists(p))):
+        if x:
+            return x
+    return None
 
 
 def dos(es: str, en: str) -> str:
