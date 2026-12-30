@@ -56,7 +56,7 @@ def hace(estilo: str) -> None:
         sale = RAIZ / "editor/estilos" / estilo / ("muestra.mp4" if idioma == "es" else "muestra.en.mp4")
         comun.ffmpeg("-i", v, "-vf", "scale=540:-2:flags=lanczos", "-c:v", "libx264", "-preset", "slow", "-crf", 27, "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "72k", "-movflags", "+faststart", sale)
         if idioma == "es":
-            comun.ffmpeg("-ss", (m.get("portada") or {}).get("en", medios.datos(v)["dura"] * 0.3), "-i", v, "-frames:v", 1, "-vf", "scale=540:-2:flags=lanczos", "-q:v", 4, sale.with_name("muestra.jpg"))
+            comun.ffmpeg("-ss", (m.get("portada") or {}).get("en", medios.datos(v)["dura"] * 0.3), "-i", v, "-frames:v", 1, "-vf", f"scale=540:-2:{medios.EN_JPG}", "-q:v", 4, sale.with_name("muestra.jpg"))
         print(f"✓ {estilo} {idioma} · {medios.datos(v)['dura']:.1f} s · {sale.stat().st_size / 1e3:.0f} KB", flush=True)
 
 

@@ -13,7 +13,7 @@ from pathlib import Path
 import numpy as np
 
 from . import medios
-from .comun import APP, FPS, Fallo, a_medias, acaba, aviso, corre, di, dos, escribe, ffmpeg, huella, huella_archivo, lee, modelos, sitio
+from .comun import APP, FPS, Fallo, a_medias, acaba, aviso, corre, di, dos, en_lista, escribe, ffmpeg, huella, huella_archivo, lee, modelos, sitio
 
 _G, _R = "https://storage.googleapis.com/mediapipe-models", "https://github.com/danielgatis/rembg/releases/download/v0.0.0"
 MODELOS = {  # todos Apache-2.0: se pueden usar en algo de pago
@@ -68,7 +68,7 @@ def caras(ruta: Path) -> list[list]:
         d = _tmp()
         try:
             v = 1 if medios.es_foto(ruta) else 5
-            ffmpeg("-i", medios.derecha(ruta), "-vf", f"fps={v},scale='if(gt(iw,ih),960,-2)':'if(gt(iw,ih),-2,960)'", "-q:v", 4, d / "%05d.jpg")
+            ffmpeg("-i", medios.derecha(ruta), "-vf", f"fps={v},scale='if(gt(iw,ih),960,-2)':'if(gt(iw,ih),-2,960)':{medios.EN_JPG}", "-q:v", 4, d / "%05d.jpg")
             _node("caras", {"carpeta": str(d), "salida": str(d) + ".sale.json"})
             r = lee(Path(str(d) + ".sale.json"))
             escribe(s, [[round((int(f[:5]) - 1) / v, 2), c] for f, c in sorted(r.items())])
@@ -165,7 +165,7 @@ def mascara(video: Path, tramos: list[tuple[int, int]], sale: Path, fino: bool =
             else:
                 ffmpeg("-framerate", FPS, "-start_number", a, "-i", m / "%05d.jpg", "-vf", "scale=in_range=pc:out_range=tv", *fin)
             partes.append(p)
-        lista.write_text("".join(f"file '{p.as_posix()}'\n" for p in partes), "utf-8")
+        lista.write_text("".join(en_lista(p) for p in partes), "utf-8")
         tmp = a_medias(sale)
         ffmpeg("-f", "concat", "-safe", 0, "-i", lista, "-c", "copy", tmp)
         acaba(tmp, sale)
@@ -180,7 +180,7 @@ def cuadros(video: Path, tramos: list[tuple[int, int]], d: Path, filtro: str = "
     d.mkdir(parents=True, exist_ok=True)
     elige = "+".join(f"between(n,{a},{b - 1})" for a, b in tramos)
     desde = min(a for a, _ in tramos)
-    ffmpeg("-i", video, "-vf", ",".join(x for x in (f"select='{elige}'", f"settb=1/{FPS},setpts=PTS+{suma}", filtro, "scale=in_color_matrix=bt709:in_range=tv:out_color_matrix=bt601:out_range=pc:flags=bicubic+accurate_rnd+full_chroma_int,format=yuvj420p") if x),
+    ffmpeg("-i", video, "-vf", ",".join(x for x in (f"select='{elige}'", f"settb=1/{FPS},setpts=PTS+{suma}", filtro, f"scale=in_color_matrix=bt709:in_range=tv:{medios.EN_JPG}") if x),
            "-fps_mode", "passthrough", "-enc_time_base", f"1/{FPS}", "-frame_pts", 1, "-q:v", calidad, d / "%05d.jpg")
     if not (d / f"{desde + suma:05d}.jpg").exists():
         raise Fallo(f"No se han podido sacar los fotogramas de {video.name}")
@@ -222,7 +222,7 @@ def silueta_parada(video: Path, t: float) -> Path | None:
     from PIL import Image
     d, m = _tmp(), _tmp()
     try:
-        ffmpeg("-ss", f"{t:.4f}", "-i", video, "-frames:v", 1, "-q:v", 2, d / "00000.jpg")
+        ffmpeg("-ss", f"{t:.4f}", "-i", video, "-frames:v", 1, "-vf", f"scale={medios.EN_JPG}", "-q:v", 2, d / "00000.jpg")
         im = Image.open(d / "00000.jpg").convert("RGB")
         im.resize((round(im.width * 540 / min(im.size)), round(im.height * 540 / min(im.size)))).save(d / "00000.jpg", quality=94)
         modelo("selfie_multiclass_256x256.tflite")

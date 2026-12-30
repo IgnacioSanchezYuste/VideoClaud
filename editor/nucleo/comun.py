@@ -160,8 +160,31 @@ def corre(orden: list, **k) -> subprocess.CompletedProcess:
     return p
 
 
+@lru_cache(maxsize=None)
+def _filtros_de_archivo() -> str:
+    """Cómo se le dice a este ffmpeg que lea los filtros de un archivo: cambió en la versión 7."""
+    v = re.search(rb"version n?(\d+)\.\d", calla(["ffmpeg", "-version"]).stdout)
+    return "-filter_complex_script" if v and int(v[1]) < 7 else "-/filter_complex"
+
+
 def ffmpeg(*a, cwd: Path | None = None) -> None:
-    corre(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", *a], cwd=cwd)
+    orden, largo = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", *map(str, a)], None
+    if sum(len(x) + 3 for x in orden) > 24_000 and "-filter_complex" in orden:  # Windows no admite órdenes de más de 32 000 letras
+        k = orden.index("-filter_complex")
+        with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False, encoding="utf-8") as f:
+            f.write(orden[k + 1])
+        orden[k:k + 2], largo = [_filtros_de_archivo(), f.name], Path(f.name)
+    try:
+        corre(orden, cwd=cwd)
+    finally:
+        if largo:
+            largo.unlink(missing_ok=True)
+
+
+def en_lista(p: Path, dura: float | None = None) -> str:
+    """Una línea de las listas de ffmpeg para pegar archivos. Los apóstrofos hay que decírselos: «Vídeos de l'Ana»."""
+    s = p.resolve().as_posix().replace("'", "'\\''")
+    return f"file '{s}'\n" + (f"duration {dura:.6f}\n" if dura else "")
 
 
 def a_medias(s: Path) -> Path:

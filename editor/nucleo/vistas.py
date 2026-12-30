@@ -10,11 +10,11 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
-from . import habla, medios, vision
+from . import habla, medios, pulso, vision
 from .comun import APP, Fallo, clips, codigo_de, corre, di, escribe, figuras, huella, huella_archivo, lee, nombra, sitio
 from .texto import transcribe
 
-VERSION = 2
+VERSION = 3
 TINTA, FONDO, VIVO, SUAVE = "#F3F1EC", "#141416", "#FF7A45", "#8FA7BF"
 
 
@@ -48,7 +48,7 @@ def analiza(p: Path) -> dict:
         mueve = np.concatenate([[0], np.abs(np.diff(x, axis=0)).mean((1, 2))]) if len(x) > 1 else np.zeros(1)
         caras = vision.pista(p)
         n = max(1, len(vision.caras(p)))
-        sale |= {"ancho": d["ancho"], "alto": d["alto"], "fps": d["fps"], "hdr": d["hdr"], "luz": round(float(luz.mean()), 1), "contraste": round(float(x.std((1, 2)).mean()), 1), "nitidez": round(float(np.median(lap)), 2), "movimiento": round(float(mueve.mean()), 2),
+        sale |= {"ancho": d["ancho"], "alto": d["alto"], "fps": d["fps"], "hdr": d["hdr"], "luz": round(float(luz.mean()), 1), "contraste": round(float(x.std((1, 2)).mean()), 1), "nitidez": round(float(np.median(lap)), 2), "movimiento": round(float(mueve.mean()), 2), "temblor": 0.0 if medios.es_foto(p) else pulso.temblor(p),
                  "cara": {"rato": round(len(caras) / n, 2), "x": round(float(np.median([c[1] for c in caras])), 2), "y": round(float(np.median([c[2] for c in caras])), 2), "alto": round(float(np.median([c[3] for c in caras])), 2), "cuantas": max(len(c) for _, c in vision.caras(p))} if caras else None}
         # Los trozos que más valen: nítidos, con luz y en los que pasa algo
         if len(x) > v * 2:
@@ -89,8 +89,8 @@ def pegas(p: Path, a: dict) -> list[str]:
         s.append("borroso")
     if min(a["ancho"], a["alto"]) < 700:
         s.append("poca resolución")
-    if a["movimiento"] > 13 and not a.get("cortes"):
-        s.append("se mueve mucho: «estabilizar»")
+    if a.get("temblor", 0) > pulso.MOLESTA:
+        s.append("tiembla: «estabilizar»")
     return s
 
 

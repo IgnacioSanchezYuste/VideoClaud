@@ -11,7 +11,7 @@ from xml.sax.saxutils import escape
 import numpy as np
 
 from . import canal, estilos, habla, medios, mezcla, montar
-from .comun import FORMATOS, FPS, Fallo, a_medias, acaba, carpeta, codigo_de, corre, di, dos, escribe, ffmpeg, lee, nombra, plana, sello, sitio, vale
+from .comun import FORMATOS, FPS, Fallo, a_medias, acaba, carpeta, codigo_de, corre, di, dos, en_lista, escribe, ffmpeg, lee, nombra, plana, sello, sitio, vale
 
 
 def _hecho(codigo: str) -> tuple[Path, dict]:
@@ -184,7 +184,7 @@ def paquete(video: str, avance=lambda x, que: None) -> Path:
     capa = obra / f"capa_{F['ancho']}"
     op = {int(f.stem) for f in (capa / "o").glob("*.jpg")}
     lista, n = obra / "exporta.txt", round(c["total"] * FPS)
-    lista.write_text("".join(f"file '{(capa / 'o' / f'{i:05d}.jpg' if i in op else capa / f'{i:05d}.png').resolve().as_posix()}'\nduration {1 / FPS:.6f}\n" for i in range(n)), "utf-8")
+    lista.write_text("".join(en_lista(capa / "o" / f"{i:05d}.jpg" if i in op else capa / f"{i:05d}.png", 1 / FPS) for i in range(n)), "utf-8")
     tmp = a_medias(d / "graficos.mov")
     # Dos entradas: los transparentes tal cual y los que llenan la pantalla encima, opacos
     ve = "+".join(f"between(n,{a},{b - 1})" for a, b in _tramos(sorted(op))) or "0"
@@ -192,7 +192,7 @@ def paquete(video: str, avance=lambda x, que: None) -> Path:
     primero = min(op) if op else None
     ent = ["-framerate", FPS, "-i", capa / "%05d.png"]
     if op:
-        vacio.write_text("".join(f"file '{(capa / 'o' / f'{i if i in op else primero:05d}.jpg').resolve().as_posix()}'\nduration {1 / FPS:.6f}\n" for i in range(n)), "utf-8")
+        vacio.write_text("".join(en_lista(capa / "o" / f"{i if i in op else primero:05d}.jpg", 1 / FPS) for i in range(n)), "utf-8")
         ent += ["-f", "concat", "-safe", 0, "-i", vacio]
     fin = medios.a_video("yuva444p10le") + "[v]"
     graf = f"[0:v]format=rgba[a];[1:v]settb=1/{FPS},setpts=N,format=rgba[b];[a][b]overlay=format=auto:enable='{ve}',{fin}" if op else f"[0:v]{fin}"

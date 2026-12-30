@@ -11,12 +11,12 @@ from pathlib import Path
 
 import numpy as np
 
-from . import camara, color, estilos, habla, juntos, medios, mezcla, musica, vision, voz
-from .comun import APP, FORMATOS, FPS, Fallo, a_medias, acaba, aviso, busca, carpeta, codigo_de, corre, de_url, di, escribe, extension, ffmpeg, huella, huella_archivo, lee, nombra, sello, sitio, url
+from . import camara, color, estilos, habla, juntos, medios, mezcla, musica, pulso, vision, voz
+from .comun import APP, FORMATOS, FPS, Fallo, a_medias, acaba, aviso, busca, carpeta, codigo_de, corre, de_url, di, en_lista, escribe, extension, ffmpeg, huella, huella_archivo, lee, nombra, sello, sitio, url
 from .comun import plana as _plana
 from .texto import transcribe
 
-VERSION = 11  # súbela si cambia cómo se hacen los planos: invalida la caché
+VERSION = 12  # súbela si cambia cómo se hacen los planos: invalida la caché
 MODOS_SUB = ("palabras", "salta", "bloque", "caja", "linea", "maquina", "franja")
 FONDOS = ("gris", "desenfoque", "oscuro", "color", "fuera")  # qué se hace con lo que hay detrás de la persona
 CLAVES_PLANO = {"narra", "espera", "respira", "pulsos", "piezas", "clip", "imagen", "escena", "de", "a", "dura", "velocidad", "encuadre", "abajo", "audio", "voz", "quien", "subtitulos", "limpiar", "look", "estabilizar",
@@ -226,7 +226,8 @@ def _ventana(ruta: Path, p: dict, W: int, H: int, enc: dict, nf: int, quieto: bo
     if s := enc.pop("sigue", None):
         if s != "cara" and not cual:
             raise Fallo(f"Plano {p['n']}: «sigue» es «cara» o el número de la persona contando desde la izquierda (1, 2…)")
-        cara = camara.sigue(vision.pista(ruta, cual), fuente(p, np.arange(nf) / FPS))
+        pista = vision.pista(ruta, cual)
+        cara = camara.sigue(pulso.caras(p["pulso_"], pista, d["alto"] / d["ancho"]) if p.get("pulso_") else pista, fuente(p, np.arange(nf) / FPS))
         if cara is None and d["ancho"] / d["alto"] > W / H:
             aviso(f"Plano {p['n']}: no veo ninguna cara que seguir en {ruta.name}")
     if capa:  # las dos capas pueden venir más pequeñas que el original
@@ -234,10 +235,10 @@ def _ventana(ruta: Path, p: dict, W: int, H: int, enc: dict, nf: int, quieto: bo
     return ",".join(camara.filtros(enc, nf, W, H, d["ancho"], d["alto"], cara, capa if capa and capa.get("delante") else None, quieto))
 
 
-def _entrada(ruta: Path, p: dict, W: int, H: int, enc: dict, estab: Path | None, nf: int) -> str:
+def _entrada(ruta: Path, p: dict, W: int, H: int, enc: dict, nf: int) -> str:
     d, pasos = medios.datos(ruta), medios.colores(ruta)
-    if estab:
-        pasos.append(f"vidstabtransform=input={estab.name}:smoothing=18:zoom=3:optzoom=1")
+    if p.get("pulso_"):
+        pasos += pulso.filtro(ruta, p["pulso_"])
     if p.get("congela"):
         return ",".join([*pasos, "trim=end_frame=1", _ventana(ruta, p, W, H, enc, nf, True)])
     if p.get("reves"):
@@ -311,7 +312,7 @@ def plano(p: dict, W: int, H: int, cache: Path, sigue: int = 0) -> tuple[Path, P
     codec = ["-r", FPS, *(["-g", 15, "-c:v", "libx264", "-preset", "ultrafast", "-crf", 16] if min(W, H) < 1080 else ["-c:v", "libx264", "-preset", "veryfast", "-crf", 14]), "-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709",
              "-color_trc", "bt709", "-color_range", "tv", "-video_track_timescale", 30000]
     tmp, tmp2 = a_medias(s), a_medias(r) if r else None
-    fin = f"tpad=stop_mode=clone:stop_duration={3 + sigue / FPS:.2f},trim=end_frame={todo},setsar=1,format=yuv420p"
+    fin = f"tpad=stop_mode=clone:stop_duration={3 + sigue / FPS:.2f},trim=end_frame={todo},setsar=1,format=yuv420p,{medios.SON_709}"
     fin += f",split[z1][z2];[z1]trim=end_frame={nf}[v];[z2]trim=start_frame={nf},setpts=PTS-STARTPTS[w]" if sigue else "[v]"
     salidas = ["-map", "[v]", "-an", "-frames:v", nf, *codec, tmp, *(["-map", "[w]", "-an", "-frames:v", sigue, *codec, tmp2] if sigue else [])]
     seg = todo / FPS + 0.2
@@ -333,22 +334,18 @@ def plano(p: dict, W: int, H: int, cache: Path, sigue: int = 0) -> tuple[Path, P
         else:
             ffmpeg("-i", p["ruta"], "-filter_complex", f"[0]{medios.a_video('yuv444p')},{_ventana(p['ruta'], p, W, H, enc if enc.get('modo') == 'encajar' else limpio, todo, True)},{cola}", *salidas, cwd=cache)
     else:
-        d, v = medios.datos(p["ruta"]), p.get("velocidad", 1)
+        v = p.get("velocidad", 1)
         lee_ = lambda q, de, a: ["-ss", f"{de:.4f}", "-t", f"{a - de + 0.12:.4f}", "-i", q]
         hasta = p["de"] + 0.1 if p.get("congela") else p["a"] if p.get("reves") else p["de"] + float(recorre(p.get("rampa_") or v, todo / FPS))
-        estab = None
-        if p.get("estabilizar"):
-            estab = tmp.with_suffix(".trf")
-            ffmpeg(*lee_(p["ruta"], p["de"], min(hasta, d["dura"])), "-vf", f"vidstabdetect=shakiness=6:result={estab.name}", "-f", "null", "-", cwd=cache)
+        if p.get("estabilizar") and not p.get("congela"):
+            p = dict(p, pulso_=pulso.camino(p["ruta"], p["de"], hasta - p["de"] + 0.12))
         cola = ",".join(x for x in (color.correccion(p["ruta"], p["de"], max(p["a"], p["de"] + 0.1)) if p.get("igualar") else "", cola) if x)
         if ab:  # pantalla partida: el clip arriba y otro abajo
             h2, de2 = round(H / 4) * 2, ab.get("de", 0)
-            graf = (f"[0]{_entrada(p['ruta'], p, W, h2, enc, estab, todo)}[u];[1]{_entrada(ab['ruta'], dict(p, de=de2), W, H - h2, ab.get('encuadre', {}), None, todo)}[d];[u][d]vstack,drawbox=y={h2 - 5}:h=10:color=0xF2F5F8:t=fill,{cola}")
+            graf = (f"[0]{_entrada(p['ruta'], p, W, h2, enc, todo)}[u];[1]{_entrada(ab['ruta'], dict(p, de=de2, pulso_=None), W, H - h2, ab.get('encuadre', {}), todo)}[d];[u][d]vstack,drawbox=y={h2 - 5}:h=10:color=0xF2F5F8:t=fill,{cola}")
             ffmpeg(*lee_(p["ruta"], p["de"], hasta), *lee_(ab["ruta"], de2, de2 + todo / FPS * v), "-filter_complex", graf, *salidas, cwd=cache)
         else:
-            ffmpeg(*lee_(p["ruta"], p["de"], hasta), "-filter_complex", f"[0]{_entrada(p['ruta'], p, W, H, enc, estab, todo)},{cola}", *salidas, cwd=cache)
-        if estab:
-            estab.unlink(missing_ok=True)
+            ffmpeg(*lee_(p["ruta"], p["de"], hasta), "-filter_complex", f"[0]{_entrada(p['ruta'], p, W, H, enc, todo)},{cola}", *salidas, cwd=cache)
     acaba(tmp, s)
     if r:
         acaba(tmp2, r)
@@ -994,7 +991,7 @@ def _inserto(x: dict, salen: str, *sale) -> None:
 
 def _une(trozos: list[Path], sale: Path) -> Path:
     lista = a_medias(sale).with_suffix(".txt")
-    lista.write_text("".join(f"file '{t.resolve().as_posix()}'\n" for t in trozos), "utf-8")
+    lista.write_text("".join(en_lista(t) for t in trozos), "utf-8")
     ffmpeg("-f", "concat", "-safe", 0, "-i", lista, "-c", "copy", sale)
     lista.unlink()
     return sale
@@ -1115,7 +1112,7 @@ def monta(video: str, rapido: bool = False, hasta: float | None = None, avance=l
     graf, extra = f"[1:v]scale=out_color_matrix=bt709:out_range=tv:{fino},format=yuva420p[t];[0:v][t]overlay=format=yuv420:eof_action=pass", []
     if op := r.get("opacos"):  # los fotogramas dibujados enteros van en JPEG y aparte: cada tramo, a su sitio
         lista = obra / "opacos.txt"
-        lista.write_text("".join(f"file '{(capa / 'o' / f'{i:05d}.jpg').resolve().as_posix()}'\nduration {1 / FPS:.6f}\n" for a, b in op for i in range(a, b)), "utf-8")
+        lista.write_text("".join(en_lista(capa / "o" / f"{i:05d}.jpg", 1 / FPS) for a, b in op for i in range(a, b)), "utf-8")
         pts, n = "N", 0
         sitios = []
         for a, b in op:
@@ -1127,7 +1124,7 @@ def monta(video: str, rapido: bool = False, hasta: float | None = None, avance=l
         extra = ["-f", "concat", "-safe", 0, "-i", lista]
         graf = (f"[3:v]settb=1/{FPS},setpts='{pts}+{arbol(0, len(sitios))}',scale=in_color_matrix=bt601:in_range=pc:out_color_matrix=bt709:out_range=tv:{fino},format=yuv420p[o];" + graf
                 + f"[q];[q][o]overlay=format=yuv420:eof_action=repeat:enable='{ve}'")
-    graf += f"{f',noise=c0s={grano}:c0f=t+u' if grano else ''},format=yuv420p[v]"
+    graf += f"{f',noise=c0s={grano}:c0f=t+u' if grano else ''},format=yuv420p,{medios.SON_709}[v]"
     ffmpeg("-i", base, "-framerate", FPS, "-i", capa / "%05d.png", "-i", obra / "sonido.wav", *extra, "-filter_complex", graf, "-map", "[v]", "-map", "2:a", *(["-t", hasta] if hasta else []),
            "-c:v", "libx264", "-preset", "veryfast" if rapido else "fast", "-crf", 24 if rapido else 17, "-maxrate", "16M", "-bufsize", "32M", "-profile:v", "high", "-colorspace", "bt709", "-color_primaries", "bt709",
            "-color_trc", "bt709", "-color_range", "tv", "-g", 60, "-c:a", "aac", "-b:a", "256k", "-movflags", "+faststart", "-shortest", final)
@@ -1205,7 +1202,7 @@ def _fotos_inserto(x: dict, d: Path, solo: list[int] | None) -> None:
     if solo and not any(x["f0"] <= i < x["f0"] + x["nf"] for i in solo):
         return
     d.mkdir(parents=True, exist_ok=True)
-    _inserto(x, f"in_color_matrix=bt709:in_range=tv:out_color_matrix=bt601:out_range=pc:{medios.JUSTO}", "-pix_fmt", "yuvj420p", "-q:v", 2, "-start_number", x["f0"], d / "%05d.jpg")
+    _inserto(x, f"in_color_matrix=bt709:in_range=tv:{medios.EN_JPG}", "-q:v", 2, "-start_number", x["f0"], d / "%05d.jpg")
 
 
 def _de(u: str) -> Path | None:
@@ -1331,7 +1328,7 @@ def _apila(c: dict, trozos: list, mask: dict, cs: list[str], W: int, H: int) -> 
             if graf.count("[1:v]") > 1:
                 graf = graf.replace("[1:v]", "[n1]", 1).replace("[1:v]", "[n2]", 1)
                 graf = "[1:v]split[n1][n2];" + graf
-            ffmpeg(*ent, "-filter_complex", f"{graf}{''.join(pilas)}vstack={len(cs)},setsar=1[v]", "-map", "[v]", "-frames:v", nf, "-r", FPS, "-g", 15, "-c:v", "libx264", "-preset", "ultrafast", "-crf", 18, "-pix_fmt", "yuv420p",
+            ffmpeg(*ent, "-filter_complex", f"{graf}{''.join(pilas)}vstack={len(cs)},setsar=1,{medios.SON_709}[v]", "-map", "[v]", "-frames:v", nf, "-r", FPS, "-g", 15, "-c:v", "libx264", "-preset", "ultrafast", "-crf", 18, "-pix_fmt", "yuv420p",
                    "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv", "-video_track_timescale", 30000, tmp)
             acaba(tmp, sale)
         return sale, None

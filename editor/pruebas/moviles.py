@@ -1,0 +1,78 @@
+"""Clips como los que salen de un móvil: con temblor, con los fotogramas a destiempo y en una carpeta de nombre difícil.
+Uso: moviles.py    (medio minuto; monta un vídeo corto en una carpeta de usar y tirar)"""
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import numpy as np  # noqa: E402
+from nucleo import camara, canal, comun, medios, montar, pulso  # noqa: E402
+from nucleo.comun import APP, FPS, carpeta, corre, escribe, ffmpeg  # noqa: E402
+
+BANCO = APP / "editor/banco/muestras"
+
+
+def tiembla(de: Path, a: Path, fuerza: float = 0.012) -> None:
+    """El mismo clip, movido como si alguien lo sujetara con la mano."""
+    d = medios.datos(de)
+    W, H, n, r = d["ancho"], d["alto"], int(4.4 * d["fps"]), np.random.default_rng(3)
+    def mano(t):
+        x, y = (camara._suaviza(r.normal(size=n), s) for s in (4, 1.2))
+        return t * (x / x.std() + 0.35 * y / y.std())
+    x, y, g, esq = mano(fuerza * W), mano(fuerza * W), mano(fuerza * 0.7), []
+    for i, (u, v) in enumerate(((0, 0), (W, 0), (0, H), (W, H))):
+        p, q = (u - W / 2) / 1.2, (v - H / 2) / 1.2
+        esq.append(f"x{i}='{camara.tramos(W / 2 + x + np.cos(g) * p - np.sin(g) * q, .05, 1)}':y{i}='{camara.tramos(H / 2 + y + np.sin(g) * p + np.cos(g) * q, .05, 1)}'")
+    ffmpeg("-ss", 0.3, "-t", 4, "-i", de, "-filter_complex", f"[0]perspective={':'.join(esq)}:sense=source:eval=frame,format=yuv420p[v]", "-map", "[v]", "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", 16, a)
+
+
+def temblor(p: Path, de: float, dura: float) -> float:
+    """Cuánto cambia de rumbo la imagen de un fotograma a otro, en píxeles de un vídeo de 1080 de ancho."""
+    d = medios.datos(p)
+    w, h = (round(d[k] * 384 / max(d["ancho"], d["alto"]) / 2) * 2 for k in ("ancho", "alto"))
+    x = np.frombuffer(corre(["ffmpeg", "-v", "error", "-ss", de, "-t", dura, "-i", p, "-vf", f"scale={w}:{h}:flags=area,format=gray", "-f", "rawvideo", "-"]).stdout, np.uint8).reshape(-1, h, w)
+    s = pulso._saltos(x)[1:, :2] / w * 1080
+    return float(np.sqrt((np.diff(s, axis=0) ** 2).sum(1).mean()))
+
+
+def main() -> int:
+    base = Path(tempfile.mkdtemp())
+    d, mal = base / ("Vídeos de l'Ana, [2026]; verano" + ("" if sys.platform == "win32" else " a:b")), 0
+
+    def di(bien: bool, que: str) -> None:
+        nonlocal mal
+        print(("✓ " if bien else "✗ ") + que)
+        mal += not bien
+
+    try:
+        d.mkdir()
+        comun.usa(d, "moviles")
+        canal.abre_canal("moviles", nuevo=True)
+        v = canal.nuevo("Clips de móvil")
+        en = carpeta(v)
+        tiembla(BANCO / "puente.mp4", en / "tiembla.mp4")
+        # Los Android guardan los fotogramas cuando pueden: unos más juntos y otros más separados
+        ffmpeg("-t", 4, "-i", BANCO / "noche.mp4", "-vf", "select='not(eq(mod(n,7),3)+eq(mod(n,11),5))'", "-fps_mode", "vfr", "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", 18, en / "destiempo.mp4")
+        ancho = {"encuadre": {"zoom": 1, "x": 0.5}, "audio": False, "look": False}
+        escribe(en / "montaje.json", {"id": v, "titulo": "Clips de móvil", "estilo": "impacto", "formato": "16:9", "look": {"grano": 0}, "subtitulos": False, "musica": False, "efectos": False, "planos": [
+            {"clip": "tiembla.mp4", "de": 0.2, "a": 2.7, **ancho}, {"clip": "tiembla.mp4", "de": 0.2, "a": 2.7, "estabilizar": True, **ancho}, {"clip": "destiempo.mp4", "de": 0.5, "a": 2.5, **ancho}, {"clip": "tiembla.mp4", "de": 0.2, "a": 1.4, "velocidad": 0.5, "estabilizar": True, **ancho}]})
+        f = montar.monta(v, rapido=True)
+        ps = comun.lee(comun.sitio().obra(v) / "linea.json")["planos"]
+        a, b = (temblor(f, p["en"] + 0.1, 2.2) for p in ps[:2])
+        di(b < a / 5, f"el temblor se va: {a:.1f} píxeles por fotograma antes, {b:.1f} después")
+        z = pulso.camino(en / "tiembla.mp4", 0.2, 2.62)["z"]
+        di(z <= pulso.TOPE, f"y solo hay que acercar la imagen un {(z - 1) * 100:.0f} %")
+        n = int(subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-count_packets", "-show_entries", "stream=nb_read_packets", "-of", "csv=p=0", str(f)], capture_output=True, text=True, check=True).stdout.strip().strip(","))
+        di(abs(n / FPS - ps[-1]["fin"]) < 0.05, f"dura lo que tiene que durar: {n / FPS:.2f} s y debía {ps[-1]['fin']:.2f} s")
+        x = np.frombuffer(corre(["ffmpeg", "-v", "error", "-ss", ps[2]["en"] + 0.1, "-t", 1.7, "-i", f, "-vf", "scale=96:54,format=gray", "-f", "rawvideo", "-"]).stdout, np.uint8).reshape(-1, 54 * 96).astype(float)
+        s = np.abs(np.diff(x, axis=0)).mean(1)
+        di(s.max() < 14 and np.median(s) > 1, f"un clip con los fotogramas a destiempo va seguido, sin parones ni saltos: de {s.min():.1f} a {s.max():.1f}")
+        return mal
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    sys.exit(bool(main()))

@@ -16,7 +16,7 @@ def _datos(ruta: str, _huella: str) -> dict:
     if es_foto(Path(ruta)):
         from PIL import Image
         with Image.open(derecha(Path(ruta))) as im:
-            return {"dura": 0.04, "audio": False, "video": True, "ancho": im.width, "alto": im.height, "giro": 0, "fps": 25.0, "codec": "foto", "hdr": False, "matriz": None, "rango": None}
+            return {"dura": 0.04, "audio": False, "video": True, "ancho": im.width, "alto": im.height, "giro": 0, "fps": 25.0, "codec": "foto", "hdr": None, "matriz": None, "rango": None}
     d = json.loads(corre(["ffprobe", "-v", "error", "-show_format", "-show_streams", "-of", "json", ruta]).stdout)
     v = next((s for s in d["streams"] if s["codec_type"] == "video" and not s.get("disposition", {}).get("attached_pic")), None)
     a = next((s for s in d["streams"] if s["codec_type"] == "audio"), None)
@@ -29,7 +29,7 @@ def _datos(ruta: str, _huella: str) -> dict:
             w, h = h, w
         n, m = (v.get("avg_frame_rate") or "0/1").split("/")
         sale |= {"ancho": w, "alto": h, "giro": giro, "fps": round(float(n) / max(1, float(m)), 2), "codec": v["codec_name"],
-                 "hdr": v.get("color_transfer") in ("arib-std-b67", "smpte2084"), "matriz": v.get("color_space"), "rango": v.get("color_range") or ("pc" if str(v.get("pix_fmt")).startswith("yuvj") else None)}
+                 "hdr": {"arib-std-b67": "hlg", "smpte2084": "pq"}.get(v.get("color_transfer")), "matriz": v.get("color_space"), "rango": v.get("color_range") or ("pc" if str(v.get("pix_fmt")).startswith("yuvj") else None)}
     return sale
 
 
@@ -47,8 +47,49 @@ def tope(p: Path, W: int, H: int) -> float:
 
 
 JUSTO = "flags=bicubic+accurate_rnd+full_chroma_int"
-SON_709 = "setparams=colorspace=bt709:range=tv"
-HDR = "zscale=t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p"
+EN_JPG = f"out_color_matrix=bt601:out_range=pc:{JUSTO},format=yuvj420p"  # va detrás de un «scale=…:». Los ffmpeg nuevos se niegan a hacerlo solos con los vídeos de móvil
+SON_709 = "setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv"
+
+
+def _de_hdr(x: np.ndarray, curva: str) -> np.ndarray:
+    """De la señal HDR de un móvil (BT.2020 en HLG o PQ, de 0 a 1) a los colores de siempre. Las caras y los tonos medios se quedan como
+    estaban; solo se comprimen las luces que una pantalla normal no puede dar."""
+    if curva == "hlg":
+        e = np.where(x <= 0.5, x * x / 3, (np.exp((x - 0.55991073) / 0.17883277) + 0.28466892) / 12)
+        luz = 1000 * e * np.maximum(e @ [0.2627, 0.6780, 0.0593], 1e-9)[:, None] ** 0.2
+    else:
+        p = np.maximum(x, 0) ** (1 / 78.84375)
+        luz = 10_000 * (np.maximum(p - 0.8359375, 0) / (18.8515625 - 18.6875 * p)) ** (1 / 0.1593017578125)
+    luz = luz / 203 @ np.array([[1.6605, -0.5876, -0.0728], [-0.1246, 1.1329, -0.0083], [-0.0182, -0.1006, 1.1187]]).T  # 203 nits: un papel blanco
+    gris, menor = luz @ [0.2126, 0.7152, 0.0722], luz.min(1)
+    luz = np.maximum(gris[:, None] + (luz - gris[:, None]) * np.where(menor < 0, gris / np.maximum(gris - menor, 1e-9), 1)[:, None], 0)  # los colores que no caben pierden viveza, no cambian de tono
+
+    def dobla(v: np.ndarray, k: float = 0.5, tope: float = 1000 / 203) -> np.ndarray:
+        t, m = (np.minimum(v, tope) - k) / (1 - k), (tope - k) / (1 - k)
+        return np.where(v <= k, v, k + (1 - k) * t * (1 + t / m ** 2) / (1 + np.maximum(t, 0)))
+
+    mayor = np.maximum(luz.max(1), 1e-9)[:, None]
+    return np.clip((luz * dobla(mayor) / mayor + dobla(luz)) / 2, 0, 1) ** (1 / 2.4)
+
+
+@lru_cache(maxsize=None)
+def _tabla_hdr(curva: str, donde: str, n: int = 65) -> Path:
+    s = Path(donde) / f"hdr_{curva}_1.cube"
+    if not s.exists():
+        s.parent.mkdir(parents=True, exist_ok=True)
+        e = np.linspace(0, 1, n)
+        b, g, r = np.meshgrid(e, e, e, indexing="ij")
+        tmp = a_medias(s)
+        with open(tmp, "w", encoding="ascii") as f:
+            f.write(f"LUT_3D_SIZE {n}\n")
+            np.savetxt(f, _de_hdr(np.stack([r, g, b], -1).reshape(-1, 3), curva), "%.5f")
+        acaba(tmp, s)
+    return s
+
+
+def en_filtro(p: Path) -> str:
+    """Una ruta escrita como la quiere ffmpeg dentro de un filtro: los dos puntos de «C:» y los apóstrofos son letras suyas."""
+    return "'" + p.resolve().as_posix().replace(":", "\\:").replace("'", "\\'").replace("'", "'\\''") + "'"
 
 
 def a_video(formato: str = "yuv420p") -> str:
@@ -63,7 +104,7 @@ def colores(p: Path, formato: str = "yuv420p") -> list[str]:
     if es_foto(p):
         return [a_video(formato)]
     if d.get("hdr"):
-        return [HDR, SON_709]
+        return [f"scale=in_color_matrix=bt2020:in_range={'pc' if d.get('rango') == 'pc' else 'tv'}:out_range=pc:{JUSTO},format=gbrp10le,lut3d={en_filtro(_tabla_hdr(d['hdr'], str(sitio().trabajo)))}:interp=tetrahedral,{a_video(formato)}"]
     if d.get("rango") != "pc" and (d.get("matriz") == "bt709" or d.get("matriz") in (None, "unknown") and min(d["ancho"], d["alto"]) >= 700):
         return [SON_709]
     return [a_video(formato)]

@@ -37,5 +37,5 @@ if __name__ == "__main__":
                 lista = Path(d) / f"{p}.txt"
                 lista.write_text("".join(f"file '{f}'\nduration {1 / POR_S:.5f}\n" for f in suyos), "utf-8")
                 subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", lista, "-vf", "scale=240:240:flags=lanczos,format=yuv420p", "-r", str(POR_S), "-c:v", "libx264", "-preset", "veryslow", "-crf", "31", "-movflags", "+faststart", sale / f"{p}.mp4"], check=True)
-                subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", suyos[round({"estallido": 0.27}.get(p, FOTO) * POR_S)], "-vf", "scale=240:240:flags=lanczos", "-q:v", "5", sale / f"{p}.jpg"], check=True)
+                subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", suyos[round({"estallido": 0.27}.get(p, FOTO) * POR_S)], "-vf", "scale=240:240:out_range=pc:flags=lanczos,format=yuvj420p", "-q:v", "5", sale / f"{p}.jpg"], check=True)
         print(estilo, " ".join(ps), "→", r["avisos"] or "bien", flush=True)

@@ -93,7 +93,7 @@ def mini(p: Path, t: float | None = None, ancho: int = 280) -> Path:
         s.parent.mkdir(parents=True, exist_ok=True)
         antes = [] if medios.es_foto(p) else ["-ss", t if t is not None else min(1.0, medios.datos(p)["dura"] / 3)]
         tmp = a_medias(s)
-        ffmpeg(*antes, "-i", medios.derecha(p), "-frames:v", 1, "-vf", ",".join([f"scale={ancho}:-2", *medios.colores(p), f"scale=in_color_matrix=bt709:in_range=tv:out_color_matrix=bt601:out_range=pc:{medios.JUSTO},format=yuvj420p"]), tmp)
+        ffmpeg(*antes, "-i", medios.derecha(p), "-frames:v", 1, "-vf", ",".join([f"scale={ancho}:-2", *medios.colores(p), f"scale=in_color_matrix=bt709:in_range=tv:{medios.EN_JPG}"]), tmp)
         acaba(tmp, s)
     return s
 
@@ -198,11 +198,11 @@ def vista(c: str, m: dict | None = None, ya: bool = False) -> dict:
 
         def hojas():
             tmp = a_medias(tira)
-            ffmpeg("-skip_frame", "nokey", "-i", f, "-vf", f"fps=2,crop=iw:ih/{capas}:0:0,scale={w}:64,tile=100x{filas}", "-frames:v", 1, "-q:v", 4, tmp)  # hay un fotograma clave cada medio segundo
+            ffmpeg("-skip_frame", "nokey", "-i", f, "-vf", f"fps=2,crop=iw:ih/{capas}:0:0,scale={w}:64:{medios.EN_JPG},tile=100x{filas}", "-frames:v", 1, "-q:v", 4, tmp)  # hay un fotograma clave cada medio segundo
             acaba(tmp, tira)
 
         def asoma():
-            ffmpeg("-ss", min(1.2, v["total"] / 3), "-i", f, "-frames:v", 1, "-vf", f"crop=iw:ih/{capas}:0:0,scale=360:-2", "-q:v", 4, sitio().obra(c) / "asoma.jpg")
+            ffmpeg("-ss", min(1.2, v["total"] / 3), "-i", f, "-frames:v", 1, "-vf", f"crop=iw:ih/{capas}:0:0,scale=360:-2:{medios.EN_JPG}", "-q:v", 4, sitio().obra(c) / "asoma.jpg")
         if not tira.exists():
             with ThreadPoolExecutor(2) as ex:
                 for x in (ex.submit(hojas), ex.submit(asoma)):

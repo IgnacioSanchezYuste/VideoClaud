@@ -14,8 +14,9 @@ QUIETA = f"loop=loop=-1:size=1,settb=1/{FPS},setpts=N"  # un solo fotograma, rep
 MOVIMIENTOS = ("", "golpe", "suave", "temblor", "empuje", "latido")
 
 
-def tramos(v: np.ndarray, tol: float) -> str:
-    """Una lista de valores por fotograma como expresión de ffmpeg en `on`, con el menor número de rectas."""
+def tramos(v: np.ndarray, tol: float, desde: int = 0) -> str:
+    """Una lista de valores por fotograma como expresión de ffmpeg en `on`, con el menor número de rectas. `desde`: lo que vale `on` en el
+    primero (`perspective` cuenta desde uno)."""
     v = np.asarray(v, float)
     if np.ptp(v) <= tol:
         return f"{v.mean():.3f}"
@@ -38,9 +39,9 @@ def tramos(v: np.ndarray, tol: float) -> str:
         if j - i == 1:
             a, b = ks[i], ks[j]
             m = (v[b] - v[a]) / (b - a)
-            return f"{v[a]:.3f}{m:+.4f}*(on-{a})" if abs(m) > 5e-5 else f"{v[a]:.3f}"
+            return f"{v[a]:.3f}{m:+.4f}*(on-{a + desde})" if abs(m) > 5e-5 else f"{v[a]:.3f}"
         m = (i + j) // 2
-        return f"if(lt(on,{ks[m]}),{arbol(i, m)},{arbol(m, j)})"
+        return f"if(lt(on,{ks[m] + desde}),{arbol(i, m)},{arbol(m, j)})"
 
     return arbol(0, len(ks) - 1)
 
@@ -221,7 +222,7 @@ def filtros(enc: dict, nf: int, W: int, H: int, ancho: int, alto: int, cara: np.
         esquinas.append((c["cx"] - x0 + cos * a - sen * b, c["cy"] - y0 + sen * a + cos * b))
     tol = 0.12
     while True:
-        ex = [(tramos(x, tol), tramos(y, tol)) for x, y in esquinas]
+        ex = [(tramos(x, tol, 1), tramos(y, tol, 1)) for x, y in esquinas]
         if sum(len(a) + len(b) for a, b in ex) < 14_000:  # Windows no admite órdenes de más de 32 000 letras
             break
         tol *= 1.7

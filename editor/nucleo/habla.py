@@ -428,7 +428,18 @@ def _presenta(codigo: str, m: dict) -> dict:
                 en = round(ya + 0.2 if ya else 0.35, 2)
                 p.setdefault("piezas", []).append({"tipo": "nombre", "nombre": nombre.strip(), **({"cargo": cargo.strip()} if cargo.strip() else {}), "en": en, "dura": round(min(2.8, d - en), 2)})
                 break
+    _intenta(_firme, codigo, m)
     return m
+
+
+def _firme(codigo: str, m: dict) -> None:
+    """A los clips grabados con la mano que tiemblan de más se les quita el temblor."""
+    from . import pulso, vistas
+    tiembla = {c.name for c in clips(codigo) if medios.datos(c)["video"] and not medios.es_foto(c) and vistas.analiza(c).get("temblor", 0) > pulso.MOLESTA}
+    for p in m["planos"]:
+        for q in (p, p.get("tapa") or {}):
+            if q.get("clip") in tiembla:
+                q["estabilizar"] = True
 
 
 def _dos_lineas(t: str) -> str:
