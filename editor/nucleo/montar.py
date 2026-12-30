@@ -867,8 +867,8 @@ def _compuestos(c: dict) -> None:
         p["caras"] = _caras(p, F["ancho"], F["alto"])
         if any(e["tipo"] in SUELTAS and not e.get("detras") and e["en"] < p["fin"] and e["en"] + e["dura"] > p["en"] for e in c["elementos"]) and (cosa := _cosa(p, F["ancho"], F["alto"])):
             p["cosa"] = cosa
-        if not p["cara"] and p["caras"] and not p.get("abajo"):
-            p["cara"] = max(p["caras"], key=lambda c: c[2])
+        if not p["cara"] and not p.get("abajo") and (cs := p["caras"] or _caras({**p, "marco": None}, F["ancho"], F["alto"])):  # con marco, para centrarlo en quien se ve
+            p["cara"] = max(cs, key=lambda c: c[2])
     for e in c["elementos"]:
         if e.get("sigue"):
             _pega(e, planos, F["ancho"], F["alto"])
@@ -1152,7 +1152,7 @@ def datos_capa(c: dict, W: int, H: int) -> dict:
 
     propios, ext = _propios(c["dir"]), getattr(extension(), "MODULOS", [])
     planos = [{"n": p["n"], "f0": p["f0"], "nf": p["nf"], "en": p["en"], "clase": p["clase"], "dom": p["dom"], "marco": p.get("marco"), "persona": p.get("persona"), "cara": p.get("cara"),
-               **({k: p[k] for k in ("caras", "cosa") if p.get(k)}), **({"sub": subs[p["n"]]} if p["n"] in subs else {}), **({"costura": p["costura"]} if p.get("costura") else {}), **({"entra": p["entra"]} if p.get("entra") else {}), **({"e": p["escena_"]} if p["clase"] == "escena" else {}), "h": firma(p.get("escena_"), "") if p["clase"] == "escena" else clave(p, W, H, p["sigue"]) + firma(p.get("marco"))} for p in c["planos"]]
+               **({k: p[k] for k in ("caras", "cosa") if p.get(k)}), **({"sub": subs[p["n"]]} if p["n"] in subs else {}), **({"costura": p["costura"]} if p.get("costura") else {}), **({"entra": p["entra"]} if p.get("entra") else {}), **({"e": p["escena_"]} if p["clase"] == "escena" else {}), "h": firma(p.get("escena_"), "") if p["clase"] == "escena" else clave(p, W, H, p["sigue"]) + firma([p.get("marco"), not _lleno(p.get("marco")) and p.get("cara")])} for p in c["planos"]]
     est = {k: v for k, v in c["estilo"].items() if k in ("id", "clase", "vars", "mov", "hojas", "modulos")}
     sobra = max(0, round((F["alto"] - F["ancho"] * 4 / 3) / 2))  # en el perfil, las portadas verticales se ven en 3:4
     return {"ancho": W, "alto": H, "W": F["ancho"], "H": F["alto"], "zona": z, **({"cuadricula": [30, sobra + 30, F["ancho"] - 30, F["alto"] - sobra - 30]} if c["m"].get("_portada") else {}), "fps": FPS, "fotogramas": round(c["total"] * FPS), "hilos": vision.hilos(), "idioma": c["m"].get("idioma", c["marca"].get("idioma", "es")),

@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 
 from . import canal, estilos, habla, medios, montar
-from .comun import FORMATOS, FPS, Fallo, busca, carpeta, codigo_de, corre, di, dos, escribe, lee, nombra, sitio
+from .comun import FORMATOS, FPS, Fallo, busca, carpeta, codigo_de, corre, di, dos, escribe, extension, lee, nombra, sitio
 
 CUENTAN = {"cita", "fecha", "numeral", "dato", "barras", "linea", "lista", "pasos", "comparativa", "cronologia", "proporcion", "anillo", "tabla", "documento", "periodico", "nota", "tablon", "expediente", "mapa", "chat", "resena", "encuesta",
            "producto3d", "vitrina", "bento", "detalle", "precio", "antes_despues", "variantes", "especificaciones"}  # las piezas que se entienden solas en una foto
@@ -60,7 +60,7 @@ def automatico(video: str) -> list[dict]:
     planos, crudos, por = c["planos"], m["planos"], m.get("portada") or {}
     en_t = lambda t: next((i for i, p in enumerate(planos) if p["en"] <= t < p["fin"]), len(planos) - 1)  # noqa: E731
     es = lambda i: crudos[i]["escena"].get("tipo") if "escena" in crudos[i] else None  # noqa: E731  # el tipo de escena, o nada si es una toma
-    limpia = lambda e: copy.deepcopy({k: v for k, v in e.items() if k not in DEL_VIDEO})  # noqa: E731
+    limpia = lambda e: copy.deepcopy({k: v for k, v in e.items() if k not in DEL_VIDEO and (k != "pos" or isinstance(v, str))})  # noqa: E731  # un sitio en px era para el otro formato
     llano = lambda t: "".join(x for x in (t or "").casefold() if x.isalnum())  # noqa: E731
     try:
         buenos = [x["t"] for x in entrega.mejores(codigo, 4 * len(planos))]  # los momentos para verlos parados: nítidos y con los ojos abiertos
@@ -86,33 +86,42 @@ def automatico(video: str) -> list[dict]:
         juntas = max(([y for y in xs if y["en"] <= e["en"] + e["dura"] / 2 < y["en"] + y["dura"]] for e in xs), key=len, default=[])
         return [limpia(crudos[i]["piezas"][e["o"][1]]) for e in juntas if llano(e.get("texto")) not in (llano(titulo["texto"]), "") or e["tipo"] in CUENTAN]  # lo de la portada no se repite
 
+    def con_letra(e: dict, donde: str = "arriba") -> dict | None:
+        """La escena, apartada para dejarle sitio a un texto; nada, si no se puede apartar. Las de un canal las aparta su extensión."""
+        if e.get("tipo") == "producto3d":
+            return {k: v for k, v in e.items() if k not in ("zoom", "alto")} | {"deja": donde}
+        return extension().con_letra(e) if donde == "arriba" and hasattr(extension(), "con_letra") else None
+
     def con(i: int, piezas: list[dict], t: float | None = None) -> dict:
         """El plano con sus piezas. Un producto en 3D se aparta de ellas: en otro formato no caen donde caían."""
         x = vista(i, t)
-        if es(i) == "producto3d" and (donde := next((q["pos"] for q in piezas if q.get("pos") in ("arriba", "abajo")), None)):
-            x["escena"] = {k: v for k, v in x["escena"].items() if k not in ("zoom", "alto")} | {"deja": donde}
+        if es(i) and (donde := next((q["pos"] for q in piezas if q.get("pos") in ("arriba", "abajo")), None)):
+            x["escena"] = con_letra(x["escena"], donde) or x["escena"]
         return x | ({"piezas": piezas} if piezas else {})
 
     def titulada(i: int, q: dict, t: float | None = None) -> dict:
         """El plano con un título grande. Si sale una persona, va por detrás de su cabeza."""
-        return con(i, [{**q, **({"pos": "arriba"} if es(i) == "producto3d" else {"detras": True} if entrega._por_detras(q, planos[i]) else {})}], t)
+        return con(i, [{**q, **({"pos": "arriba"} if se_aparta(i) else {"detras": True} if entrega._por_detras(q, planos[i]) else {})}], t)
+
+    se_aparta = lambda i: bool(es(i) and con_letra(crudos[i]["escena"]))  # noqa: E731
+    imagen = lambda i: es(i) in (None, *IMAGEN) or se_aparta(i)  # noqa: E731  # le cabe un título
 
     # La portada
     abre = next((e for e in crudos[0].get("piezas", []) if e.get("tipo") in ("titular", "gancho") and e.get("texto")), {})
-    i0 = en_t(por["en"]) if por.get("en") is not None else next((en_t(t) for t in buenos if es(en_t(t)) in (None, *IMAGEN)), next((i for i in range(len(planos)) if es(i) in (None, *IMAGEN)), 0))
+    i0 = en_t(por["en"]) if por.get("en") is not None else next((en_t(t) for t in buenos if imagen(en_t(t))), next((i for i in range(len(planos)) if imagen(i)), 0))
     pasa = {"tipo": "rotulo", "texto": "Swipe →" if ingles else "Desliza →", "pos": "abajo", "alinea": "der"}
     titulo = {"tipo": "titular", "texto": entrega.titulo_portada(codigo, m) or abre.get("texto") or habla._dos_lineas(en.get("gancho") or canal.ficha(codigo)["titulo"]),
-              **{k: v for k, v in por.items() if k in ("sobre", "sub", "detras", "pos", "tam", "alinea")}}
-    primera = titulada(i0, titulo, por.get("en")) if es(i0) in (None, *IMAGEN) else vista(i0) | {"piezas": []}  # una ficha o un documento ya se leen solos
+              **{k: v for k, v in limpia(por).items() if k in ("sobre", "sub", "detras", "pos", "tam", "alinea")}}
+    primera = titulada(i0, titulo, por.get("en")) if imagen(i0) else vista(i0) | {"piezas": []}  # una ficha o un documento ya se leen solos
     primera["piezas"].append(pasa)
 
     # La última, con lo que se pide. Si el vídeo acaba en un cartel, ese; y nunca la misma imagen que la portada
     i9, pide = len(planos) - 1, en.get("cta") or canal.perfil()["cta"] or ("Save it for later" if ingles else "Guárdalo para luego")
     pide = {"tipo": "titular", "texto": habla._dos_lineas(pide)}
-    ultima = vista(i9) if es(i9) == "cierre" else titulada(i9, pide) if es(i9) in (None, *IMAGEN) and i9 != i0 else {"escena": pide}
+    ultima = vista(i9) if es(i9) == "cierre" else titulada(i9, pide) if imagen(i9) and i9 != i0 else {"escena": pide}
 
     # Y en medio, lo que se entiende solo: datos, listas, citas…
-    medio, ya = [], {i0} | ({i9} if "escena" not in ultima or es(i9) in IMAGEN else set())  # lo que se ve en la portada y en la última no se repite
+    medio, ya = [], {i0} | ({i9} if es(i9) == "cierre" or imagen(i9) else set())  # lo que se ve en la portada y en la última no se repite
     for i, (p, o) in enumerate(zip(planos, crudos)):
         suyas = escrito(i, CUENTAN)
         if es(i) and (suyas or i not in ya and es(i) in CUENTAN and (es(i) != "producto3d" or o["escena"].get("puntos"))):
@@ -127,11 +136,22 @@ def automatico(video: str) -> list[dict]:
         subs = m["subtitulos"] if isinstance(m.get("subtitulos"), dict) else {}
         fuertes = {montar._plana(x) for x in subs.get("resaltar", [])}
         ws = habla.traducido(c["ws"], subs["traduce"])[0] if subs.get("traduce") else c["ws"]
-        fr = [f for f in habla.frases(ws) if 4 <= len(f["t"].split()) <= 16 and f["en"] > 1.5 and f["t"].rstrip()[-1:] in ".!?…"]  # enteras
+        fr: list[dict] = []
+        for f in habla.frases(ws):  # las cortas que van seguidas en el mismo plano, juntas
+            if fr and en_t(fr[-1]["en"]) == en_t(f["en"]) and f["en"] - fr[-1]["fin"] < 1 and len((fr[-1]["t"] + " " + f["t"]).split()) <= 14:
+                fr[-1] = {**fr[-1], "t": f"{fr[-1]['t']} {f['t']}", "fin": f["fin"]}
+            else:
+                fr.append(dict(f))
+        fr = [f for f in fr if 3 <= len(f["t"].split()) <= 16 and f["en"] > 1.5 and f["t"].rstrip()[-1:] in ".!?…"]  # enteras
         nota = lambda f: sum(montar._plana(x) in fuertes for x in f["t"].split()) + 0.6 * any(ch.isdigit() for ch in f["t"]) + 0.3 * f["t"].endswith(("?", "!"))  # noqa: E731
         for f in sorted(fr, key=nota, reverse=True)[: 5 - len(medio)]:
             t = min((x for x in buenos if f["en"] < x < f["fin"]), default=(f["en"] + f["fin"]) / 2, key=buenos.index)
-            medio.append((t, vista(en_t(t), t) | {"piezas": [{"tipo": "cita", "texto": f["t"]}]}))
+            i = en_t(t)
+            q = {"tipo": "cita", "texto": f["t"], **{"autor": e["nombre"] for e in escrito(i, {"nombre"}) if e.get("nombre")}}
+            x = vista(i, t)
+            if es(i) is None:  # la imagen arriba y la frase debajo, sobre el fondo del estilo: encima de la imagen se leería a medias
+                x |= {"piezas": [q]} if x.get("marco") else {"marco": "arriba", "piezas": [{**q, "pos": "abajo"}]}
+            medio.append((t, x if es(i) is None else con(i, [{**q, "pos": "arriba"}]) if se_aparta(i) else {"escena": q}))  # y encima de otra escena no se leería
     cabe = TOPE - 2
     if len(medio) < 4:  # y si no llega, lo que se lee y se ve en los demás planos: con un vídeo de fotos sale un carrusel de fotos
         ya |= {en_t(t) for t, _ in medio}

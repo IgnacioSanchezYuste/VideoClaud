@@ -38,6 +38,10 @@ export function encaje(m, W, H, cara) {
   const s = Math.max(m.w / W, m.h / H) * (m.z || 1), w = W * s, h = H * s
   const fx = m.fx ?? cara?.[0] ?? 0.5, fy = m.fy ?? (cara ? cara[1] + 0.05 : 0.4)
   const lim = (v, a, b) => Math.min(b, Math.max(a, v))
-  // con `salta`, la cabeza se sale por arriba de la tarjeta
-  return { s, x: lim(m.w / 2 - fx * w, m.w - w, 0), y: lim(m.h * (m.salta ? 0.17 : 0.45) - fy * h, m.h - h, 0), w, h }
+  let y = m.h * (m.salta ? 0.17 : 0.45) - fy * h  // con `salta`, la cabeza se sale por arriba de la tarjeta
+  if (cara && m.fy === undefined && !m.salta) {  // y sin él, la cabeza entera: ni el pelo ni la barbilla fuera del hueco
+    const alta = (cara[1] - cara[2] * 0.95) * h, baja = (cara[1] + cara[2] * 0.6) * h
+    if (baja - alta < m.h * 0.94) y = Math.min(Math.max(y, m.h * 0.04 - alta), m.h * 0.98 - baja)
+  }
+  return { s, x: lim(m.w / 2 - fx * w, m.w - w, 0), y: lim(y, m.h - h, 0), w, h }
 }

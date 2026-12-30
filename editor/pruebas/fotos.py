@@ -1,7 +1,7 @@
 """Las fotos de cualquier cámara llegan del derecho y con sus colores, y lo que destaca en ellas se separa del fondo: con «relieve» crece más
-que él. Al recortar una foto para el móvil, nadie se queda con la cara cortada por el borde. La letra no tapa el producto ni ensucia una foto
-clara, y de un vídeo de fotos sale un carrusel de fotos. También comprueba que las piezas que recortan, oyen y abren las fotos del iPhone
-están instaladas y conviven.
+que él. Al recortar una foto para el móvil, o al meter un clip en un marco, a nadie se le corta la cara. La letra no tapa el producto ni
+ensucia una foto clara, y de un vídeo de fotos sale un carrusel de fotos. También comprueba que las piezas que recortan, oyen y abren las
+fotos del iPhone están instaladas y conviven.
 
     python3 editor/pruebas/fotos.py [imagen que se guarda]
 """
@@ -86,6 +86,10 @@ def caras_enteras(v: Path) -> list[tuple[bool, str]]:
         q = montar._bordes(p, F["ancho"], F["alto"])
         ve = [round(float(x), 2) for x in montar._se_ve(q[0])] if q else []
         sale.append((sum(x > 0.97 for x in ve) == cuantas and not any(0.06 < x < 0.97 for x in ve), f"{foto} en {forma}: {cuantas} cara{'s' * (cuantas > 1)} entera{'s' * (cuantas > 1)} y ninguna cortada {ve}"))
+    shutil.copy(banco / "puente.mp4", v / "puente.mp4")  # ella, que no es a quien sigue la cámara, en la mitad de arriba de la pantalla
+    f = montar.foto("V001", [0.5], 540, {"formato": "4:5", "estilo": "editorial", "idioma": "es", "musica": False, "subtitulos": False, "planos": [{"clip": "puente.mp4", "de": 4.6, "dura": 1, "audio": False, "encuadre": {"x": 0.68}, "marco": "arriba"}]})[0]
+    pelo = [round(float(c[1] - 0.95 * c[2]), 2) for _, cs in vision.caras(f) for c in cs]
+    sale.append((bool(pelo) and min(pelo) > 0, f"en un marco, la cabeza entera: le queda aire por encima {pelo}"))
     return sale
 
 
