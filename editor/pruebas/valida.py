@@ -12,6 +12,9 @@ def fallos() -> list[str]:
     piezas = lee(APP / "editor/capa/piezas/catalogo.json")
     for donde, mapa in (("ALIAS", {k: [v] for k, v in efectos.ALIAS.items()}), ("TRANSICION", efectos.TRANSICION), ("PIEZA", efectos.PIEZA)):
         sale += [f"efectos.{donde}: {k} → «{v[0]}» no existe" for k, v in mapa.items() if v[0] not in hay]
+    en = lee(APP / "editor/capa/piezas/ayudas.en.json")  # lo que se lee al pasar por encima de un campo, en inglés
+    campos = [t for k, x in piezas.items() if k[0] != "_" for t in x["campos"].values()] + list(piezas["_comunes"].values())
+    sale += [f"catálogo: sin traducir al inglés, «{a}» (va en ayudas.en.json)" for a in dict.fromkeys(t.partition(" ")[2] for t in campos) if a and not en.get(a)]
     for d in sorted((APP / "editor/estilos").iterdir()):
         e = lee(d / "estilo.json")
         if not e:

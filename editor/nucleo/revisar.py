@@ -61,7 +61,8 @@ def curva(l: dict) -> list[float]:
 
 def _oido(v: Path, l: dict) -> float | None:
     """Cuánto de lo que se dice se entiende en la mezcla final, con música y efectos. De 0 a 1."""
-    debe = [habla.llana(w["t"]) for w in l.get("dicho", [])]
+    raras = any(w.get("raro") for w in l.get("dicho", []))  # las que no son de ningún idioma no cuentan
+    debe = [habla.llana(w["t"]) for w in l.get("dicho", []) if not w.get("raro")]
     if len(debe) < 6:
         return None
     from .texto import _palabras, SR as sr
@@ -69,7 +70,8 @@ def _oido(v: Path, l: dict) -> float | None:
     x = medios.sonido(v, sr=sr, canales=1)[:, 0]
     with texto._cerrojo:
         oye = [habla.llana(w["t"]) for w in _palabras(x)]
-    return difflib.SequenceMatcher(None, " ".join(debe), " ".join(oye), autojunk=False).ratio()
+    s = difflib.SequenceMatcher(None, " ".join(debe), " ".join(oye), autojunk=False)
+    return sum(b.size for b in s.get_matching_blocks()) / len(" ".join(debe)) if raras else s.ratio()
 
 
 def revisa(video: str, rapido: bool = False) -> dict:
@@ -77,6 +79,8 @@ def revisa(video: str, rapido: bool = False) -> dict:
     codigo = codigo_de(video)
     obra = sitio().obra(codigo)
     v, l = obra / f"{codigo}{'_rapido' if rapido else ''}.mp4", lee(obra / "linea.json")
+    if not v.exists() and not rapido:  # si solo está el rápido, se revisa ese
+        rapido, v = True, obra / f"{codigo}_rapido.mp4"
     if not v.exists() or not l:
         raise Fallo(dos(f"Primero hay que hacer el vídeo: vc montar {codigo}", f"Render the video first: vc montar {codigo}"))
     m = lee(carpeta(codigo) / "montaje.json")

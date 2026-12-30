@@ -12,7 +12,7 @@ import zipfile
 from pathlib import PurePosixPath
 
 from . import comun
-from .comun import APP, PROPIO, Fallo, a_medias, acaba, calla, dos, escribe, lee, sitio
+from .comun import APP, PROPIO, Fallo, a_medias, acaba, calla, dos, escribe, extension, lee, sitio
 
 RAW, ZIP = os.environ.get("VC_RAW") or "https://raw.githubusercontent.com", os.environ.get("VC_ZIP") or "https://codeload.github.com"
 PIEZAS = ("editor/requisitos.txt", "package-lock.json")  # si cambian, hay que volver a instalar
@@ -31,10 +31,15 @@ def esta() -> dict:
     return {**lee(APP / "editor/producto.json", {"nombre": "VideoClaud", "version": "1"}), **{k: PROPIO[k] for k in ("nombre", "icono", "acento", "lanza") if k in PROPIO}}
 
 
+def puede() -> bool:
+    """¿Se puede actualizar solo? Dentro de otro repositorio, solo si él sabe cómo."""
+    return bool(esta().get("repo")) and (not sitio().propio or hasattr(extension(), "actualiza"))
+
+
 def nueva(ya: bool = False) -> dict | None:
     """{version, novedades} si hay una más nueva. Se mira una vez al día; si no se puede (sin internet, o el repositorio es privado), no dice nada."""
     p = esta()
-    if sitio().propio or not p.get("repo"):
+    if not puede():
         return None
     f = comun.CASA / "version.json"
     g = lee(f, {})
@@ -78,7 +83,9 @@ def pon() -> dict:
         raise Fallo(dos("Ya tienes la última versión", "You already have the latest version"))
     piezas = lambda: [(APP / n).read_bytes() if (APP / n).exists() else b"" for n in PIEZAS]
     antes = piezas()
-    if (APP / ".git").exists() and shutil.which("git"):
+    if sitio().propio:  # el programa va dentro de otro repositorio: cómo se cambia lo sabe él
+        extension().actualiza()
+    elif (APP / ".git").exists() and shutil.which("git"):
         r = calla(["git", "pull", "--ff-only"], cwd=APP, env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
         if r.returncode:
             raise Fallo(dos("La carpeta del programa tiene cambios que la versión nueva pisaría: ", "The program folder has changes the new version would overwrite: ") + (r.stderr or r.stdout).decode("utf-8", "replace").strip()[-300:])
@@ -89,4 +96,4 @@ def pon() -> dict:
     return {**hay, "instala": cambian}
 
 
-__all__ = ["esta", "nueva", "pon"]
+__all__ = ["esta", "nueva", "pon", "puede"]

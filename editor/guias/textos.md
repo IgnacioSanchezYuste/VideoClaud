@@ -11,8 +11,10 @@ Van en `videos/V001 …/publicacion.json`. Lee antes `vc frases V001`: el texto 
     "instagram": "Mi vecina me pidió que tirara una puerta.\n\nTardé tres días en no hacerlo. La bisagra es la original: por eso cojea un poco, y por eso no la cambio.\n\n¿Qué has salvado tú de un contenedor?",
     "youtube": "De puerta vieja a mesa en 3 días (con las bisagras originales)"
   },
+  "descripcion": "Una puerta de los años 60, tres días y las bisagras de siempre. Medidas y materiales, en el primer comentario.",
   "etiquetas": ["restauracion", "carpinteria", "hechoamano", "muebles"],
   "comentario": "La madera es pino de los 60. Si quieres las medidas, te las dejo por aquí.",
+  "al_publicar": ["Etiqueta a la vecina, que ha dicho que sí."],
   "categoria": "howto"
 }
 ```
@@ -30,12 +32,12 @@ Van en `videos/V001 …/publicacion.json`. Lee antes `vc frases V001`: el texto 
 ## Cada red
 - **TikTok**: una o dos frases. Directo.
 - **Instagram**: puede contar un poco más, con aire entre líneas.
-- **YouTube Shorts**: el texto es el título: hasta 100 letras, que diga qué es y por qué verlo, con la palabra que se busca. En un vídeo largo, además, descripción con los momentos («0:00 …»).
+- **YouTube**: lo que pones en `redes` es el título: hasta 100 letras, que diga qué es y por qué verlo, con la palabra que se busca. Lo de debajo va en `descripcion`; en un vídeo largo, con los momentos («0:00 …»).
 - **LinkedIn**: una idea, contada en primera persona y sin tono de vendedor. Sin etiquetas en medio.
 - **X, Threads, Bluesky**: una frase que se sostenga sin el vídeo.
 - **Facebook**: como Instagram, más cercano.
 
-Escribe solo las redes que tiene el canal. `comentario` es el primer comentario, para fijarlo: contesta a lo que van a preguntar.
+Escribe solo las redes que tiene el canal. `comentario` es el primer comentario, para fijarlo: contesta a lo que van a preguntar. `al_publicar`, solo si hay algo que marcar o hacer al subirlo.
 
 Si en el vídeo hay fotos o música que piden crédito, `publicar/…/creditos.txt` trae la frase exacta: añádela al final del texto.
 Si es una colaboración pagada o lleva voz o imágenes hechas con IA que parezcan de verdad, dilo: las redes lo exigen y la gente lo agradece.

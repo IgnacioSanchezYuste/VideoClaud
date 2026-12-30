@@ -66,6 +66,20 @@ def legible(c: str, fondo: str, minimo: float = 3.0) -> str:
     return hacia
 
 
+def _vivo(v: dict) -> bool:
+    """El fondo del estilo es un color fuerte (naranja, azul eléctrico…), no papel ni negro."""
+    return max(rgb(v["fondo"])) - min(rgb(v["fondo"])) > 90
+
+
+def _en_tono(v: dict, fondo: str, tinta: str, orden: tuple) -> tuple[str, str]:
+    """Los dos acentos de la paleta que se leen sobre ese fondo y no se confunden con la letra. Si ninguno llega, el que más se acerque, retocado."""
+    vale = [v[k] for k in orden if contraste(v[k], tinta) >= 1.5] or [v[orden[0]]]
+    if _vivo(v):  # un fondo de color fuerte también es un acento
+        vale.append(v["fondo"])
+    uno = next((c for c in vale if contraste(c, fondo) >= 2.9), None) or legible(max(vale, key=lambda c: contraste(c, fondo)), fondo, 3.2)
+    return uno, next((c for c in vale if c != uno and contraste(c, fondo) >= 2.2 and contraste(c, uno) >= 1.15), uno)
+
+
 def resuelve(cfg, marca: dict | None = None) -> dict:
     """De `"estilo": "impacto"` o `{"id": "impacto", "paleta": "acido", "acento": "#…"}` a todo lo que pintan la página y la mezcla."""
     cfg = {"id": cfg} if isinstance(cfg, str) else dict(cfg or {})
@@ -91,14 +105,19 @@ def resuelve(cfg, marca: dict | None = None) -> dict:
     v["tenue"] = mezcla(v["fondo"], v["tinta"], 0.62)
     v["raya"] = mezcla(v["fondo"], v["tinta"], 0.18)
     v |= {f"c-{k}": v[k] for k in ("fondo", "tinta", "acento", "acento2", "papel", "sobre", "sobre2")} | {"c-negro": v.get("negro", "#0b0b0d")}  # los de verdad: una escena puede cambiar los otros con su tono
+    suyos = {**e.get("vars", {}), **cfg.get("vars", {})}
+    for k, fondo, tinta, orden in (("papel", v["c-papel"], v["c-negro"], ("acento2", "acento")), ("oscuro", v["c-negro"], v["c-papel"], ("acento", "acento2"))):  # y con cada tono, acentos que se lean
+        uno, dos_ = _en_tono(v, fondo, tinta, orden)
+        v[f"c-acento-{k}"], v[f"c-acento2-{k}"] = suyos.get(f"c-acento-{k}") or uno, dos_
+        v[f"c-sobre-{k}"] = max(("#ffffff", v["c-negro"]), key=lambda c, a=v[f"c-acento-{k}"]: contraste(c, a))
     letras = {**e.get("fuentes", {}), **{k: cfg.pop(k) for k in list(cfg) if k in ("titulo", "texto", "mono", "mano")}}
     variables = {f"--{k}": x for k, x in v.items()} | {f"--{k}": f"'{x}'" for k, x in letras.items()} | {f"--{k}": str(x) for k, x in {**e.get("vars", {}), **cfg.pop("vars", {})}.items()}
     if cfg:
         raise Fallo(f"estilo: no conozco {', '.join(cfg)}")
-    return {"id": e["id"], "clase": f"paleta-{nombre or 'unica'} {'claro' if luz(v['tinta']) < luz(v['fondo']) else 'oscuro'}", "vars": variables, "colores": v, "mov": e.get("mov", {}),
+    return {"id": e["id"], "clase": f"paleta-{nombre or 'unica'} {'claro' if luz(v['tinta']) < luz(v['fondo']) else 'oscuro'}{' vivo' if _vivo(v) else ''}", "vars": variables, "colores": v, "mov": e.get("mov", {}),
             "hojas": [url(d / "estilo.css") for d in e["carpetas"] if (d / "estilo.css").exists()], "modulos": [url(d / "piezas.js") for d in e["carpetas"] if (d / "piezas.js").exists()],
             "archivos": [d / x for d in e["carpetas"] for x in ("estilo.css", "piezas.js", "estilo.json") if (d / x).exists()],
-            **{k: e.get(k, {}) for k in ("subtitulos", "transicion", "efectos", "musica", "ritmo")}, "siempre": (siempre if isinstance(siempre, list) else e.get("siempre", [])) if siempre else [], "voz": (marca or {}).get("voz") or e.get("voz"), "look": e.get("look", "natural"), "grano": e.get("grano", 0)}
+            **{k: e.get(k, {}) for k in ("subtitulos", "transicion", "efectos", "musica", "ritmo", "portada")}, "siempre": (siempre if isinstance(siempre, list) else e.get("siempre", [])) if siempre else [], "voz": (marca or {}).get("voz") or e.get("voz"), "look": e.get("look", "natural"), "grano": e.get("grano", 0)}
 
 
 def marca_estilo(marca: dict | None) -> str | None:

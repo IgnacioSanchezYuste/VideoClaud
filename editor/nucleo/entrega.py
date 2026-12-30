@@ -10,7 +10,7 @@ from xml.sax.saxutils import escape
 
 import numpy as np
 
-from . import canal, habla, medios, mezcla, montar
+from . import canal, estilos, habla, medios, mezcla, montar
 from .comun import FORMATOS, FPS, Fallo, a_medias, acaba, carpeta, codigo_de, corre, di, dos, escribe, ffmpeg, huella, lee, nombra, sitio
 
 
@@ -74,8 +74,10 @@ def portada(video: str, t: float | None = None, texto: str | None = None, format
         p.pop("piezas", None)
     m |= {"elementos": [], "subtitulos": False, "musica": False, "sonidos": []}
     if texto or pieza or cfg.get("pieza"):
-        q = {"tipo": "titular", "texto": texto, **{k: v for k, v in cfg.items() if k in ("sobre", "sub", "detras", "pos", "tam", "alinea")}, **(cfg.get("pieza") or {}), **(pieza or {})}
-        m["elementos"] = [{**q, "en": max(0.0, t - 1.2), "dura": 3.0, "ya": True, "queda": True, "sonido": False}]
+        q = {"tipo": "titular", **estilos.resuelve(m.get("estilo"), lee(sitio().raiz / "marca.json", {}))["portada"], "texto": texto, **{k: v for k, v in cfg.items() if k in ("sobre", "sub", "detras", "pos", "tam", "alinea")}, **(cfg.get("pieza") or {}), **(pieza or {})}
+        planos = montar.compone(codigo, m)["planos"]
+        suyo = next((p["en"] for p in reversed(planos) if p["en"] <= t), 0)  # empieza dentro del plano que se ve: de él salen la letra clara u oscura y dónde cabe
+        m["elementos"] = [{**q, "en": max(suyo, t - 1.2), "dura": 3.0, "ya": True, "queda": True, "sonido": False}]
     F = FORMATOS[m.get("formato", "9:16")]
     f = montar.foto(codigo, [t], F["ancho"], m)[0]
     sale = sitio().obra(codigo) / f"portada{'_' + formato.replace(':', 'x') if formato else ''}.jpg"
@@ -236,15 +238,37 @@ def _edl(c: dict, codigo: str) -> str:
 
 # ---------------------------------------------------------------- lo que se publica
 def textos(video: str) -> dict:
-    """{titulo, texto, redes: {tiktok: …, youtube: …}, etiquetas: […], comentario}"""
+    """{titulo, texto, redes: {tiktok: …, youtube: …}, descripcion, etiquetas: […], comentario, al_publicar: […]}"""
     return lee(carpeta(video) / "publicacion.json", {})
+
+
+def titulo_youtube(video: str) -> str:
+    """YouTube es la única que pide un título aparte: lo escrito para ella, si cabe en una línea."""
+    p = textos(video)
+    suyo = ((p.get("redes") or {}).get("youtube") or "").strip()
+    return (suyo if suyo and "\n" not in suyo and len(suyo) <= 100 else p.get("titulo") or canal.ficha(codigo_de(video))["titulo"])[:100]
 
 
 def texto_para(video: str, red: str) -> str:
     p = textos(video)
     t = (p.get("redes") or {}).get(red) or p.get("texto") or p.get("titulo") or ""
+    if red == "youtube":  # lo que va debajo del vídeo
+        t = p.get("descripcion") or (p.get("texto") if t.strip() == titulo_youtube(video) else t) or t
     et = " ".join("#" + re.sub(r"[^\w]", "", x) for x in p.get("etiquetas", []))
     return t if "#" in t or not et else f"{t}\n\n{et}"
+
+
+def _hoja_de_textos(codigo: str, t: dict) -> str:
+    """Todo lo que hay que pegar al subirlo a mano, red por red."""
+    s = [f"# {t.get('titulo') or canal.ficha(codigo)['titulo']}"]
+    for k in canal.REDES:
+        if (t.get("redes") or {}).get(k) or canal.perfil()["redes"].get(k):
+            s += [f"\n## {canal.REDES[k]}\n", *([dos("**Título:** ", "**Title:** ") + titulo_youtube(codigo) + "\n"] if k == "youtube" else []), texto_para(codigo, k)]
+    if t.get("comentario"):
+        s += [dos("\n## Primer comentario, desde tu cuenta\n", "\n## First comment, from your account\n"), t["comentario"]]
+    if t.get("al_publicar"):
+        s += [dos("\n## Al publicar\n", "\n## When you post it\n"), *(f"- {x}" for x in t["al_publicar"])]
+    return "\n".join(s) + "\n"
 
 
 def entrega(video: str, formatos: list[str] | None = None, avance=lambda x, que: None, igual: bool = False) -> Path:
@@ -273,8 +297,7 @@ def entrega(video: str, formatos: list[str] | None = None, avance=lambda x, que:
     if lee(obra / "linea.json").get("dicho"):
         shutil.copy(subtitulos(codigo), p / f"{codigo}.srt")
     if t := textos(codigo):
-        cuerpo = [f"# {t.get('titulo') or canal.ficha(codigo)['titulo']}"] + [f"\n## {canal.REDES[k]}\n\n{texto_para(codigo, k)}" for k in canal.REDES if (t.get("redes") or {}).get(k) or canal.perfil()["redes"].get(k)]
-        (p / "texto.md").write_text("\n".join(cuerpo) + "\n", "utf-8")
+        (p / "texto.md").write_text(_hoja_de_textos(codigo, t), "utf-8")
     e = s.raiz / "datos/entregados.json"
     escribe(e, {**lee(e, {}), codigo: de})
     avance(1, "hecho")

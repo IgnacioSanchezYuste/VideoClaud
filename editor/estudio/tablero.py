@@ -38,13 +38,13 @@ def tablero() -> list[dict]:
     for d in carpetas():
         f = canal.ficha(d.name)
         c, g = f["id"], lee(d / "guion.json", {})
-        mios = clips(c)
+        pide, mios = canal.por_grabar(g), clips(c)
         se_ven = [x for x in mios if x.suffix.lower() not in AUDIO]
         hechos = {de_que_plano(x) for x in mios} - {None}
         final = s.publicar / d.name / f"{c}.mp4"
         portada = next((p for p in (final.with_name("portada.jpg"), s.obra(c) / "asoma.jpg") if p.exists()), None)
         salen.append({"id": c, "titulo": f["titulo"], "tipo": f["tipo"], "estado": canal.estado(c, pub), "creado": f.get("creado", ""), "version_de": f.get("version_de"), "que": f.get("que"), "dia": f.get("dia"), "clips": len(mios),
-                      "mini": f"/api/mini?ruta={quote(url(se_ven[0]))}" if se_ven and not portada else None, "planos": len(g.get("planos", [])), "hechos": len([i for i in range(1, len(g.get("planos", [])) + 1) if i in hechos]), "montaje": (d / "montaje.json").exists(),
+                      "mini": f"/api/mini?ruta={quote(url(se_ven[0]))}" if se_ven and not portada else None, "planos": len(pide), "hechos": len(hechos & set(pide)), "espera": f.get("espera"), "gancho": str(g.get("gancho") or f["encargo"].get("gancho") or "").replace("*", "")[:90], "montaje": (d / "montaje.json").exists(),
                       "propuestas": (d / "propuestas.json").exists() and not f["encargo"].get("propuesta"), "portada": web(portada) if portada else None, "final": web(final), "estilo": f["encargo"].get("estilo"), "formato": f["encargo"].get("formato"),
                       "redes": pub.get(c, {}).get("redes", {}), "notas": len([n for n in lee(d / "notas.json", []) if not n.get("hecha")])})
     return salen
@@ -55,7 +55,7 @@ def listo_para_montar(c: str) -> bool:
     d, mios = carpeta(c), clips(c)
     if (d / "montaje.json").exists() or canal.ficha(c).get("estado") == "descartado" or not mios:
         return False
-    pide = {i for i, p in enumerate(lee(d / "guion.json", {}).get("planos", []), 1) if p.get("tipo", "graba") == "graba"}
+    pide = set(canal.por_grabar(lee(d / "guion.json", {})))
     return bool(pide) and pide <= {de_que_plano(x) for x in mios} and time.time() - max(x.stat().st_mtime for x in mios) > 60
 
 

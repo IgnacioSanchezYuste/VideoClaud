@@ -13,7 +13,7 @@ const raiz = document.getElementById('lienzo')
 const version = new URL(import.meta.url).search // el Estudio lo cambia para que no se quede nada viejo
 
 // Una escena puede ir en otro tono de la misma paleta: [fondo, letra, acento, segundo acento]
-const TONOS = { acento: ['--c-acento', '--c-sobre', '--c-sobre', '--c-tinta'], acento2: ['--c-acento2', '--c-sobre2', '--c-sobre2', '--c-tinta'], papel: ['--c-papel', '--c-negro', '--c-acento2', '--c-acento'], oscuro: ['--c-negro', '--c-papel', '--c-acento', '--c-acento2'] }
+const TONOS = { acento: ['--c-acento', '--c-sobre', '--c-sobre', '--c-tinta'], acento2: ['--c-acento2', '--c-sobre2', '--c-sobre2', '--c-tinta'], papel: ['--c-papel', '--c-negro', '--c-acento-papel', '--c-acento'], oscuro: ['--c-negro', '--c-papel', '--c-acento-oscuro', '--c-acento2'] }
 let turno = 0, iconos
 window.preparar = async (datos, video) => {
   const mio = ++turno
@@ -60,7 +60,7 @@ window.preparar = async (datos, video) => {
       const p = planoDe(e), R = { x: zona.izq, y: zona.arriba, w: zona.der - zona.izq, h: zona.abajo - zona.arriba }
       if (enPanel(e, p)) return { ...p.m.panel, panel: true }
       if (e.enPlano || p?.clase === 'escena') { // sin vídeo detrás se puede ser más grande; se respeta el sitio de los subtítulos
-        R.escena = true
+        R.escena = true; R.sola = !!e.enPlano || !p.e || p.e.tipo === 'fondo' // sola: detrás no hay nada que tapar
         if (W < H) { R.x = Math.max(56, (W - 940) / 2); R.w = W - 2 * R.x }
         const y = !e.sin_subtitulos && conSub(e) ? ySub(p) - 50 : zona.abajo
         if (y > zona.arriba + H * 0.3) R.h = y - zona.arriba
@@ -71,8 +71,8 @@ window.preparar = async (datos, video) => {
     unidad: (w, e = {}) => 40 * lim(w / 900, 0.5, 1.3) * (e.escala ?? 1),
     /** Un color como se escriba: `#ff5a36`, `#f53` o uno del estilo (acento, acento2, tinta, papel, fondo). */
     color: (c) => (/^#\w{3}$/.test(c) ? '#' + [...c.slice(1)].map((x) => x + x).join('') : estilo.vars['--' + c] || c),
-    /** Los textos sueltos van más grandes cuando no hay vídeo detrás. */
-    grande: (e) => (W < H && ctx.hueco(e).escena ? 1.24 : 1),
+    /** Los textos sueltos van más grandes cuando detrás solo hay un fondo. */
+    grande: (e) => (W < H && ctx.hueco(e).sola ? 1.24 : 1),
     /** Una foto o un clip dentro de una pieza. Ocupa el hueco que le des y recorta lo que sobre. */
     medio(x, { entero = false, clase = '' } = {}) {
       const d = typeof x === 'string' ? { imagen: x } : x || {}, n = crea('medio ' + clase + (entero ? ' entero' : ''))
@@ -97,7 +97,7 @@ window.preparar = async (datos, video) => {
     /** Una caja colocada: `n` se queda quieta y `d` es lo que se anima. */
     caja(e, clase, { pos = 'arriba', alinea = 'centro', ancho: an, html = '' } = {}) {
       const R = ctx.hueco(e), n = crea('el caja ' + clase), d = crea('dentro', html)
-      let p = e.pos ?? (R.panel || R.escena ? 'centro' : pos), al = e.alinea ?? alinea
+      let p = e.pos ?? (R.panel || R.sola ? 'centro' : pos), al = e.alinea ?? alinea
       let { x, y, w, h } = R
       if (Array.isArray(p)) { [x, y] = p; w = e.ancho ?? zona.der - x; h = H - y; p = 'arriba'; al = e.alinea ?? 'izq' }
       else if (typeof p === 'number') { y = p; h = H - y; p = 'arriba' }
@@ -123,8 +123,8 @@ window.preparar = async (datos, video) => {
 
   // ---- Los planos que hay que componer aquí: con marco, con transición, con la persona tocada o dibujados enteros
   const planos = datos.planos.map((p) => ({ ...p, m: marco(p.marco, ctx), dom_: (i) => p.dom.some(([a, b]) => i >= a && i < b) }))
-  const claro = /\bclaro\b/.test(estilo.clase)
-  const tonoFondo = (e) => e.tono ?? (e.tipo !== 'fondo' ? null : /^(papel|cuaderno)$/.test(e.fondo) && !claro ? 'papel' : e.fondo === 'foto' && claro ? 'oscuro' : null)
+  const claro = /\bclaro\b/.test(estilo.clase), dePapel = claro && !/\bvivo\b/.test(estilo.clase) // los que ya son de papel no cambian de letra encima de otro papel
+  const tonoFondo = (e) => e.tono ?? (e.tipo !== 'fondo' ? null : /^(papel|cuaderno)$/.test(e.fondo) && !dePapel ? 'papel' : e.fondo === 'foto' && claro ? 'oscuro' : null)
   const planoEn = (t) => planos.find((p) => t < p.en + p.nf / fps - 1e-6) || planos.at(-1)
   const planoDe = (e) => planoEn(e.en + Math.min(e.dura, 1) / 2)
   const conSub = (e) => datos.subtitulos?.grupos?.some((g) => g.en < e.en + e.dura - 0.1 && g.fin > e.en + 0.1)
@@ -139,7 +139,9 @@ window.preparar = async (datos, video) => {
     return y < m.y - 120 || y >= m.y + m.h
   }
   const sobreTelon = (e, p) => p?.clase === 'toma' && (enPanel(e, p) || (p.persona?.fondo === 'fuera' && p.m.tipo === 'lleno') || alLado(e, p.m))
-  const tonoDe = (e) => { if (e.tono || e.enPlano) return tonoFondo(e); const p = planoDe(e); return p?.clase === 'escena' ? tonoFondo(p.e) : sobreTelon(e, p) ? tonoFondo(telonDe(p)) : null }
+  // Un dibujo puede ser claro en un estilo oscuro, y al revés: lo que va encima cambia de letra para que se lea
+  const porLuz = (l) => (l > 0.62 && !dePapel ? 'papel' : l < 0.3 && claro ? 'oscuro' : null)
+  const tonoDe = (e) => { if (e.tono || e.enPlano) return tonoFondo(e); const p = planoDe(e); return p?.clase === 'escena' ? tonoFondo(p.e) ?? porLuz(p.vivo?.luz) : sobreTelon(e, p) ? tonoFondo(telonDe(p)) : null }
   const monta = async (e, i, dentro) => {
     if (!tipos[e.tipo]) throw Error(`No existe la pieza «${e.tipo}». Hay: ${Object.keys(tipos).sort().join(', ')}`)
     e.ya = e.en <= 0.05 && e.ya !== false

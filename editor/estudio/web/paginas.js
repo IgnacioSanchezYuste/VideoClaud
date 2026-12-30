@@ -7,10 +7,13 @@ const seccion = (t, dentro, ...mas) => h('section.seccion', h('header', h('h2', 
 const pagina = (hoja, ...x) => hoja.replaceChildren(h('div.pagina', x))
 const conIA = (f) => () => (estado.ia?.dentro ? intenta(f) : sinIA())
 
+const enEspera = (v) => !!v.espera && ['idea', 'guion', 'grabado'].includes(v.estado)
+/** Los últimos primero; los que esperan a algo, al final */
+const enOrden = (l) => [...l].reverse().sort((a, b) => enEspera(a) - enEspera(b))
 export function tarjeta(v) {
-  const E = ESTADOS(), anda = trabaja(v.id), falta = v.estado === 'guion' && v.planos
-  return h('a.video', { href: '#/video/' + v.id }, h('div.foto', v.portada || v.mini ? h('img', { src: v.portada || v.mini, alt: '', loading: 'lazy' }) : icono({ idea: 'idea', ia: 'ia', largo: 'largo' }[v.tipo] || 'camara', 34), h('span.sello' + (anda ? '.anda' : '.' + v.estado), anda ? T('En marcha', 'Working') : E[v.estado])),
-    h('div', h('b', v.titulo), h('small', falta ? T(`${v.hechos} de ${v.planos} planos`, `${v.hechos} of ${v.planos} shots`) : [v.id, v.que, v.estilo && v.estilo !== 'auto' && L(estiloDe(v.estilo)?.nombre)].filter(Boolean).join(' · '))))
+  const E = ESTADOS(), anda = trabaja(v.id), falta = v.estado === 'guion' && v.planos, espera = enEspera(v)
+  return h('a.video', { href: '#/video/' + v.id }, h('div.foto', v.portada || v.mini ? h('img', { src: v.portada || v.mini, alt: '', loading: 'lazy' }) : v.gancho ? h('span.dicho', '«' + v.gancho + '»') : icono({ idea: 'idea', ia: 'ia', largo: 'largo' }[v.tipo] || 'camara', 34), h('span.sello' + (anda ? '.anda' : '.' + v.estado), anda ? T('En marcha', 'Working') : espera ? T('En espera', 'On hold') : E[v.estado])),
+    h('div', h('b', v.titulo), h('small', espera ? T('Hasta: ', 'Until: ') + v.espera : falta ? T(`${v.hechos} de ${v.planos} planos`, `${v.hechos} of ${v.planos} shots`) : [v.id, v.que, v.estilo && v.estilo !== 'auto' && L(estiloDe(v.estilo)?.nombre)].filter(Boolean).join(' · '))))
 }
 const PUERTAS = () => [['clips', T('He grabado algo', "I've filmed something"), T('Suelta tus clips y sale un vídeo', 'Drop your clips, get a video'), 'camara'], ['idea', T('Tengo una idea', 'I have an idea'), T('Te escribo el guion y qué grabar', "I'll write the script and shot list"), 'idea'], ['ia', T('Hazlo tú entero', 'You make it all'), T('Voz, dibujos, mapas y datos, sin grabar', 'Voice, drawings, maps and data, no filming'), 'ia'], ['largo', T('Tengo un vídeo largo', 'I have a long video'), T('Le saco los mejores cortos', "I'll cut the best shorts"), 'largo'], ['copia', T('Me gusta este estilo', 'I like this style'), T('Dame un vídeo y lo aprendo', "Give me a video and I'll learn it"), 'paleta']]
 
@@ -23,7 +26,7 @@ export function inicio(hoja) {
     const para = lejos < 0 ? T(' · tenía que haber salido ya', ' · it should be out by now') : lejos === 0 ? T(' · sale hoy', ' · goes out today') : lejos < 7 ? T(` · sale el ${elDia(deClave(s.dia), { weekday: 'long' })}`, ` · goes out on ${elDia(deClave(s.dia), { weekday: 'long' })}`) : ''
     const va = (icono_, t, que, tab, bot) => tuyo.push(h('div.tarea', icono(icono_, 22), h('div', h('b', t), h('p', `${v.id} · ${v.titulo}${para}`)), boton(bot, () => (location.hash = `#/video/${v.id}/${tab}`), { clase: 'principal' })))
     if (v.propuestas) va('pregunta', T('Elige cómo lo contamos', 'Choose how we tell it'), '', '', T('Verlas', 'See them'))
-    else if (v.estado === 'guion' && v.planos > v.hechos) va('camara', T(`Te faltan ${v.planos - v.hechos} planos por grabar`, `${v.planos - v.hechos} shots left to film`), '', 'clips', T('Grabar', 'Film'))
+    else if (v.estado === 'guion' && v.planos > v.hechos && !v.espera) va('camara', T(`Te faltan ${v.planos - v.hechos} planos por grabar`, `${v.planos - v.hechos} shots left to film`), '', 'clips', T('Grabar', 'Film'))
     else if (v.estado === 'listo') va('cohete', T('Listo para publicar', 'Ready to publish'), '', 'publicar', T('Verlo', 'Watch it'))
   }
   const hora = new Date().getHours(), hola = hora < 6 ? T('Trabajando tarde', 'Up late') : hora < 13 ? T('Buenos días', 'Good morning') : hora < 21 ? T('Buenas tardes', 'Good afternoon') : T('Buenas noches', 'Good evening')
@@ -34,7 +37,7 @@ export function inicio(hoja) {
     estado.ia && !estado.ia.dentro && h('div.tarea', icono('ia', 22), h('div', h('b', T('Conecta la IA', 'Connect the AI')), h('p', T('Entra con tu cuenta de Claude para que edite sola. Sin ella puedes montar a mano.', 'Sign in with your Claude account so it can edit on its own. Without it you can edit by hand.'))), boton(T('Conectar', 'Connect'), sinIA, { clase: 'principal' })),
     tuyo.length > 0 && seccion(T('Te toca a ti', 'Your turn'), h('div.seccion', tuyo.slice(0, 5))), ideas_,
     l.length < 2 && !estado.ocultaEjemplos && ejemplos(),
-    l.length ? seccion(T('Tus vídeos', 'Your videos'), h('div.videos', [...l].reverse().filter((v) => v.estado !== 'descartado').slice(0, 10).map(tarjeta)), l.length > 10 && h('a', { href: '#/videos' }, T('Verlos todos', 'See them all'))) : '',
+    l.length ? seccion(T('Tus vídeos', 'Your videos'), h('div.videos', enOrden(l).filter((v) => v.estado !== 'descartado').slice(0, 10).map(tarjeta)), l.length > 10 && h('a', { href: '#/videos' }, T('Verlos todos', 'See them all'))) : '',
     estado.piloto.length ? seccion(T('Lo que hago por mi cuenta', 'What I do on my own'), h('div.fichitas', estado.piloto.map((p) => h('span', p.que)))) : '')
   pide('version').then((x) => { if (x.nueva) hueco.replaceWith(novedad(x.nueva)) }).catch(() => {})
   pide('ideas').then((x) => { const v = x.filter((i) => !i.hecha && !i.no).slice(0, 3); if (v.length) ideas_.replaceWith(seccion(T('Ideas para ti', 'Ideas for you'), h('div.rejilla', v.map((i) => idea(i, x, hoja))), h('a', { href: '#/ideas' }, T('Todas', 'All')))) }).catch(() => {})
@@ -64,7 +67,7 @@ export function videos(hoja) {
   const vista = elige([['', T('Todos', 'All'), 'montar'], ['calendario', T('Calendario', 'Calendar'), 'calendario']], localStorage.vistaVideos || '', (v) => { localStorage.vistaVideos = v; videos(hoja) })
   if (localStorage.vistaVideos === 'calendario') return pagina(hoja, cabeza(T('Vídeos', 'Videos'), null, vista, boton(T('Nuevo', 'New'), () => (location.hash = '#/inicio'), { clase: 'principal', ic: 'mas' })), calendario(() => videos(hoja)))
   const lista = h('div.videos'), busca = h('input', { placeholder: T('Buscar…', 'Search…'), style: { width: '230px' }, oninput: () => pinta() })
-  const pinta = () => { const l = [...estado.tablero].reverse().filter((v) => (filtro ? v.estado === filtro : v.estado !== 'descartado') && (v.titulo + v.id).toLowerCase().includes(busca.value.toLowerCase())); lista.replaceChildren(...l.map(tarjeta)); vacio.hidden = !!l.length }
+  const pinta = () => { const l = enOrden(estado.tablero).filter((v) => (filtro ? v.estado === filtro : v.estado !== 'descartado') && (v.titulo + v.id).toLowerCase().includes(busca.value.toLowerCase())); lista.replaceChildren(...l.map(tarjeta)); vacio.hidden = !!l.length }
   const vacio = h('div.vacio', icono('montar', 40), h('p', T('Aquí no hay nada todavía.', 'Nothing here yet.')), boton(T('Hacer un vídeo', 'Make a video'), () => (location.hash = '#/inicio'), { clase: 'principal', ic: 'mas' }))
   const cuenta = (e) => estado.tablero.filter((v) => v.estado === e).length
   pagina(hoja, cabeza(T('Vídeos', 'Videos'), null, vista, busca, boton(T('Nuevo', 'New'), () => (location.hash = '#/inicio'), { clase: 'principal', ic: 'mas' })),
@@ -138,6 +141,6 @@ export async function ajustes(hoja) {
     seccion(T('Imágenes libres', 'Free footage'), h('div.caja', h('p.suave-t', T('Openverse y Wikimedia Commons funcionan sin clave. Con estas dos, gratis, hay mucho más vídeo.', 'Openverse and Wikimedia Commons work without a key. These two, free, add a lot more video.')), clave('pexels', 'Pexels', 'https://www.pexels.com/api/', ''), clave('pixabay', 'Pixabay', 'https://pixabay.com/api/docs/', ''))),
     seccion(T('Este ordenador', 'This computer'), h('div.caja', ordenador(), h('div.botones', boton(T('Abrir la carpeta del canal', 'Open the channel folder'), () => intenta(() => pide('abrir', { ruta: '.' })), { ic: 'carpeta' }), h('small', o.carpeta)),
       h('div.botones', boton(T('Liberar espacio', 'Free up space'), (e) => intenta(async () => { const r = await pide('libera', { papelera: true }); avisa(T(`Liberados ${pesa(r.bytes)}`, `Freed ${pesa(r.bytes)}`)); ajustes(hoja) }, e.currentTarget), { ic: 'escoba' }), h('small', T(`Lo intermedio ocupa ${pesa(o.ocupa.cache)} y la papelera ${pesa(o.ocupa.papelera)}. Quedan ${pesa(o.ocupa.libre)} libres. No se pierde nada tuyo.`, `Working files take ${pesa(o.ocupa.cache)} and the bin ${pesa(o.ocupa.papelera)}. ${pesa(o.ocupa.libre)} free. Nothing of yours is lost.`))))),
-    h('div.botones', h('small', `${estado.producto.nombre} ${estado.producto.version}`), !estado.propio && estado.producto.repo && boton(T('Buscar una versión nueva', 'Check for a new version'), (e) => intenta(async () => { const x = await pide('version?ya=1'); x.nueva ? actualiza(x.nueva) : avisa(T('Tienes la última', "You're up to date")) }, e.currentTarget), { clase: 'suave' })))
+    h('div.botones', h('small', `${estado.producto.nombre} ${estado.producto.version}`), estado.producto.repo && boton(T('Buscar una versión nueva', 'Check for a new version'), (e) => intenta(async () => { const x = await pide('version?ya=1'); x.nueva ? actualiza(x.nueva) : avisa(T('Tienes la última', "You're up to date")) }, e.currentTarget), { clase: 'suave' })))
 }
 export { pregunta, cuando, $ }

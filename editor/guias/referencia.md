@@ -17,9 +17,12 @@ Se copia **el oficio**, no el vídeo: ni sus imágenes, ni sus frases, ni su mú
   "subtitulos": {"modo": "linea", "y": 1420},
   "transicion": {"normal": "fundido", "fuerte": "blanco"},
   "musica": {"genero": "piano"},
-  "ritmo": {"plano_max": 4.5, "algo_cada": 3.5}
+  "ritmo": {"plano_max": 4.5, "algo_cada": 3.5},
+  "portada": {"tipo": "titular", "tam": 170}
 }
 ```
+`portada` es la pieza con la que se escribe el título en la portada, con sus campos.
+
 Las letras que hay:
 - **De cartel**: `Anton`, `Bebas Neue`, `League Gothic`, `Big Shoulders`, `Archivo`, `Dela Gothic One`, `Rubik Mono One`, `Unbounded`
 - **Limpias**: `Inter Tight`, `Geist`, `Instrument Sans`, `Hanken Grotesk`, `Outfit`, `Space Grotesk`, `Bricolage Grotesque`

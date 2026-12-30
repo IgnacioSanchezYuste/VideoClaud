@@ -38,6 +38,28 @@ def publicado_a_mano(video: str, red: str, url: str | None = None, cuando: str |
     return apunta(codigo_de(video), {red: {"estado": "publicado", "cuando": cuando or ahora().isoformat(timespec="seconds"), "url": url}})
 
 
+_DE_QUIEN = {"tiktok.com": "tiktok", "instagram.com": "instagram", "youtube.com": "youtube", "youtu.be": "youtube", "facebook.com": "facebook", "fb.watch": "facebook", "linkedin.com": "linkedin", "x.com": "twitter", "twitter.com": "twitter",
+             "threads.net": "threads", "threads.com": "threads", "pinterest.com": "pinterest", "pinterest.es": "pinterest", "pin.it": "pinterest"}
+
+
+def red_de(url: str) -> str | None:
+    """De qué red es un enlace."""
+    d = (urllib.parse.urlsplit(url).hostname or "").lower()
+    return next((r for k, r in _DE_QUIEN.items() if d == k or d.endswith("." + k)), None)
+
+
+def publicado_en(video: str, donde: list[str]) -> list[str]:
+    """Cada cosa de `donde` es una red («tiktok») o el enlace del vídeo ya publicado."""
+    salen = []
+    for x in donde:
+        red = red_de(x) if x.startswith("https://") else x.lower()
+        if not red:
+            raise Fallo(f"No sé de qué red es {x}")
+        publicado_a_mano(video, red, x if x.startswith("https://") else None)
+        salen.append(REDES.get(red) or canal.REDES[red])
+    return salen
+
+
 def ahora() -> dt.datetime:
     return dt.datetime.now(dt.timezone.utc)
 
@@ -133,7 +155,7 @@ def programa(video: str, redes: list[str], cuando: str | None, promocion: bool =
         elif r == "instagram":
             extra = {"shareToFeed": True, "firstComment": t.get("comentario") or None, "instagramThumbnail": tapa}
         elif r == "youtube":
-            extra = {"title": (t.get("titulo") or canal.ficha(codigo)["titulo"])[:100], "visibility": "public", "madeForKids": False, "categoryId": str(t.get("categoria") or "22"), "firstComment": t.get("comentario") or None, "defaultLanguage": idioma, "defaultAudioLanguage": idioma}
+            extra = {"title": entrega.titulo_youtube(video), "visibility": "public", "madeForKids": False, "categoryId": str(t.get("categoria") or "22"), "firstComment": t.get("comentario") or None, "defaultLanguage": idioma, "defaultAudioLanguage": idioma}
         destinos.append({"platform": r, "accountId": hay[r]["id"], "customContent": entrega.texto_para(video, r), "platformSpecificData": {a: b for a, b in extra.items() if b is not None}})
     cuerpo = {"content": entrega.texto_para(video, redes[0]), "externalId": f"{s.canal}-{codigo}", "mediaItems": [{"type": "video", "url": v}], "platforms": destinos, "timezone": zona or "UTC"}
     cuerpo |= {"scheduledFor": cuando} if cuando else {"publishNow": True}

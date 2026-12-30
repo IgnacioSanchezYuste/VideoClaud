@@ -3,8 +3,8 @@
 /* Los tonos: la misma paleta dada la vuelta, para que un vídeo sin imágenes no sea siempre el mismo fondo */
 .tono-acento { --fondo: var(--c-acento); --tinta: var(--c-sobre); --acento: var(--c-sobre); --sobre: var(--c-acento); --acento2: var(--c-tinta) }
 .tono-acento2 { --fondo: var(--c-acento2); --tinta: var(--c-sobre2); --acento: var(--c-sobre2); --sobre: var(--c-acento2); --acento2: var(--c-tinta) }
-.tono-papel { --fondo: var(--c-papel); --tinta: var(--c-negro); --acento: var(--c-acento2); --sobre: var(--c-sobre2); --acento2: var(--c-acento) }
-.tono-oscuro { --fondo: var(--c-negro); --tinta: var(--c-papel); --acento: var(--c-acento); --sobre: var(--c-sobre); --acento2: var(--c-acento2) }
+.tono-papel { --fondo: var(--c-papel); --tinta: var(--c-negro); --acento: var(--c-acento-papel); --sobre: var(--c-sobre-papel); --acento2: var(--c-acento2-papel) }
+.tono-oscuro { --fondo: var(--c-negro); --tinta: var(--c-papel); --acento: var(--c-acento-oscuro); --sobre: var(--c-sobre-oscuro); --acento2: var(--c-acento2-oscuro) }
 .tono { --tenue: color-mix(in srgb, var(--tinta) 66%, transparent); --raya: color-mix(in srgb, var(--tinta) 18%, transparent); color: var(--tinta) }
 :where(#lienzo, .tono) { /* un estilo puede fijar su tarjeta con --tarjeta y --tarjeta-tinta */
   --pz: var(--tarjeta, color-mix(in srgb, var(--fondo) 90%, var(--tinta))); --pz-tinta: var(--tarjeta-tinta, var(--tinta)); --pz-tenue: color-mix(in srgb, var(--pz-tinta) 62%, transparent); --pz-raya: color-mix(in srgb, var(--pz-tinta) 16%, transparent);
@@ -32,7 +32,7 @@
 /* ---- Subtítulos: lo común. Cada estilo cambia la letra y poco más */
 .sub { text-align: center; font: 800 62px/1.12 var(--texto); letter-spacing: -.02em; color: var(--tinta) } .sub .w { display: inline-block }
 .sub.sobre-video { color: #fff } .sub.sobre-video .w { text-shadow: 0 4px 22px rgba(0,0,0,.62), 0 1px 3px rgba(0,0,0,.6) } .sub.sobre-claro { color: var(--c-negro) } .sub.sobre-todo .w { -webkit-text-stroke: .16em rgba(0,0,0,.82); paint-order: stroke fill } .sub.sobre-oscuro { color: #fff }
-.sub .clave { color: var(--acento) } .sub-palabras .w { opacity: .55 } .sub-palabras .activa, .sub-palabras .dicha { opacity: 1 }
+.sub .clave { color: var(--acento) } .sub.sobre-claro .clave { color: var(--c-acento-papel) } .sub-palabras .w { opacity: .55 } .sub-palabras .activa, .sub-palabras .dicha { opacity: 1 }
 .sub-caja .w { padding: 0 .16em; margin: 0 -.05em; border-radius: .2em } .sub-caja .activa { background: var(--acento); color: var(--sobre) !important; text-shadow: none !important }
 .sub-bloque .li { white-space: nowrap } .sub-bloque .li.clave { font-size: 1.9em; line-height: 1 }
 

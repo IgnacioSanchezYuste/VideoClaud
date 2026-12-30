@@ -24,7 +24,7 @@ Para cada frase, qué se ve. Piensa en lo que la persona **puede** grabar: mira 
 - Marca los que se graban de una vez, en el mismo sitio, para no montar el trípode seis veces.
 - Un consejo por plano, corto y útil: dónde está la luz, a dónde mirar.
 - `segundos`: lo que dura en el vídeo, no lo que hay que grabar.
-- Lo que no hace falta grabar (mapas, números, capturas, fotos libres) dilo en `ve` como «Lo dibujo yo: …».
+- Lo que no hace falta grabar (mapas, números, capturas, fotos libres) va como un plano de `tipo` `dibujo`: `ve` dice qué dibujarás. No se le pide a la persona.
 
 ## El archivo
 `videos/V001 …/guion.json`:
@@ -42,3 +42,5 @@ Para cada frase, qué se ve. Piensa en lo que la persona **puede** grabar: mira 
 }
 ```
 `tipo`: `cara manos objeto sitio pantalla dibujo`. No montes nada: la persona lo va a leer, lo cambiará y lo grabará.
+- `ojo` (opcional): lo que hay que saber antes de encender la cámara. Algo que solo sale una vez, un peligro, un permiso que pedir. Una frase o dos.
+- Si depende de algo que aún no ha pasado (que llegue el paquete, que sea de noche, que abran), ponlo en `video.json` como `"espera": "que llegue el paquete"`. Hasta que la persona lo quite, no se le pide que lo grabe.

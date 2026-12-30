@@ -417,16 +417,16 @@ export class Editor {
   dePieza(x, pon, escena = false) {
     const cat = this.cat.piezas, def = cat[x.tipo], E = cat._etiquetas, c = [], nombre = (k) => L(E[k]) || limpia(k).replace(/_/g, ' ')
     const uno = (k, tipo) => {
-      const t = tipo.split(' ')[0].replace('!', ''), v = x[k], n = nombre(k), ayuda = tipo.slice(tipo.indexOf(' ') + 1)
+      const [, t, ayuda] = /^(\S+?)!?(?:\s+(.*))?$/s.exec(tipo), v = x[k], n = nombre(k), dicho = estado.idioma === 'es' ? ayuda : this.cat.ayudas[ayuda]
       if (t.includes('|')) return this.lista(n, v, [['', T('Lo normal', 'Default')], ...t.split('|').map((o) => [o, L(cat._opciones[o]) || limpia(o).replace(/_/g, ' ')])], (y) => pon({ [k]: y }))
-      if (t === 't') return campo(n, h(String(v || '').length > 26 || k === 'texto' ? 'textarea' : 'input', { rows: 2, value: v ?? '', title: ayuda, onchange: (e) => pon({ [k]: e.target.value || null }) }), k === 'texto' && /asteriscos/.test(ayuda) && T('Entre *asteriscos*, destacado', 'Between *asterisks*, highlighted'))
-      if (t === 'n') return campo(n, h('input', { type: 'number', step: 'any', value: v ?? '', title: ayuda, onchange: (e) => pon({ [k]: e.target.value === '' ? null : +e.target.value }) }))
+      if (t === 't') return campo(n, h(String(v || '').length > 26 || k === 'texto' ? 'textarea' : 'input', { rows: 2, value: v ?? '', title: dicho, onchange: (e) => pon({ [k]: e.target.value || null }) }), k === 'texto' && /asteriscos/.test(ayuda) && T('Entre *asteriscos*, destacado', 'Between *asterisks*, highlighted'))
+      if (t === 'n') return campo(n, h('input', { type: 'number', step: 'any', value: v ?? '', title: dicho, onchange: (e) => pon({ [k]: e.target.value === '' ? null : +e.target.value }) }))
       if (t === 'b') return this.si(n, v ?? /\(sí\)/.test(ayuda), (y) => pon({ [k]: y === /\(sí\)/.test(ayuda) ? null : y }))
       if (t === 'c') return campo(n, h('div.botones', h('input', { type: 'color', value: /^#[0-9a-f]{6}$/i.test(v) ? v : '#ffffff', style: { width: '54px', height: '40px', padding: '3px' }, onchange: (e) => pon({ [k]: e.target.value }) }), v && boton(T('El del estilo', "The style's"), () => pon({ [k]: null }), { clase: 'suave' })))
       if (t === 'i') return campo(n, boton(v ? nombrePieza(v) : T('Elegir icono', 'Pick an icon'), () => eligeIcono((i) => pon({ [k]: i })), { ic: v || 'formas' }))
       if (t === 'm') return campo(n, boton(v ? limpia(v) : T('Elegir imagen', 'Pick an image'), () => eligeClip(this, (cl) => pon({ [k]: cl.nombre }), null, true), { ic: 'portada' }))
       if (t === 'L') return this.filas(n, v || [], (y) => pon({ [k]: y }), def.ejemplo?.[k])
-      return campo(n, h('input', { value: v === undefined ? '' : typeof v === 'string' ? v : JSON.stringify(v), title: ayuda, onchange: (e) => { let y = e.target.value; try { y = JSON.parse(y) } catch { /* es texto */ } pon({ [k]: y === '' ? null : y }) } }))
+      return campo(n, h('input', { value: v === undefined ? '' : typeof v === 'string' ? v : JSON.stringify(v), title: dicho, onchange: (e) => { let y = e.target.value; try { y = JSON.parse(y) } catch { /* es texto */ } pon({ [k]: y === '' ? null : y }) } }))
     }
     if (!def) return { titulo: nombrePieza(x.tipo), campos: [] }
     const claves = Object.entries(def.campos), a = claves.filter(([k, t]) => k in x || /^\S+!/.test(t)), b = claves.filter((p) => !a.includes(p))

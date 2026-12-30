@@ -382,7 +382,7 @@ def dicho(planos: list[dict], voces: list[dict], dichos: list[dict]) -> list[dic
             if x["de"] - 0.02 <= w["en"] <= x["a"]:
                 ws.append({"t": w["t"], "en": x["en"] + w["en"] - x["de"], "fin": x["en"] + w["fin"] - x["de"], "de": ("v", i)})
     for i, d in enumerate(dichos):
-        ws += [dict(w, de=("d", i)) for w in d["palabras"]]
+        ws += [dict(w, de=("d", i), **({"raro": True} if d.get("raro") else {})) for w in d["palabras"]]  # `raro`: un idioma inventado, que no se puede entender
     return sorted(ws, key=lambda w: w["en"])
 
 
@@ -960,7 +960,7 @@ def monta(video: str, rapido: bool = False, hasta: float | None = None, avance=l
            "-c:v", "libx264", "-preset", "veryfast" if rapido else "fast", "-crf", 24 if rapido else 17, "-maxrate", "16M", "-bufsize", "32M", "-profile:v", "high", "-colorspace", "bt709", "-color_primaries", "bt709",
            "-color_trc", "bt709", "-color_range", "tv", "-g", 60, "-c:a", "aac", "-b:a", "256k", "-movflags", "+faststart", "-shortest", final)
     escribe(obra / "linea.json", {"total": total, "formato": c["formato"], "planos": [{k: (str(v) if isinstance(v, Path) else v) for k, v in p.items() if k not in ("abajo", "escena_", "oye")} for p in planos], "subtitulos": c["grupos"],
-                                  "elementos": [{k: v for k, v in e.items() if k != "boca"} for e in c["elementos"]], "fuera": fuera, "avisos": avisos, "dicho": [{k: w[k] for k in ("t", "en", "fin")} for w in c["ws"]], "de": huella(c["m"])})
+                                  "elementos": [{k: v for k, v in e.items() if k != "boca"} for e in c["elementos"]], "fuera": fuera, "avisos": avisos, "dicho": [{k: w[k] for k in ("t", "en", "fin", "raro") if k in w} for w in c["ws"]], "de": huella(c["m"])})
     if not rapido and not hasta:
         escribe(obra / "final.json", {"de": huella(c["m"])})  # de qué montaje salió: así no se entrega uno viejo
     avance(1, "hecho")

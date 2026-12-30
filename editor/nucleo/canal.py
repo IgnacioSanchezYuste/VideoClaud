@@ -237,6 +237,11 @@ def guion(video: str) -> dict:
     return lee(carpeta(video) / "guion.json", {})
 
 
+def por_grabar(g: dict) -> list[int]:
+    """Los planos del guion que hay que grabar (1, 2, 3…): los de dibujo los pone el programa."""
+    return [i for i, p in enumerate(g.get("planos") or [], 1) if p.get("tipo") != "dibujo"]
+
+
 def estado(video: str, publicado: dict | None = None) -> str:
     """idea → guion → grabado → montando → listo → programado → publicado. Se deduce de lo que hay, nadie lo apunta."""
     c, d, s = codigo_de(video), carpeta(video), sitio()
@@ -278,7 +283,7 @@ def contexto(video: str | None = None) -> str:
         f = ficha(c)
         e = f["encargo"]
         prop = e.get("propuesta")
-        partes.append(_md(f"El encargo de {c}: {f['titulo']}", [("Situación", TIPOS.get(f["tipo"])), ("De qué va", e.get("cuenta")), ("Día en que quiere publicarlo", f.get("dia")), ("Para conseguir", e.get("objetivo")), ("Público", e.get("publico")), ("Primera frase que quiere", e.get("gancho")), ("Formato", e.get("formato") or p["formato"]),
+        partes.append(_md(f"El encargo de {c}: {f['titulo']}", [("Situación", TIPOS.get(f["tipo"])), ("De qué va", e.get("cuenta")), ("Día en que quiere publicarlo", f.get("dia")), ("No se puede grabar hasta", f.get("espera")), ("Para conseguir", e.get("objetivo")), ("Público", e.get("publico")), ("Primera frase que quiere", e.get("gancho")), ("Formato", e.get("formato") or p["formato"]),
                       ("Duración", f"{e.get('duracion') or p['duracion']} s, más o menos"), ("Estilo", "el que mejor le vaya: elígelo tú" if e.get("estilo") in (None, "", "auto") else e["estilo"]), ("Paleta", e.get("paleta")), ("Ritmo", e.get("ritmo")), ("Voz", e.get("voz")), ("Música", e.get("musica")), ("Subtítulos", e.get("subtitulos")),
                       ("Tiene que salir", e.get("incluye")), ("Que no salga", e.get("evita")), ("Al final se pide", e.get("cta") or p["cta"]), ("Referencia", e.get("referencia")), ("Cuántos cortos", e.get("cuantos")), ("Idioma", e.get("idioma") or p["idioma"]), ("Otra versión de", f.get("version_de") and f"{f['version_de']}: {f.get('que')}")]))
         if e.get("forma") not in (None, "", "auto"):

@@ -60,6 +60,7 @@ body.solo #barra, body.solo #ia, body.sin-ia #ia { display: none }
 .videos { display: grid; grid-template-columns: repeat(auto-fill, minmax(172px, 1fr)); gap: 16px }
 .video { display: grid; gap: 9px; text-decoration: none; align-content: start; position: relative }
 .video .foto { aspect-ratio: 9/14; border-radius: 15px; background: var(--alto); overflow: hidden; position: relative; display: grid; place-items: center; color: var(--apagado); border: 1px solid var(--raya) } .video .foto img, .video .foto video { width: 100%; height: 100%; object-fit: cover; position: absolute; inset: 0; transition: transform .3s } .video:hover .foto img { transform: scale(1.04) }
+.video .dicho { font: 650 19px/1.22 var(--titular); color: var(--tinta); padding: 46px 18px 18px; text-align: center; text-wrap: balance; overflow-wrap: anywhere }
 .video b { font-weight: 600; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden }
 .sello { position: absolute; left: 9px; top: 9px; font-size: 12px; font-weight: 600; padding: 4px 9px; border-radius: 99px; background: #0c0c0ecc; backdrop-filter: blur(8px) } .sello.listo, .sello.publicado { background: var(--acento); color: var(--sobre) } .sello.anda { background: #fff; color: #000 }
 .vacio { padding: 40px; text-align: center; color: var(--tenue); border: 1px dashed var(--raya); border-radius: 18px; display: grid; gap: 12px; justify-items: center }

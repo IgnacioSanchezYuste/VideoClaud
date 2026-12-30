@@ -173,7 +173,8 @@ def estado() -> None:
     di(f"Canal: {p['nombre'] or sitio().canal}")
     for d in carpetas():
         f = canal.ficha(d.name)
-        di(f"  {f['id']} {canal.estado(f['id']):10} {f['titulo']}")
+        e = canal.estado(f["id"])
+        di(f"  {f['id']} {e:10} {f['titulo']}" + (f"  (en espera hasta: {f['espera']})" if f.get("espera") and e in ("idea", "guion", "grabado") else ""))
 
 
 # ---------------------------------------------------------------- las órdenes
@@ -234,6 +235,7 @@ def main(argv: list[str] | None = None) -> int:
     orden("referencia", "estudia un vídeo que gusta: ritmo, colores, voz y sonido", "archivo", video=False)
     orden("pregunta", "pregunta a la persona con una tarjeta en la app y espera la respuesta", "texto", ("opciones", {"nargs": "*"}), video=False)
     orden("recuerda", "apunta un gusto para siempre", "que", video=False)
+    orden("publicado", "apunta que ya has subido tú un vídeo: vc publicado V001 tiktok https://www.instagram.com/reel/…", ("donde", {"nargs": "+"}))
     orden("numeros", "trae las estadísticas de las redes", video=False)
     mias = getattr(extension(), "MIAS", {}) if not (argv or sys.argv[1:])[:1] == ["--taller"] else {}
     for k, (ayuda, args, _) in mias.items():  # las del repo que lleva el editor dentro
@@ -248,6 +250,9 @@ def main(argv: list[str] | None = None) -> int:
         usa(c.parent.parent, c.name)  # se está trabajando dentro de la carpeta de un canal
     try:
         return (mias[a.orden][2](a) if a.orden in mias else _haz(a)) or 0
+    except BrokenPipeError:  # `vc estado | head`: quien leía ya se ha ido, y no es un error
+        os.dup2(os.open(os.devnull, os.O_WRONLY), 1)
+        return 0
     except Fallo as e:
         print(f"✗ {e}", file=sys.stderr)
         return 1
@@ -417,6 +422,11 @@ def _haz(a) -> int | None:
     elif o == "recuerda":
         canal.recuerda(a.que)
         di("Apuntado en conocimiento/gustos.md")
+    elif o == "publicado":
+        from . import redes
+        if os.environ.get("VC_APP"):
+            raise Fallo("Eso lo apunta la persona, con el botón de «Publicar»")
+        di(f"{codigo_de(v)}, publicado en {', '.join(redes.publicado_en(v, a.donde))}")
     elif o == "numeros":
         from . import redes
         redes.ordena()

@@ -208,7 +208,7 @@ def _todo(p):
     a = ajustes_ordenador()
     s = sitio()
     hay = bool(canal.canales()) and (s.raiz / "canal.json").exists()
-    return {"producto": PRODUCTO, "idioma": a.get("idioma"), "canal": s.canal if hay else None, "canales": canal.canales(), "propio": bool(s.propio), "perfil": canal.perfil() if hay else None, "marca": marca_(), "faltan": canal.faltan() if hay else ["nombre"], "tablero": tablero.tablero() if hay else [],
+    return {"producto": {**PRODUCTO, "repo": PRODUCTO.get("repo") if version.puede() else None}, "idioma": a.get("idioma"), "canal": s.canal if hay else None, "canales": canal.canales(), "propio": bool(s.propio), "perfil": canal.perfil() if hay else None, "marca": marca_(), "faltan": canal.faltan() if hay else ["nombre"], "tablero": tablero.tablero() if hay else [],
             "charla": E_.cola.charla[-150:], "cola": E_.cola.foto(), "piloto": E_.piloto.proximo() if hay else [], "problema": E_.piloto.error, "preguntas": las_preguntas() if hay else [], "conectado": bool(redes.clave()) if hay else False, "listo": bool(a.get("listo")),
             "so": "windows" if os.name == "nt" else "mac" if sys.platform == "darwin" else "linux", "puerto": PUERTO, "estilos": [muestra_de(e) for e in estilos.todos()], "formatos": FORMATOS, "redes": canal.REDES, "ia": agente.sesion()}
 
@@ -253,7 +253,7 @@ def _tablero(p):
 @ruta("GET", "/api/catalogo")
 def _catalogo(p):
     cat = montar._catalogo()
-    return {"piezas": cat, "formas": guias.formas(), "sonidos": {k: {x: v.get(x) for x in ("g", "d", "que", "para")} for k, v in efectos.catalogo().items()}, "voces": {k: list(v[1:3]) for k, v in voz.VOCES.items()}, "generos": generos.NOMBRES, "transiciones": montar.TRANSICIONES}
+    return {"piezas": cat, "ayudas": {} if ajustes_ordenador().get("idioma", "es") == "es" else lee(APP / "editor/capa/piezas/ayudas.en.json", {}), "formas": guias.formas(), "sonidos": {k: {x: v.get(x) for x in ("g", "d", "que", "para")} for k, v in efectos.catalogo().items()}, "voces": {k: list(v[1:3]) for k, v in voz.VOCES.items()}, "generos": generos.NOMBRES, "transiciones": montar.TRANSICIONES}
 
 
 @ruta("GET", "/api/voz")
@@ -532,6 +532,8 @@ def _ficha(p, v):
     k = {x: p.d[x] for x in ("titulo", "tipo", "estado") if x in p.d}
     if "dia" in p.d:  # el día en el que se quiere que salga
         k["dia"] = dt.date.fromisoformat(p.d["dia"]).isoformat() if p.d["dia"] else None
+    if "espera" in p.d:  # lo que tiene que pasar antes de poder grabarlo
+        k["espera"] = " ".join(str(p.d["espera"] or "").split())[:200] or None
     if "voces" in p.d:
         k["voces"] = {str(int(a)): " ".join(str(b).split())[:80] for a, b in p.d["voces"].items() if str(b).strip()} or None
     if "encargo" in p.d:
@@ -662,7 +664,7 @@ def _subtitulos(p, v):
 
 @ruta("POST", "/api/textos/{v}")
 def _textos(p, v):
-    escribe(carpeta(v) / "publicacion.json", {**entrega.textos(v), **{k: p.d[k] for k in ("titulo", "texto", "redes", "etiquetas", "comentario") if k in p.d}})
+    escribe(carpeta(v) / "publicacion.json", {**entrega.textos(v), **{k: p.d[k] for k in ("titulo", "texto", "redes", "descripcion", "etiquetas", "comentario") if k in p.d}})
     return BIEN
 
 
@@ -1001,9 +1003,15 @@ class Movil(Peticion):
 
     @staticmethod
     def listo(v: dict) -> dict:
-        """Lo que hace falta para publicarlo a mano desde el móvil."""
-        suyas = [k for k in canal.REDES if canal.perfil()["redes"].get(k)] or ["tiktok", "instagram", "youtube"]
-        return {"id": v["id"], "titulo": v["titulo"], "portada": bool(v["portada"]), "textos": {k: [canal.REDES[k], x] for k in suyas if (x := entrega.texto_para(v["id"], k))}}
+        """Lo que hace falta para publicarlo a mano desde el móvil. `textos`: [lo que pone el botón, lo que copia]."""
+        suyas, c, s = [k for k in canal.REDES if canal.perfil()["redes"].get(k)] or ["tiktok", "instagram", "youtube"], v["id"], []
+        for k in suyas:
+            if x := entrega.texto_para(c, k):
+                s += [[dos("Copiar el título de YouTube", "Copy the YouTube title"), entrega.titulo_youtube(c)]] if k == "youtube" else []
+                s.append([dos("Copiar para ", "Copy for ") + canal.REDES[k], x])
+        if s and (x := entrega.textos(c).get("comentario")):
+            s.append([dos("Copiar el primer comentario", "Copy the first comment"), x])
+        return {"id": c, "titulo": v["titulo"], "portada": bool(v["portada"]), "textos": s}
 
     def pide(self, r: str):
         if r == "/":
@@ -1017,8 +1025,9 @@ class Movil(Peticion):
                 if v["estado"] in ("idea", "guion", "grabado") or (v["estado"] == "montando" and v["planos"] > v["hechos"]):
                     g = canal.guion(v["id"])
                     hechos = [x["plano"] for x in tablero.lista_clips(v["id"])]
-                    grabar.append({k: v[k] for k in ("id", "titulo", "clips")} | {"necesita": g.get("necesita"), "donde": g.get("donde"), "planos": [{"n": i, "clips": hechos.count(i), **{k: x.get(k) for k in ("ve", "dice", "consejo", "tipo", "segundos")}} for i, x in enumerate(g.get("planos", []), 1)]})
-            return self.manda({"nombre": PRODUCTO["nombre"], "idioma": ajustes_ordenador().get("idioma", "es"), "color": canal.marca().get("color"), "grabar": grabar[::-1], "ver": [self.listo(v) for v in t if v["final"]][::-1]})
+                    grabar.append({k: v[k] for k in ("id", "titulo", "clips", "espera")} | {k: g.get(k) for k in ("necesita", "donde", "ojo")} | {"planos": [{"n": i, "clips": hechos.count(i), **{k: x.get(k) for k in ("ve", "dice", "consejo", "tipo", "segundos")}} for i, x in enumerate(g.get("planos", []), 1) if x.get("tipo") != "dibujo"]})
+            grabar = sorted(grabar[::-1], key=lambda x: bool(x["espera"]))  # lo que aún no se puede grabar, al final
+            return self.manda({"nombre": PRODUCTO["nombre"], "idioma": ajustes_ordenador().get("idioma", "es"), "color": canal.marca().get("color"), "grabar": grabar, "ver": [self.listo(v) for v in t if v["final"]][::-1]})
         if m := re.fullmatch(r"/(video|portada)/(V\d+)\.(mp4|jpg)", r):
             return self.archivo(sitio().publicar / carpeta(m[2]).name / ("portada.jpg" if m[1] == "portada" else f"{m[2]}.mp4"))
         return self.manda(b"No", "text/plain", 404)
