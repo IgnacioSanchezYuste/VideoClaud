@@ -54,7 +54,7 @@ def tope(p: Path, W: int, H: int, parte: list[float] | None = None) -> float:
 JUSTO = "flags=bicubic+accurate_rnd+full_chroma_int"
 EN_JPG = f"out_color_matrix=bt601:out_range=pc:{JUSTO},format=yuvj420p"  # va detrás de un «scale=…:». Los ffmpeg nuevos se niegan a hacerlo solos con los vídeos de móvil
 # Las etiquetas de color, dichas dos veces: aquí y escritas dentro del vídeo. Desde el 9, ffmpeg no hace caso a las primeras; y si dos planos
-# seguidos llevan etiquetas distintas (una foto y un clip), a mitad de vídeo vuelve a contar los fotogramas desde cero y todo sale a destiempo.
+# seguidos llevan etiquetas distintas (una foto y un clip, o un trozo negro y una silueta), a mitad de vídeo vuelve a contar los fotogramas desde cero y todo sale a destiempo.
 EN_HD = ["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
          "-bsf:v", "h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1:video_full_range_flag=0:chroma_sample_loc_type=0"]
 SON_709 = "setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv"

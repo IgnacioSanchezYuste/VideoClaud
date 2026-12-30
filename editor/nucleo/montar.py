@@ -1158,7 +1158,7 @@ def _mascaras(c: dict, trozos: list, fino: bool, ya: bool = False) -> dict[int, 
                 x = sale.with_name(f"mm_{huella(sale.name, de, f.name)}.mp4")
                 if not x.exists():
                     tmp, antes = a_medias(x), f"tpad=start={-de}:start_mode=clone," if de < 0 else f"trim=start_frame={de},setpts=PTS-STARTPTS," if de else ""
-                    ffmpeg("-i", f, "-vf", f"{antes}tpad=stop_mode=clone:stop_duration=20,trim=end_frame={p['nf']}", "-frames:v", p["nf"], "-c:v", "libx264", "-preset", "ultrafast", "-crf", 14, "-pix_fmt", "yuv420p", tmp)
+                    ffmpeg("-i", f, "-vf", f"{antes}tpad=stop_mode=clone:stop_duration=20,trim=end_frame={p['nf']}", "-frames:v", p["nf"], "-c:v", "libx264", "-preset", "ultrafast", "-crf", 14, "-pix_fmt", "yuv420p", *medios.EN_HD, tmp)
                     acaba(tmp, x)
                 salen[p["n"]] = x
                 continue
@@ -1169,7 +1169,7 @@ def _mascaras(c: dict, trozos: list, fino: bool, ya: bool = False) -> dict[int, 
                 k, tmp, enc = min(1, 540 / min(W, H)), a_medias(sale), p.get("encuadre", {})
                 enc = enc if not foto_ or enc.get("modo") == "encajar" else {q: x for q, x in enc.items() if q != "modo"}
                 ffmpeg("-i", quieta, "-vf", f"{'format=rgba,alphaextract,format=yuv444p,' if capas_ else ''}{_ventana(p['ruta'], p, W, H, enc, p['nf'], True, {**capas_, 'delante': True} if capas_ else None)},scale={round(W * k / 2) * 2}:{round(H * k / 2) * 2},scale=out_range=tv,format=yuv420p",
-                       "-frames:v", p["nf"], "-r", FPS, "-g", 15, "-c:v", "libx264", "-preset", "veryfast", "-crf", 12, "-video_track_timescale", 30000, tmp)
+                       "-frames:v", p["nf"], "-r", FPS, "-g", 15, "-c:v", "libx264", "-preset", "veryfast", "-crf", 12, *medios.EN_HD, "-video_track_timescale", 30000, tmp)
                 acaba(tmp, sale)
             salen[p["n"]] = vision.mascara(s, t, sale, fino)
             escribe(sale.with_suffix(".json"), {"es": _es_mascara(p, fino), "de": p.get("de", 0), "a": p.get("a", 0)})
@@ -1232,7 +1232,7 @@ def _ocupacion(c: dict, mask: dict[int, Path], trozos: list) -> None:
 
 
 def _nombre_mascara(p: dict, clave_: str, fino: bool) -> str:
-    return f"m_{clave_}_{huella(4, [(a - p['f0'], b - p['f0']) for a, b in p['masc']], fino)}.mp4"
+    return f"m_{clave_}_{huella(5, [(a - p['f0'], b - p['f0']) for a, b in p['masc']], fino)}.mp4"
 
 
 def _es_mascara(p: dict, fino: bool) -> str:

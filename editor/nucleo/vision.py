@@ -203,7 +203,7 @@ def _mascara(video: Path, tramos: list[tuple[int, int]], sale: Path, fino: bool)
         partes = []
         for j, (que, a, b) in enumerate(trozos):
             p = m / f"t{j}.mp4"
-            fin = ["-frames:v", b - a, "-r", FPS, "-g", 15, "-c:v", "libx264", "-preset", "veryfast", "-crf", 12, "-pix_fmt", "yuv420p", "-video_track_timescale", 30000, p]
+            fin = ["-frames:v", b - a, "-r", FPS, "-g", 15, "-c:v", "libx264", "-preset", "veryfast", "-crf", 12, "-pix_fmt", "yuv420p", *medios.EN_HD, "-video_track_timescale", 30000, p]
             if que == "n":
                 ffmpeg("-f", "lavfi", "-i", f"color=c=black:s={w}x{h}:r={FPS}", *fin)
             else:
