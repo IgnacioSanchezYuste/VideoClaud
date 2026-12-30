@@ -12,6 +12,7 @@ import re
 import secrets
 import shutil
 import socket
+import socketserver
 import subprocess
 import sys
 import threading
@@ -1026,6 +1027,10 @@ class Peticion(BaseHTTPRequestHandler):
 class _Callado(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = os.name != "nt"  # en Windows dejaría abrir dos a la vez en la misma puerta
+
+    def server_bind(self):
+        socketserver.TCPServer.server_bind(self)  # el de siempre pregunta además cómo se llama el ordenador, y en un Mac eso puede tardar medio minuto
+        self.server_name, self.server_port = self.server_address[:2]
 
     def handle_error(self, request, client_address):
         if not isinstance(sys.exc_info()[1], OSError):  # que el navegador corte una descarga es lo normal
