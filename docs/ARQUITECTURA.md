@@ -42,7 +42,7 @@ La vista previa de la app es **la misma página** que el paso 3 con el vídeo li
 - **Lo que se puede poner está escrito en un solo sitio**, `capa/piezas/catalogo.json`: de ahí salen los formularios de la app, la ayuda de `vc piezas` y los avisos cuando un campo está mal.
 
 ## El nombre
-El nombre que se ve, la versión y el repositorio del que se actualiza están en `editor/producto.json`. Si le añades `"contacto"` (una web o un correo), el programa se presenta con él al buscar en Wikimedia Commons, que entonces deja hacer más búsquedas.
+El nombre que se ve, la versión y el repositorio del que se actualiza están en `editor/producto.json`. Al subir la `version`, a quien ya lo tenga le sale en Inicio el botón de actualizar con lo que pongas en `novedades`. Si le añades `"contacto"` (una web o un correo), el programa se presenta con él al buscar en Wikimedia Commons, que entonces deja hacer más búsquedas.
 
 ## La IA
 La app lanza el Claude Code que la persona tiene instalado, con su cuenta, sin tocarlo y sin ver sus claves. Le da el encargo (`estudio/encargo.md`), la ficha del canal y la del vídeo, y solo le deja usar `vc` y los archivos de ese canal. Trabaja en segundo plano y la app cuenta lo que hace en palabras normales. Puede hacer preguntas con botones. No puede publicar.
