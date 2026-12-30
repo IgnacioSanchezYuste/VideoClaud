@@ -280,14 +280,24 @@ def _cabe_detras(codigo: str, m: dict) -> bool:
     return len(cs) == 1 and 0.11 < cs[0][2] < 0.46
 
 
+def _titulo(codigo: str, f: dict) -> str:
+    """Lo que se lee en la primera imagen. «Vídeo nuevo» o el nombre de un archivo no le dicen nada a nadie: entonces, nada."""
+    if g := (f["encargo"].get("gancho") or "").strip():
+        return _dos_lineas(g)
+    t = f["titulo"].strip()
+    return "" if llana(t) in {llana(x) for x in ("", "Vídeo", "Vídeo nuevo", "New video", codigo, *(c.stem for c in clips(codigo)))} else _dos_lineas(t)
+
+
 def _remata(codigo: str, m: dict, dichas: list[dict]) -> dict:
     """El título del principio, lo que se pide al final y las palabras fuertes de los subtítulos."""
     from . import canal, serie
     f, p = canal.ficha(codigo), canal.perfil()
     e = f["encargo"]
-    como, texto = serie.patron(e["serie"]) if e.get("serie") else {}, _dos_lineas((e.get("gancho") or f["titulo"]).strip())
+    como, texto = serie.patron(e["serie"]) if e.get("serie") else {}, _titulo(codigo, f)
     abre = como.get("arranque")
-    if abre and "texto" in abre and abre["tipo"] in ("titular", "gancho", "rotulo", "capitulo"):  # el mismo arranque que el de la serie, con lo de hoy
+    if not texto:
+        pass
+    elif abre and "texto" in abre and abre["tipo"] in ("titular", "gancho", "rotulo", "capitulo"):  # el mismo arranque que el de la serie, con lo de hoy
         m["planos"][0].setdefault("piezas", []).append({k: v for k, v in abre.items() if k not in ("al_decir", "hasta_decir", "adelanta", "sub", "sobre")} | {"texto": texto})
     else:
         p0 = m["planos"][0]

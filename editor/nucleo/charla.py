@@ -15,7 +15,7 @@ from . import juntos, medios, quien, vision
 from .comun import FORMATOS, busca, clips, codigo_de, escribe, huella, huella_archivo, lee, sitio
 from .texto import transcribe
 
-ESTIRA = 2.5  # cuánto se puede agrandar un clip antes de que se note
+CERCA = 1.12  # si se ve dos veces seguidas a la misma persona, la segunda, un poco más cerca
 
 
 def _grupo(video: str, clip: Path) -> dict | None:
@@ -104,11 +104,10 @@ def _repasa(que: dict, ws: list[dict]) -> None:
 
 
 def _zoom(cam: dict, p: dict, W: int, H: int, quiere: float, x: float = 1.0) -> float:
-    """El zoom con el que la cara mide `quiere` del alto de la pantalla, sin estirar el clip más de la cuenta."""
+    """El zoom con el que la cara mide `quiere` del alto de la pantalla, sin estirar el clip más de la cuenta. Con `x`, un poco más cerca."""
     d = medios.datos(cam["ruta"])
-    esc = max(W / d["ancho"], H / d["alto"])
-    z = quiere / (p["alto"] * d["alto"] * esc / H) * x
-    return round(min(max(1.0, z), max(1.0, ESTIRA / esc) * (1 + (x - 1) * 0.5)), 2)
+    z = quiere / (p["alto"] * d["alto"] * max(W / d["ancho"], H / d["alto"]) / H)
+    return round(min(max(1.0, z), max(1.0, medios.tope(cam["ruta"], W, H) / CERCA)) * x, 2)
 
 
 def _mitad(cam: dict, p: dict, W: int, H: int) -> dict:
@@ -118,7 +117,7 @@ def _mitad(cam: dict, p: dict, W: int, H: int) -> dict:
     if otros and min(otros) > 0:
         esc = max(W / d["ancho"], H / 2 / d["alto"])
         z = max(z, min(W / 2 / esc / min(otros), 3.2 / esc))
-    return {"sigue": p["n"], "zoom": round(z, 2), "altura_cara": 0.42}
+    return {"sigue": p["n"], "zoom": round(min(z, medios.tope(cam["ruta"], W, H // 2)), 2), "altura_cara": 0.42}
 
 
 def _parte(ws: list[dict], a: float, b: float, donde: float) -> float | None:
@@ -204,7 +203,7 @@ def planos(que: dict, ts: list[dict], tope: float = 4.0, formato: str = "9:16") 
         else:
             ca, pa = ven[v] if ven.get(v) else ven[con[0]]
             # Cada persona, siempre con el mismo encuadre. Si se la ve dos veces seguidas, la segunda un poco más cerca
-            z = _zoom(ca, pa, W, H, 0.2 if H > W else 0.3, 1.12 if seguidas % 2 else 1.0)
+            z = _zoom(ca, pa, W, H, 0.2 if H > W else 0.3, CERCA if seguidas % 2 else 1.0)
             q = {"encuadre": {"sigue": pa["n"] if len(ca["gente"]) > 1 else "cara", "zoom": z}}
         return q if ca["ruta"] == base else {"tapa": {"clip": ca["ruta"].name, **q}}
 

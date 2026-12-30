@@ -13,12 +13,13 @@ saca() { sed -n "s/.*\"$1\" *: *\"\([^\"]*\)\".*/\1/p" "$2" 2>/dev/null | head -
 APP="$(saca nombre sitio.json)"; APP="${APP:-$(saca nombre editor/producto.json)}"; ABRE="$(saca lanza sitio.json)"; ABRE="${ABRE:-$APP}"
 for a in "$@"; do case "$a" in --sin-claude) CLAUDE=;; --sin-voz) VOZ=;; --si) SI=1;; esac; done
 pregunta() { [ -n "$SI" ] && return 0; read -r -p "$(dos "$1 [S/n] " "$2 [Y/n] ")" r; case "$r" in n*|N*) return 1;; esac; }
-python_bueno() { for p in python3.13 python3.12 python3.14 python3.11 python3.10 python3 python; do hay "$p" && "$p" -c 'import sys, venv, ensurepip; sys.exit(sys.version_info < (3, 10))' >/dev/null 2>&1 && { command -v "$p"; return; }; done; }
+# Con uno más nuevo que 3.14 se puede trabajar, pero aún no existen todas las piezas (la que recorta a las personas, la de las fotos de iPhone)
+python_bueno() { for p in python3.13 python3.12 python3.14 python3.11 python3.10 python3 python; do hay "$p" && "$p" -c "import sys, venv, ensurepip; sys.exit(not (3, 10) <= sys.version_info[:2] <= (3, ${1:-99}))" >/dev/null 2>&1 && { command -v "$p"; return; }; done; }
 node_bueno() { hay node && [ "$(node -p 'process.versions.node.split(".")[0]')" -ge 20 ] 2>/dev/null; }
 
 di "Preparando $APP. La primera vez tarda unos minutos." "Getting $APP ready. The first time takes a few minutes."
 faltan=
-[ -n "$(python_bueno)" ] || faltan="$faltan python"
+if [ -z "$(python_bueno 14)" ]; then { [ "$(uname)" = Darwin ] || [ -z "$(python_bueno)" ]; } && faltan="$faltan python"; fi
 node_bueno || faltan="$faltan node"
 hay ffmpeg && hay ffprobe || faltan="$faltan ffmpeg"
 if [ -n "$faltan" ]; then
@@ -29,7 +30,7 @@ if [ -n "$faltan" ]; then
       for b in /opt/homebrew/bin/brew /usr/local/bin/brew; do [ -x "$b" ] && eval "$("$b" shellenv)"; done
     fi
     # shellcheck disable=SC2086
-    brew install ${faltan/python/python@3.13} || muere "No se ha podido instalar:$faltan" "Could not install:$faltan"
+    brew install ${faltan/python/python@3.13} || { [ "$faltan" = " python" ] && [ -n "$(python_bueno)" ]; } || muere "No se ha podido instalar:$faltan" "Could not install:$faltan"
   else
     di "Falta:$faltan. Puede pedirte tu contraseña." "Missing:$faltan. It may ask for your password."
     SUDO=; [ "$(id -u)" = 0 ] || SUDO=sudo
@@ -40,12 +41,14 @@ if [ -n "$faltan" ]; then
     fi
   fi
 fi
-py="$(python_bueno)"
+py="$(python_bueno 14)"; py="${py:-$(python_bueno)}"
 [ -n "$py" ] || muere "Hace falta Python 3.10 o más nuevo: https://www.python.org/downloads/" "Python 3.10 or newer is needed: https://www.python.org/downloads/"
 node_bueno || muere "Hace falta Node 20 o más nuevo: https://nodejs.org" "Node 20 or newer is needed: https://nodejs.org"
 hay ffmpeg && hay ffprobe || muere "Hace falta ffmpeg: https://ffmpeg.org/download.html" "ffmpeg is needed: https://ffmpeg.org/download.html"
 
 di "Preparando el editor…" "Setting up the editor…"
+sirve() { "$1" -c 'import sys; sys.exit(sys.version_info[:2] > (3, 14))' >/dev/null 2>&1; }
+[ -x .venv/bin/python ] && sirve "$py" && ! sirve .venv/bin/python && rm -rf .venv
 [ -x .venv/bin/python ] || "$py" -m venv .venv || muere "No se ha podido preparar Python." "Python could not be set up."
 .venv/bin/python editor/instalar.py || muere "No se han podido bajar las piezas de Python. Mira si hay internet." "The Python parts could not be downloaded. Check your connection."
 PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci --no-audit --no-fund --loglevel=error || muere "No se han podido bajar las piezas de Node. Mira si hay internet." "The Node parts could not be downloaded. Check your connection."

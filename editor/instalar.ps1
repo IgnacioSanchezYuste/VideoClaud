@@ -21,19 +21,22 @@ function Pon($id, $nombre, $web, [string[]]$mas = @()) {
   & winget install -e --id $id --silent --accept-source-agreements --accept-package-agreements --disable-interactivity @mas | Out-Host
   Refresca
 }
-# «python» puede ser el atajo a la tienda de Windows, que no es Python: hay que preguntarle la versión
-function BuscaPython {
+# «python» puede ser el atajo a la tienda de Windows, que no es Python: hay que preguntarle la versión. Con uno más nuevo que
+# 3.$hasta se puede trabajar, pero aún no existen todas las piezas (la que recorta a las personas, la de las fotos de iPhone)
+$ultimo = 14
+function BuscaPython([int]$hasta = 99) {
   # sin comillas dobles dentro: PowerShell 5 se las come
-  foreach ($p in @(@('py', '-3'), @('python'), @('python3'))) {
+  foreach ($p in @(@('py', '-3.13'), @("$env:LOCALAPPDATA\Programs\Python\Python313\python.exe"), @('py', '-3.12'), @('py', '-3.14'), @('py', '-3.11'), @('py', '-3.10'), @('py', '-3'), @('python'), @('python3'))) {
     $exe = (Get-Command $p[0] -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
     if (-not $exe) { continue }
     try {
-      $resto = @($p | Select-Object -Skip 1) + @('-c', 'import sys; print(sys.executable) if sys.version_info >= (3, 10) else None')
-      $r = & $exe $resto 2>$null
-      if ($LASTEXITCODE -eq 0 -and $r) { return "$r".Trim() }
+      $resto = @($p | Select-Object -Skip 1) + @('-c', "import sys; print(sys.executable) if (3, 10) <= sys.version_info[:2] <= (3, $hasta) else None")
+      $r = & $exe $resto 2>$null | Select-Object -Last 1
+      if ($r -and (Test-Path "$r".Trim())) { return "$r".Trim() }
     } catch { }
   }
 }
+function Sirve($exe) { try { & $exe -c "import sys; sys.exit(sys.version_info[:2] > (3, $ultimo))" 2>$null; $LASTEXITCODE -eq 0 } catch { $false } }
 function NodeBueno {
   if (-not (Hay node)) { return $false }
   try { [int]((& node --version) -replace '^v(\d+).*', '$1') -ge 20 } catch { $false }
@@ -43,8 +46,11 @@ try {
   Write-Host (D "Preparando $app. La primera vez tarda unos minutos; Windows puede pedirte permiso." "Getting $app ready. The first time takes a few minutes; Windows may ask for permission.") -ForegroundColor Yellow
   Refresca
   $reinicia = D "no se ha instalado bien. Reinicia el ordenador y vuelve a abrir $abre.cmd." "was not installed properly. Restart your computer and open $abre.cmd again."
-  $py = BuscaPython
-  if (-not $py) { Pon 'Python.Python.3.13' 'Python' 'https://www.python.org/downloads/' @('--scope', 'user'); $py = BuscaPython }
+  $py = BuscaPython $ultimo
+  if (-not $py) {
+    try { Pon 'Python.Python.3.13' 'Python' 'https://www.python.org/downloads/' @('--scope', 'user') } catch { if (-not (BuscaPython)) { throw } }
+    $py = BuscaPython $ultimo; if (-not $py) { $py = BuscaPython }
+  }
   if (-not $py) { throw "Python $reinicia" }
   if (-not (NodeBueno)) { Pon 'OpenJS.NodeJS.LTS' 'Node' 'https://nodejs.org' }
   if (-not (Hay ffmpeg)) { Pon 'Gyan.FFmpeg' 'ffmpeg' 'https://www.gyan.dev/ffmpeg/builds/' }
@@ -53,6 +59,7 @@ try {
   foreach ($x in 'node', 'ffmpeg', 'git') { if (-not (Hay $x)) { throw "$x $reinicia" } }
 
   Write-Host (D 'Preparando el editor...' 'Setting up the editor...') -ForegroundColor Cyan
+  if ((Test-Path '.venv\Scripts\python.exe') -and (Sirve $py) -and -not (Sirve '.venv\Scripts\python.exe')) { Remove-Item .venv -Recurse -Force -ErrorAction SilentlyContinue }
   if (-not (Test-Path '.venv\Scripts\python.exe')) { & $py -m venv .venv; if ($LASTEXITCODE) { throw (D 'No se ha podido preparar Python.' 'Python could not be set up.') } }
   & .venv\Scripts\python.exe editor\instalar.py
   if ($LASTEXITCODE) { throw (D 'No se han podido bajar las piezas de Python. Mira si hay internet.' 'The Python parts could not be downloaded. Check your connection.') }

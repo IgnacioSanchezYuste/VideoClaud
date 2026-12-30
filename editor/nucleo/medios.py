@@ -37,6 +37,15 @@ def datos(p: Path) -> dict:
     return dict(_datos(str(p), huella_archivo(p)))
 
 
+NITIDEZ = 2.2  # cuántas veces se puede ampliar una imagen antes de que se vea borrosa
+
+
+def tope(p: Path, W: int, H: int) -> float:
+    """El zoom más grande que aguanta un clip que llena W×H."""
+    d = datos(p)
+    return round(max(1.12, NITIDEZ / max(W / d["ancho"], H / d["alto"])), 2)
+
+
 JUSTO = "flags=bicubic+accurate_rnd+full_chroma_int"
 SON_709 = "setparams=colorspace=bt709:range=tv"
 HDR = "zscale=t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p"

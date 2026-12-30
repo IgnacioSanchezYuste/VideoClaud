@@ -761,9 +761,6 @@ def _junta(tramos: list) -> list:
     return sale
 
 
-NITIDEZ = 2.2  # cuántas veces se puede ampliar una imagen antes de que se vea borrosa
-
-
 def _encuadra(p: dict, F: dict) -> None:
     """Lo que un cámara hace sin que se lo pidan: no acercarse más de lo que aguanta el clip, buscar a la persona si el vídeo no cabe a lo
     ancho y no cortar a nadie por la mitad de la cara."""
@@ -771,7 +768,7 @@ def _encuadra(p: dict, F: dict) -> None:
     if enc.get("modo") == "encajar" or medios.es_foto(p["ruta"]) and _suelta(p):
         return
     d, W, H = medios.datos(p["ruta"]), F["ancho"], F["alto"] // (2 if p.get("abajo") else 1)
-    p["tope"] = tope = round(max(1.12, NITIDEZ / max(W / d["ancho"], H / d["alto"])), 2)
+    p["tope"] = tope = medios.tope(p["ruta"], W, H)
     z = enc.get("zoom", 1)
     if (quiere := max([*(z if isinstance(z, list) else [z]), *(q[1] for q in enc.get("puntos", []))])) > tope + 0.02:
         p["pedia"] = [round(quiere, 2), tope]
