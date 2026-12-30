@@ -7,10 +7,10 @@ from pathlib import Path
 import numpy as np
 
 from . import efectos, medios, sonido, voz
-from .comun import FPS, SR, Fallo, a_medias, acaba, busca, carpeta, extension, huella, huella_archivo, sitio
+from .comun import FPS, SR, Fallo, a_medias, acaba, busca, carpeta, extension, huella, huella_archivo, sitio, solo_uno
 from .texto import transcribe
 
-VERSION = 6
+VERSION = 7
 CLAVES_MUSICA = {"genero", "archivo", "base", "vol", "agacha", "de", "en", "bpm", "tono", "semilla", "partes"}
 VOZ_LUFS = -20.0  # a lo que se deja la voz antes del ajuste final; los efectos se dicen respecto a ella
 
@@ -141,7 +141,6 @@ def _musica(c: dict, mu: dict, dura: float, ya: bool = False) -> np.ndarray:
         return propias(mu["base"], dura)
     if mu.get("archivo"):
         return medios.sonido(busca(c["codigo"], mu["archivo"]), mu.get("de", 0))
-    from . import musica
     (quien, f), prima = _cual(c, mu, dura), _prima(mu)
     if f.exists():
         f.touch()
@@ -149,6 +148,12 @@ def _musica(c: dict, mu: dict, dura: float, ya: bool = False) -> np.ndarray:
         return np.load(f).astype(np.float32)
     if ya and prima.exists() and (g := f.with_name(prima.read_text("utf-8"))).exists():
         return np.load(g).astype(np.float32)  # la de la versión anterior: suena igual aunque no caiga justa en los cortes
+    with solo_uno(f):
+        return np.load(f).astype(np.float32) if f.exists() else _compon(quien, f, prima)
+
+
+def _compon(quien: tuple, f: Path, prima: Path) -> np.ndarray:
+    from . import musica
     x = musica.compon(*quien[1:])
     f.parent.mkdir(parents=True, exist_ok=True)
     tmp = a_medias(f)

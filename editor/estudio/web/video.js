@@ -1,14 +1,14 @@
 // La página de un vídeo: guion, clips, editar y publicar
 import { sale, clave, publica } from '/web/calendario.js'
-import { $, T, L, h, icono, boton, pide, sube, avisa, intenta, estado, elige, campo, ventana, pregunta, suelta, soloDeImagen, estiloDe, trabaja, seg, dura, n1, cuando, REDES, ESTADOS, GRUPOS, fotoFigura } from '/web/comun.js'
+import { $, T, L, h, icono, boton, pide, sube, avisa, intenta, estado, elige, campo, ventana, pregunta, suelta, soloDeImagen, estiloDe, trabaja, seg, dura, n1, cuando, REDES, ESTADOS, GRUPOS, fotoFigura, desdeElMovil } from '/web/comun.js'
 import { OBJETIVOS, RITMOS, sinIA } from '/web/asistente.js'
 import { Editor } from '/web/editor.js'
 import { buscaLibre } from '/web/elegir.js'
 import { graba } from '/web/grabadora.js'
-import qr from '/web/qr.js'
+import { tarjeta } from '/web/paginas.js'
 
-let turno = 0, ed = null, d = null, pest = '', hoja = null, nodo = null
-const PEST = () => [['guion', T('Guion', 'Script')], ['clips', T('Clips', 'Clips')], ['editar', T('Editar', 'Edit')], ['publicar', T('Publicar', 'Publish')]]
+let turno = 0, ed = null, d = null, pest = '', hoja = null, nodo = null, sacando = null
+const PEST = () => d?.tipo === 'largo' ? [['clips', T('Cortos', 'Shorts')], ['editar', T('Entero', 'Whole')], ...(d.montaje ? [['publicar', T('Publicar', 'Publish')]] : [])] : [['guion', T('Guion', 'Script')], ['clips', T('Clips', 'Clips')], ['editar', T('Editar', 'Edit')], ['publicar', T('Publicar', 'Publish')]]
 export const contexto = () => d && { id: d.id, donde: pest === 'editar' && ed?.vista ? ed.donde() : '' }
 export function cierraVideo() { turno++; ed?.cierra(); ed = d = null; pest = '' }
 const ia = (tipo, extra = '', dicho) => (estado.ia?.dentro ? intenta(() => pide('pide', { tipo, video: d.id, extra, dicho })) : sinIA())
@@ -22,7 +22,7 @@ export async function abreVideo(caja, id, p) {
   if (mio !== turno) return
   ed?.cierra(); ed = null; d = nuevo
   const pide3 = d.propuestas.length && !d.encargo.propuesta && !trabaja(id, 'direcciones')
-  pest = PEST().some(([k]) => k === p) ? p : pide3 ? 'guion' : ['listo', 'programado', 'publicado'].includes(d.estado) ? 'publicar' : d.montaje || (d.clips.length && trabaja(id)) ? 'editar' : d.clips.length && !d.guion.planos?.length ? 'clips' : 'guion'
+  pest = PEST().some(([k]) => k === p) ? p : pide3 ? 'guion' : d.tipo === 'largo' && !d.montaje ? 'clips' : ['listo', 'programado', 'publicado'].includes(d.estado) ? 'publicar' : d.montaje || (d.clips.length && trabaja(id)) ? 'editar' : d.clips.length && !d.guion.planos?.length ? 'clips' : 'guion'
   const titulo = h('input', { value: d.titulo, 'aria-label': T('Título', 'Title'), onchange: () => intenta(() => pide('ficha/' + id, { titulo: titulo.value })) })
   const cuerpo = h('div.cuerpo' + (pest === 'editar' && d.montaje ? '.lleno' : '')); caja.replaceChildren(nodo = h('div.vid', h('header', h('a.redondo', { href: '#/videos', title: T('Todos los vídeos', 'All videos'), style: { display: 'grid', placeItems: 'center' } }, icono('atras')), titulo, h('nav.pestanas', PEST().map(([k, t]) => h('button' + (pest === k ? '.si' : ''), { type: 'button', onclick: () => (location.hash = `#/video/${id}/${k}`) }, t))), h('div.acciones.botones'), boton('', mas, { ic: 'ellipsis', titulo: T('Más', 'More'), clase: 'suave redondo' })), cuerpo))
   acciones()
@@ -63,9 +63,10 @@ export function llega(tipo, x) {
   if (tipo === 'clip') return x.video === d.id && mirando(x)
   if (tipo === 'montaje' && x.video === d.id) { if (ed) return ed.llega(x); if (pest === 'editar') return repite(); if (!d.montaje) { d.montaje = {}; avisa(T('Ya hay un primer montaje', 'The first cut is ready'), { accion: T('Verlo', 'See it'), hacer: () => (location.hash = `#/video/${x.video}/editar`) }) } return }
   if (tipo === 'hecho' && x.video === d.id) { pide('video/' + d.id).then((n) => { if (!d || d.id !== n.id) return; if (ed) { d = n; ed.d = n; ed.notas = n.notas; if (ed.solapa === 'notas') ed.pintaLado(); ed.pinta(); acciones(); if (n.propuestas.length && !n.encargo.propuesta && x.tipo === 'direcciones') avisa(T('Tienes tres maneras de contarlo', 'You have three ways to tell it'), { accion: T('Elegir', 'Choose'), hacer: () => (location.hash = `#/video/${n.id}/guion`) }); else if (n.al_dia && x.tipo !== 'notas') avisa(T('El vídeo está hecho', 'Your video is ready'), { accion: T('Verlo', 'Watch it'), hacer: () => (location.hash = `#/video/${n.id}/publicar`) }) } else if (n.propuestas.length && !n.encargo.propuesta) abreVideo(hoja, n.id, 'guion'); else if (!document.activeElement?.closest?.('.cuerpo textarea')) repite() }).catch(() => {}); return }
+  if (tipo === 'tablero' && !ed) cortos()
   if (tipo === 'tablero' && x.videos?.includes(d.id)) { if (ed) pide('video/' + d.id).then((n) => { if (ed && d?.id === n.id) { d = n; ed.d = n; acciones() } }).catch(() => {}); else if (!document.activeElement?.closest?.('.cuerpo textarea, .cuerpo input') && !$('.subida', nodo) && !$('dialog[open], .graba')) repite() }
 }
-addEventListener('vc:cola', () => acciones())
+addEventListener('vc:cola', () => { acciones(); cortos() })
 /** Cada clip que llega se mira y se escucha solo; aquí se cuenta en su ficha, y al acabar sale lo que ha visto */
 function mirando(x) {
   if (pest !== 'clips' || !nodo) return
@@ -123,11 +124,7 @@ async function mete(fs, plano) {
   await Promise.all(soloDeImagen(fs).map(async (f) => { const i = h('i'), n = h('div.subida', h('span', f.name), h('small', ''), i); caja.append(n); await intenta(() => sube({ video: d.id, nombre: f.name, ...(plano ? { plano } : {}) }, f, (x) => { i.style.width = x * 100 + '%'; n.children[1].textContent = Math.round(x * 100) + ' %' })); n.remove() }))
   repite()
 }
-async function movil() {
-  const r = await intenta(() => pide('movil', {})); if (!r) return
-  const q = qr(0, 'M'); q.addData(r.url); q.make(); const s = h('div', { style: { width: '270px', background: '#fff', padding: '12px', borderRadius: '16px', justifySelf: 'center' } }); s.innerHTML = q.createSvgTag({ scalable: true, margin: 0 })
-  ventana(T('Desde el móvil', 'From your phone'), s, h('p', T('Apunta con la cámara. El móvil tiene que estar en la misma wifi que el ordenador. Ves el guion, grabas con tu cámara de siempre y cada clip llega solo a su sitio.', 'Point your camera at it. The phone must be on the same wifi as the computer. You see the script, film with your usual camera and each clip lands in its place.')), h('details', h('summary', T('¿No se abre?', "Doesn't open?")), h('p.suave-t', T('Si el ordenador pregunta por permisos de red, di que sí a las redes privadas. O escribe esta dirección en el móvil:', 'If the computer asks about network permission, allow private networks. Or type this address on the phone:')), h('code', { style: { overflowWrap: 'anywhere' } }, r.url)))
-}
+const movil = () => intenta(() => desdeElMovil(d.id, d.guion.planos?.length ? T('Ves el guion, grabas con tu cámara de siempre y cada clip llega solo a su sitio.', 'You see the script, film with your usual camera and each clip lands in its place.') : T('Eliges los clips y llegan solos a este vídeo.', 'Pick your clips and they land in this video.')))
 const fuera = (x) => boton('', async () => { if (await pregunta(T('¿Quitar este archivo?', 'Remove this file?'), T('Va a la papelera, no se borra.', 'It goes to the bin, it is not deleted.'), T('Quitarlo', 'Remove it'))) intenta(async () => { await pide('clip/' + d.id, { ruta: x.ruta, quita: true }); repite() }) }, { ic: 'mal', titulo: T('Quitar', 'Remove'), clase: 'redondo' })
 function clips(c) {
   const col = h('div.columna'); c.append(col)
@@ -152,22 +149,29 @@ function juntos() {
       h('div.gente', j.voces.map((v) => h('div', cara(v), h('div', h('input', { value: voces[v.n] || '', placeholder: T('Ana Pérez, chef', 'Anna Smith, chef'), 'aria-label': T('Nombre', 'Name') + ' ' + v.n, onchange: pon(v.n) }), h('small', '«' + v.dice + '»')))))))
 }
 function ve(x) { ventana(x.nombre, x.foto ? h('img.entera', { src: '/api/mini?ruta=' + encodeURIComponent(x.ruta), alt: '' }) : h(x.sonido ? 'audio' : 'video', { src: '/api/ligero?ruta=' + encodeURIComponent(x.ruta), controls: true, autoplay: true, playsInline: true }), x.dice && h('p.suave-t', '«' + x.dice + '»')) }
-async function largo(col) {
+/** Los que ya han salido de este vídeo largo. Mientras la IA saca más, no se pide elegir a mano */
+function cortos() {
+  const c = d && nodo && $('.cortos', nodo); if (!c) return
+  const l = estado.tablero.filter((v) => v.sale_de === d.id && v.estado !== 'descartado'), anda = trabaja(d.id, 'largo') || sacando === d.id
+  c.replaceChildren(l.length > 0 && h('h1', T('Sus cortos', 'Its shorts')), anda && h('div.tarea', icono('ia', 22), h('div', h('b', sacando ? T('Sacando los que has elegido', 'Cutting the ones you picked') : T('Buscando los mejores trozos', 'Looking for the best parts')), h('p', T('Cada corto sale como un vídeo aparte. Los vas viendo aquí.', 'Each short comes out as its own video. You will see them here.')))), l.length > 0 && h('div.videos', l.map(tarjeta)))
+  c.hidden = !c.childElementCount; c.nextSibling.hidden = anda
+}
+async function largo(todo) {
+  const col = h('div.seccion'); todo.append(h('div.seccion.cortos'), col); cortos()
   col.append(h('header', h('h1', T('Los mejores trozos', 'The best moments')), h('p.suave-t', { style: { marginTop: '8px' } }, T('Marca los que quieras y saco un vídeo corto de cada uno.', "Pick the ones you like and I'll make a short out of each."))))
   const caja = h('div.seccion', espera(T('Escuchándolo entero', 'Listening to all of it'), T('Una hora de vídeo tarda unos minutos. Puedes ir a otra cosa.', 'An hour of video takes a few minutes. Go do something else.'))); col.append(caja)
   const mio = turno, r = await intenta(() => pide('candidatos/' + d.id)); if (mio !== turno || !r) return
-  const va = new Set(r.trozos.slice(0, d.encargo.cuantos || 5)), video = h('video', { src: '/api/ligero?ruta=' + encodeURIComponent(r.ruta), controls: true, playsInline: true, style: { width: '100%', maxHeight: '44vh', background: '#000', borderRadius: '16px' } }); let hasta = 1e9
-  video.ontimeupdate = () => { if (video.currentTime > hasta) { video.pause(); hasta = 1e9 } }
-  const b = boton('', async () => { await intenta(async () => { const x = await pide('sacar/' + d.id, { trozos: [...va], estilo: d.encargo.estilo === 'auto' ? undefined : d.encargo.estilo }); avisa(T(`${x.videos.length} vídeos nuevos`, `${x.videos.length} new videos`)); if (estado.ia?.dentro) for (const v of x.videos) await pide('pide', { tipo: 'editar', video: v, extra: 'Es un trozo de un vídeo largo: que se entienda solo y empiece por lo más fuerte.' }); location.hash = '#/videos' }, b) }, { clase: 'principal grande', ic: 'tijeras' }); b.append(h('span'))
+  const va = new Set(r.trozos.filter((x) => !x.ya).slice(0, d.encargo.cuantos || 5)), video = h('video', { controls: true, playsInline: true, autoplay: true, hidden: true, style: { width: '100%', maxHeight: '44vh', background: '#000', borderRadius: '16px' } })
+  const b = boton('', async () => { sacando = d.id; cortos(); $('.cortos', nodo).scrollIntoView({ block: 'nearest' }); await intenta(async () => { const x = await pide('sacar/' + d.id, { trozos: [...va], estilo: d.encargo.estilo === 'auto' ? undefined : d.encargo.estilo }); avisa(T(`${x.videos.length} vídeos nuevos`, `${x.videos.length} new videos`)); if (estado.ia?.dentro) for (const v of x.videos) await pide('pide', { tipo: 'editar', video: v, extra: 'Es un trozo de un vídeo largo: que se entienda solo y empiece por lo más fuerte.' }) }, b); sacando = null; repite() }, { clase: 'principal grande', ic: 'tijeras' }); b.append(h('span'))
   const pinta = () => { b.lastChild.textContent = T(`Sacar ${va.size}`, `Cut ${va.size}`); b.disabled = !va.size }; pinta()
-  caja.replaceChildren(video, r.trozos.length ? h('div.seccion', r.trozos.map((x) => h('div.tarea', h('input', { type: 'checkbox', checked: va.has(x), onchange: (e) => { e.target.checked ? va.add(x) : va.delete(x); pinta() } }), boton('', () => { video.currentTime = x.de; hasta = x.a; video.play() }, { ic: 'play', titulo: T('Verlo', 'Watch it'), clase: 'redondo' }), h('div', h('b', x.titulo || x.empieza || x.texto?.slice(0, 80)), h('p', `${seg(x.de)} → ${seg(x.a)} · ${dura(x.a - x.de)}${x.por?.length ? ' · ' + x.por.join(', ') : ''}`)))) ) : h('p', T('No encuentro trozos que se entiendan solos.', "I can't find parts that stand on their own.")), h('div.botones', b, boton(T('Que elija la IA', 'Let the AI choose'), () => ia('largo'), { ic: 'ia' })))
+  caja.replaceChildren(video, r.trozos.length ? h('div.seccion', r.trozos.map((x) => h('div.tarea', h('input', { type: 'checkbox', checked: va.has(x), onchange: (e) => { e.target.checked ? va.add(x) : va.delete(x); pinta() } }), boton('', () => { video.hidden = false; video.src = `/api/ligero?ruta=${encodeURIComponent(r.ruta)}&de=${x.de}&a=${x.a}`; video.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }, { ic: 'play', titulo: T('Verlo', 'Watch it'), clase: 'redondo' }), h('div', h('b', x.titulo || x.empieza || x.texto?.slice(0, 80)), h('p', `${seg(x.de)} → ${seg(x.a)} · ${dura(x.a - x.de)}${x.por?.length ? ' · ' + x.por.join(', ') : ''}`, x.ya && h('b', T(' · ya lo has sacado', ' · already cut')))))) ) : h('p', T('No encuentro trozos que se entiendan solos.', "I can't find parts that stand on their own.")), h('div.botones', b, boton(T('Que elija la IA', 'Let the AI choose'), () => ia('largo'), { ic: 'ia' })))
 }
 
 // ---------------------------------------------------------------- editar
 function editar(c) {
   if (!d.montaje) {
     const t = trabaja(d.id)
-    return c.append(h('div.columna', t ? espera(T('Estoy con ello', "I'm on it"), T('La línea de tiempo sale aquí en cuanto haga el primer corte. A la derecha ves lo que voy haciendo.', "The timeline shows up here with the first cut. On the right you can see what I'm doing.")) : h('div.vacio', icono('montar', 40), h('h2', T('Todavía no hay montaje', 'No edit yet')), h('div.botones', d.clips.length || d.tipo === 'ia' ? [boton(T('Que lo monte la IA', 'Let the AI edit it'), () => ia(d.tipo === 'ia' ? 'ia' : 'editar'), { clase: 'principal', ic: 'ia' }), d.clips.length > 0 && boton(T('Un primer corte sin IA', 'A first cut without AI'), () => intenta(() => pide('borrador/' + d.id, { estilo: d.encargo.estilo })), { ic: 'tijeras' })] : boton(T('Añadir clips', 'Add clips'), () => (location.hash = `#/video/${d.id}/clips`), { clase: 'principal', ic: 'camara' })))))
+    return c.append(h('div.columna', t ? espera(T('Estoy con ello', "I'm on it"), T('La línea de tiempo sale aquí en cuanto haga el primer corte. A la derecha ves lo que voy haciendo.', "The timeline shows up here with the first cut. On the right you can see what I'm doing.")) : h('div.vacio', icono('montar', 40), h('h2', d.tipo === 'largo' ? T('También puedo montarlo entero', 'I can also edit the whole thing') : T('Todavía no hay montaje', 'No edit yet')), d.tipo === 'largo' && h('p', T('Como un solo vídeo, sin silencios ni vueltas. Los cortos van aparte.', 'As a single video, without silences or detours. The shorts are separate.')), h('div.botones', d.clips.length || d.tipo === 'ia' ? [boton(T('Que lo monte la IA', 'Let the AI edit it'), () => ia(d.tipo === 'ia' ? 'ia' : 'editar'), { clase: 'principal', ic: 'ia' }), d.clips.length > 0 && boton(T('Un primer corte sin IA', 'A first cut without AI'), () => intenta(() => pide('borrador/' + d.id, { estilo: d.encargo.estilo })), { ic: 'tijeras' })] : boton(T('Añadir clips', 'Add clips'), () => (location.hash = `#/video/${d.id}/clips`), { clase: 'principal', ic: 'camara' })))))
   }
   ed = new Editor(d); c.append(ed.nodo); ed.encaja()
 }

@@ -11,7 +11,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 from . import habla, medios, pulso, vision
-from .comun import APP, Fallo, clips, codigo_de, corre, di, escribe, figuras, huella, huella_archivo, lee, nombra, sitio
+from .comun import APP, Fallo, clips, codigo_de, corre, di, escribe, figuras, huella, huella_archivo, lee, nombra, sitio, solo_uno
 from .texto import transcribe
 
 VERSION = 4
@@ -36,13 +36,17 @@ def analiza(p: Path) -> dict:
     s = sitio().trabajo / "analisis" / f"{p.stem}_{huella(VERSION, huella_archivo(p))}.json"
     if d := lee(s):
         return d
-    p = medios.derecha(p)
+    with solo_uno(s):
+        return lee(s) or _analiza(medios.derecha(p), s)
+
+
+def _analiza(p: Path, s: Path) -> dict:
     d = medios.datos(p)
     sale = {"dura": d["dura"], "audio": d["audio"], "video": d["video"]}
     if d["video"]:
         alto = max(2, round(160 * d["alto"] / d["ancho"] / 2) * 2)
         v = 1 if medios.es_foto(p) else 4 if d["dura"] < 900 else 1
-        x = np.frombuffer(corre(["ffmpeg", "-v", "error", "-i", p, "-vf", f"fps={v},scale=160:{alto},format=gray", "-f", "rawvideo", "-"]).stdout, np.uint8).reshape(-1, alto, 160).astype(np.float32)
+        x = np.frombuffer(corre(["ffmpeg", "-v", "error", "-i", p, "-vf", f"fps={v}:start_time=0,scale=160:{alto},format=gray", "-f", "rawvideo", "-"]).stdout, np.uint8).reshape(-1, alto, 160).astype(np.float32)
         luz = x.mean((1, 2))
         lap = np.abs(4 * x[:, 1:-1, 1:-1] - x[:, :-2, 1:-1] - x[:, 2:, 1:-1] - x[:, 1:-1, :-2] - x[:, 1:-1, 2:]).mean((1, 2))
         mueve = np.concatenate([[0], np.abs(np.diff(x, axis=0)).mean((1, 2))]) if len(x) > 1 else np.zeros(1)

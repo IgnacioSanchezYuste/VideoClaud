@@ -17,6 +17,7 @@ import tempfile
 import threading
 import time
 import unicodedata
+from contextlib import contextmanager
 from functools import lru_cache
 from pathlib import Path
 from urllib.parse import quote
@@ -209,6 +210,57 @@ def acaba(tmp: Path, s: Path, igual: bool = True) -> None:
     if not igual:
         shutil.copyfile(tmp, s)
     tmp.unlink(missing_ok=True)
+
+
+_candados, _mios = {}, threading.local()
+
+
+def _coge(h) -> bool:
+    """Se queda el archivo abierto `h`, si no lo tiene otro programa. Al cerrarse, o si el programa se muere, el sistema lo suelta solo."""
+    try:
+        if os.name == "nt":
+            import msvcrt
+            h.seek(0)
+            msvcrt.locking(h.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(h, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return True
+    except (BlockingIOError, PermissionError):
+        return False
+
+
+@contextmanager
+def solo_uno(s: Path):
+    """Para lo que tarda. La app y la IA van a la vez y a menudo piden lo mismo: si otro hilo u otro programa ya está haciendo `s`, se espera a
+    que acabe en vez de hacerlo dos veces. Dentro hay que volver a mirar si ya existe."""
+    k = huella(str(s))
+    with _cerrojo:
+        c = _candados.setdefault(k, threading.RLock())
+    with c:
+        mios = _mios.__dict__.setdefault("k", set())
+        if k in mios:
+            yield
+            return
+        f, h = sitio().trabajo / "esperas" / k, None
+        try:
+            f.parent.mkdir(parents=True, exist_ok=True)
+            h, fin = open(f, "a+b"), time.time() + 1200
+            while not _coge(h) and time.time() < fin:
+                time.sleep(0.1)
+        except OSError:
+            pass  # un disco que no sabe hacer turnos: se hace sin ellos
+        mios.add(k)
+        try:
+            yield
+        finally:
+            mios.discard(k)
+            if h:
+                h.close()
+                try:
+                    f.unlink(missing_ok=True)
+                except OSError:
+                    pass
 
 
 class _ConAvance:

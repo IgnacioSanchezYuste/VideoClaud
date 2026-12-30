@@ -8,7 +8,7 @@ import numpy as np
 
 from . import canal, charla, habla, juntos, medios
 from .comun import Fallo, calla, carpeta, clips, codigo_de, escribe, nombra, sitio
-from .texto import transcribe
+from .texto import hereda, transcribe
 
 # Lo que suele abrir un buen corto: una pregunta, una cifra, una contradicción, un secreto, un error, una historia
 GANCHOS = [(r"\?|^¿", 1.2, "pregunta"), (r"\b\d[\d.,]*\s*(%|€|\$|euros|d[oó]lares|millones|mil|a[nñ]os|veces|kilos|horas)", 1.0, "cifra"),
@@ -45,7 +45,7 @@ def candidatos(ruta: Path, dura: tuple[float, float] = (18, 60), cuantos: int = 
             if re.search(patron, f["t"], re.I):
                 abre += v
                 motivos.append(que)
-        abre = min(abre, 2.6) - (1.2 if COLGADAS.match(f["t"]) else 0) - max(0, len(f["t"].split()) - 18) * 0.05
+        abre = min(abre, 2.6) - (1.2 if COLGADAS.match(f["t"]) else 0.9 if f["t"][:1].islower() else 0) - max(0, len(f["t"].split()) - 18) * 0.05
         for j in range(i, len(fr)):
             d = fr[j]["fin"] - f["en"]
             if d > dura[1]:
@@ -56,7 +56,7 @@ def candidatos(ruta: Path, dura: tuple[float, float] = (18, 60), cuantos: int = 
             hueco = fr[j + 1]["en"] - fr[j]["fin"] if j + 1 < len(fr) else 2.0
             densidad = sum(x["j"] - x["i"] for x in dentro) / d / por_segundo
             mas = sum(0.25 for x in dentro[1:] for p, _, _ in GANCHOS[:6] if re.search(p, x["t"], re.I))
-            nota = 1.6 * abre + min(2.0, mas) + 0.8 * densidad + 0.12 * vida(f["en"], fr[j]["fin"]) + min(0.8, hueco * 0.6) + 0.3 * vida(f["en"], f["fin"]) / 3 - abs(d - 34) / 60
+            nota = 1.6 * abre + min(2.0, mas) + 0.8 * densidad + 0.12 * vida(f["en"], fr[j]["fin"]) + min(0.8, hueco * 0.6) + 0.3 * vida(f["en"], f["fin"]) / 3 - abs(d - 34) / 60 - (0 if re.search(r"[.!?…]$", fr[j]["t"]) else 0.6)
             notas.append((nota, f["en"], fr[j]["fin"], f["t"], fr[j]["t"], motivos))
     notas.sort(key=lambda x: -x[0])
     salen = []
@@ -94,14 +94,14 @@ def _copia(ruta: Path, de: float, a: float, sale: Path) -> float | None:
     d = medios.datos(ruta)
     pide = max(0.0, de - 1.5)
     if d["video"] and pide:
-        q = calla(["ffprobe", "-v", "error", "-select_streams", "v:0", "-skip_frame", "nokey", "-show_entries", "frame=pts_time:format=start_time", "-of", "csv=p=0", "-read_intervals", f"{max(0, pide - 15):.2f}%{pide + 0.1:.2f}", ruta]).stdout
-        ks = [float(x.strip(",")) for x in q.decode("utf-8", "replace").split() if re.fullmatch(r"[\d.]+,*", x)]
-        if len(ks) < 2:
-            return None
-        pide = max((k for k in (x - ks[-1] for x in ks[:-1]) if k <= pide + 0.02), default=None)
+        q = calla(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts_time,flags:format=start_time", "-of", "csv=p=0", "-read_intervals", f"{max(0, pide - 15):.2f}%{pide + 0.1:.2f}", ruta]).stdout.decode("utf-8", "replace").split()
+        cero = next((float(x) for x in reversed(q) if re.fullmatch(r"-?[\d.]+", x)), 0.0)
+        ks = [float(m[1]) - cero for x in q if (m := re.match(r"(-?[\d.]+),K", x))]
+        pide = max((k for k in ks if k <= pide + 0.02), default=None)
         if pide is None:
             return None
-    r = calla(["ffmpeg", "-v", "error", "-y", "-ss", f"{pide + (0.002 if pide else 0):.4f}", "-i", ruta, "-t", f"{min(d['dura'], a + 1.2) - pide:.3f}", "-map", "0:v:0?", "-map", "0:a:0?", "-c", "copy", "-avoid_negative_ts", "make_zero", sale])
+    largo = min(d["dura"], a + 1.2) - pide
+    r = calla(["ffmpeg", "-v", "error", "-y", "-ss", f"{pide + (0.002 if pide else 0):.4f}", "-i", ruta, "-t", f"{largo:.3f}", "-map", "0:v:0?", "-map", "0:a:0?", "-c", "copy", "-avoid_negative_ts", "make_zero", sale])
     try:
         bien = r.returncode == 0 and medios.datos(sale)["dura"] > (a - de) * 0.95
     except (Fallo, OSError):
@@ -113,7 +113,29 @@ def _copia(ruta: Path, de: float, a: float, sale: Path) -> float | None:
         return 0.0
     # El sonido se copia desde un poco antes que la imagen, y todo se corre ese poco
     q = calla(["ffprobe", "-v", "error", "-select_streams", "v:0" if d["video"] else "a:0", "-show_entries", "stream=start_time", "-of", "csv=p=0", sale]).stdout.decode("utf-8", "replace").strip().strip(",")
-    return round(pide - (float(q) if re.fullmatch(r"[\d.]+", q) else 0), 4)
+    desde = round(pide - (float(q) if re.fullmatch(r"[\d.]+", q) else 0), 4)
+    antes = max(0.0, medios.datos(sale)["dura"] - largo)  # los MKV empiezan a veces varios segundos antes de lo que se les pide
+    desde = _cuadra(ruta, sale, desde, 3 + antes) if d["audio"] else desde if antes < 1 else None
+    if desde is None:
+        sale.unlink(missing_ok=True)
+    return desde
+
+
+def _cuadra(ruta: Path, sale: Path, desde: float, antes: float) -> float | None:
+    """En qué segundo del original empieza de verdad la copia, oyendo las dos: hay formatos que no cortan justo donde dicen. None si no casan."""
+    dura = min(8.0, medios.datos(sale)["dura"] - 1)
+    b = medios.sonido(sale, 0.5, 0.5 + dura, sr=8000, canales=1)[:, 0]
+    en = max(0.0, desde + 0.5 - antes)
+    a = medios.sonido(ruta, en, desde + 0.5 + dura + 3, sr=8000, canales=1)[:, 0]
+    b = b - b.mean() if len(b) else b
+    if len(b) < 8000 or len(a) < len(b) or float(b.std()) < 1e-4:
+        return desde  # sin nada que oír, se queda con lo que dice el archivo
+    n = 1 << (len(a) + len(b)).bit_length()
+    c = np.fft.irfft(np.fft.rfft(a, n) * np.conj(np.fft.rfft(b, n)), n)[: len(a) - len(b) + 1]
+    e = np.concatenate([[0.0], np.cumsum(a.astype(np.float64) ** 2)])
+    c = c / (np.sqrt(np.maximum(e[len(b):] - e[: len(e) - len(b)], 1e-9)) * float(np.sqrt((b.astype(np.float64) ** 2).sum())))
+    k = int(c.argmax())
+    return round(en + k / 8000 - 0.5, 4) if c[k] > 0.8 else None
 
 
 def saca(video: str, trozos: list[dict], estilo: str | None = None) -> list[str]:
@@ -138,11 +160,14 @@ def saca(video: str, trozos: list[dict], estilo: str | None = None) -> list[str]
             canal.pon(n, clips_de=f.get("clips_de") or codigo)
             suya, desde = ruta, 0.0
         else:
+            hereda(ruta, suya, desde)
             for x in (charla._grupo(codigo, ruta) or {"clips": []})["clips"]:
                 o = next(c for c in hay_ if c.name == x["nombre"])
                 de, a_ = juntos.pasa(ruta, o, t["de"]), juntos.pasa(ruta, o, t["a"])
                 if o != ruta and de is not None and de >= 0 and a_ <= x["dura"]:
-                    _copia(o, de, a_, carpeta(n) / "clips" / o.name)
+                    en = _copia(o, de, a_, carpeta(n) / "clips" / o.name)
+                    if en is not None and medios.datos(o)["audio"]:
+                        hereda(o, carpeta(n) / "clips" / o.name, en)
         m = habla.montaje_de(n, suya, [dict(w, en=round(w["en"] - desde, 3), fin=round(w["fin"] - desde, 3)) for w in ws], estilo)
         escribe(carpeta(n) / "montaje.json", m)
         salen.append(n)

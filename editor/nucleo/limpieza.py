@@ -11,9 +11,9 @@ from pathlib import Path
 import numpy as np
 
 from . import medios
-from .comun import SR, a_medias, acaba, aviso, di, escribe, huella, huella_archivo, lee, modelos, sitio
+from .comun import SR, a_medias, acaba, aviso, di, escribe, huella, huella_archivo, lee, modelos, sitio, solo_uno
 
-VERSION = 2
+VERSION = 3
 BLOQUE, UNION = 8.0, 0.05  # segundos
 MODELO = "dpdfnet2_48khz_hr.onnx"
 URL = f"https://github.com/k2-fsa/sherpa-onnx/releases/download/speech-enhancement-models/{MODELO}"
@@ -136,8 +136,14 @@ def comprime(x: np.ndarray, umbral: float = -7.0, razon: float = 3.0) -> np.ndar
 def _bloque(ruta: Path, k: int, fuerza) -> np.ndarray:
     """El bloque k de un archivo (8 s, más un poco para unirlo con el siguiente) sin ruido. Se guardan: mover un corte no repite el trabajo."""
     f = sitio().trabajo / "voz" / f"{huella(VERSION, huella_archivo(ruta), fuerza)}_{k}.npy"
-    if f.exists():
-        return np.load(f).astype(np.float32)
+    if not f.exists():
+        with solo_uno(f):
+            if not f.exists():
+                return _limpia(ruta, k, fuerza, f)
+    return np.load(f).astype(np.float32)
+
+
+def _limpia(ruta: Path, k: int, fuerza, f: Path) -> np.ndarray:
     antes = min(1.0, k * BLOQUE)  # contexto: el limpiador necesita oír cómo es el ruido
     x = medios.sonido(ruta, k * BLOQUE - antes, (k + 1) * BLOQUE + UNION, canales=1)[:, 0]
     x = sin_ruido(x, fuerza)[int(round(antes * SR)) :][: int(round((BLOQUE + UNION) * SR))] if len(x) else x

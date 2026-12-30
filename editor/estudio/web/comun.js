@@ -107,6 +107,12 @@ export function ventana(titulo, ...dentro) {
   document.body.append(d); d.showModal(); d.cierra = cierra
   return d
 }
+/** El código para abrir un vídeo en el móvil y subirle clips desde ahí. Devuelve la ventana. */
+export async function desdeElMovil(video, texto, ...mas) {
+  const [r, { default: qr }] = await Promise.all([pide('movil', {}), import('/web/qr.js')]), url = r.url + '#' + video, q = qr(0, 'M'); q.addData(url); q.make()
+  const s = h('div', { style: { width: '270px', background: '#fff', padding: '12px', borderRadius: '16px', justifySelf: 'center' } }); s.innerHTML = q.createSvgTag({ scalable: true, margin: 0 })
+  return ventana(T('Desde el móvil', 'From your phone'), s, h('p', T('Apunta con la cámara. El móvil tiene que estar en la misma wifi que el ordenador. ', 'Point your camera at it. The phone must be on the same wifi as the computer. ') + texto), ...mas, h('details', h('summary', T('¿No se abre?', "Doesn't open?")), h('p.suave-t', T('Si el ordenador pregunta por permisos de red, di que sí a las redes privadas. O escribe esta dirección en el móvil:', 'If the computer asks about network permission, allow private networks. Or type this address on the phone:')), h('code', { style: { overflowWrap: 'anywhere' } }, url)))
+}
 export const pregunta = (titulo, texto, si) => new Promise((r) => {
   const d = ventana(titulo, h('p', texto), h('div.botones', boton(T('Mejor no', 'Not now'), () => { r(false); d.cierra() }, { clase: 'suave' }), boton(si, () => { r(true); d.cierra() }, { clase: 'principal' })))
   d.addEventListener('close', () => r(false))

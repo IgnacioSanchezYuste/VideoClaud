@@ -13,12 +13,12 @@ from pathlib import Path
 
 import numpy as np
 
-from .comun import APP, Fallo, baja_paquete, dos, escribe, huella_archivo, lee, modelos, sitio
+from .comun import APP, Fallo, baja_paquete, dos, escribe, huella, huella_archivo, lee, modelos, sitio, solo_uno
 from .medios import datos, sonido
 
 NOMBRE, ANTES = "sherpa-onnx-nemo-parakeet-tdt-0.6b-ultra-int8", "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8"
 URL = f"https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/{NOMBRE}.tar.bz2"
-METODO = 2  # al cambiar cómo se transcribe se sube, y lo guardado se rehace solo
+METODO = 3  # al cambiar cómo se transcribe se sube, y lo guardado se rehace solo
 SR = 16_000
 DUDOSA = 0.6  # por debajo, no es seguro que se haya oído bien
 _rec, _cerrojo = None, threading.RLock()
@@ -187,16 +187,36 @@ def _del_canal() -> str | None:
         return None
 
 
+def _transcribe(p: Path) -> dict:
+    x = sonido(p, sr=SR, canales=1)[:, 0] if datos(p)["audio"] else np.zeros(0, np.float32)
+    hay = len(x) > SR // 4 and float(np.sqrt((x**2).mean())) > 1e-4
+    with _cerrojo:  # el Estudio transcribe desde varios hilos
+        return {"palabras": _ajusta(_palabras(x, _del_canal()), x) if hay else []}
+
+
+def guardado(p: Path) -> Path:
+    """Donde queda lo que se dice en un clip. Lleva su huella: dos vídeos pueden tener cada uno su IMG_0001."""
+    return sitio().trabajo / "transcripciones" / f"{p.stem}_{huella(METODO, huella_archivo(p))}.json"
+
+
+def hereda(largo: Path, trozo: Path, desde: float) -> None:
+    """`trozo` es un rato de `largo` que empieza en `desde`: lo que se dice ya se sabe y no hace falta volver a escucharlo."""
+    transcribe(largo)
+    dura = datos(trozo)["dura"]
+    ws = [dict(w, en=round(w["en"] - desde, 3), fin=round(min(w["fin"] - desde, dura), 3)) for w in lee(guardado(largo), {}).get("palabras", []) if w["en"] >= desde - 0.02 and w["fin"] <= desde + dura + 0.05]
+    escribe(guardado(trozo), {"palabras": ws})
+
+
 def transcribe(p: Path) -> list[dict]:
     """Palabras de un clip, corregidas con el diccionario.json del canal. Se guarda y no se repite si el clip no cambia."""
-    guardado = sitio().trabajo / "transcripciones" / f"{p.parent.name}_{p.stem}.json"
-    d = lee(guardado, {})
-    if d.get("huella") != huella_archivo(p) or d.get("metodo") != METODO:
-        x = sonido(p, sr=SR, canales=1)[:, 0] if datos(p)["audio"] else np.zeros(0, np.float32)
-        hay = len(x) > SR // 4 and float(np.sqrt((x**2).mean())) > 1e-4
-        with _cerrojo:  # el Estudio transcribe desde varios hilos
-            d = {"huella": huella_archivo(p), "metodo": METODO, "palabras": _ajusta(_palabras(x, _del_canal()), x) if hay else []}
-        escribe(guardado, d)
+    s = guardado(p)
+    d = lee(s)
+    if not d:
+        with solo_uno(s):  # la app lo escucha en cuanto llega, y la IA puede pedirlo mientras tanto
+            d = lee(s)
+            if not d:
+                d = _transcribe(p)
+                escribe(s, d)
     dic = diccionario()
     for w in d["palabras"]:
         limpia = w["t"].strip(".,;:!?¡¿«»\"").lower()

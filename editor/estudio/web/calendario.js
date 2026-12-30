@@ -19,7 +19,7 @@ let desde = null
 export function calendario(repinta) {
   const hoy = clave(new Date()), dias = estado.perfil.dias || []
   desde ||= mas(lunes(new Date()), -7)
-  const vivos = estado.tablero.filter((v) => v.estado !== 'descartado'), por = {}, sueltos = []
+  const vivos = estado.tablero.filter((v) => v.estado !== 'descartado' && (v.tipo !== 'largo' || v.montaje)), por = {}, sueltos = []
   for (const v of vivos) { const s = sale(v); s ? (por[s.dia] ||= []).push([v, s]) : sueltos.push(v) }
   const mueve = (id, dia) => intenta(async () => {
     if (dia && dia < hoy) return avisa(T('Ese día ya ha pasado', 'That day has already gone by'))

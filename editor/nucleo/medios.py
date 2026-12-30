@@ -26,12 +26,14 @@ def _datos(ruta: str, _huella: str) -> dict:
     dura = float(d["format"].get("duration") or (v or a or {}).get("duration") or 0)
     sale = {"dura": round(dura, 3), "audio": a is not None, "video": v is not None}
     if v:
+        # Cuánto tarda en empezar la imagen desde que empieza el archivo: muchos móviles y grabadores de pantalla abren antes el sonido
+        tarde = float(v.get("start_time") or 0) - float(d["format"].get("start_time") or 0)
         giro = next((int(float(s["rotation"])) for s in v.get("side_data_list", []) if "rotation" in s), 0)
         w, h = v["width"], v["height"]
         if abs(giro) % 180 == 90:
             w, h = h, w
         n, m = (v.get("avg_frame_rate") or "0/1").split("/")
-        sale |= {"ancho": w, "alto": h, "giro": giro, "fps": round(float(n) / max(1, float(m)), 2), "codec": v["codec_name"],
+        sale |= {"ancho": w, "alto": h, "giro": giro, "fps": round(float(n) / max(1, float(m)), 2), "codec": v["codec_name"], "pix": v.get("pix_fmt"), "tarde": round(tarde, 4) if 0.02 < tarde < dura else 0.0,
                  "hdr": {"arib-std-b67": "hlg", "smpte2084": "pq"}.get(v.get("color_transfer")), "matriz": v.get("color_space"), "rango": v.get("color_range") or ("pc" if str(v.get("pix_fmt")).startswith("yuvj") else None)}
     return sale
 
@@ -248,14 +250,17 @@ def transparente(p: Path) -> bool:
         return im.mode in ("RGBA", "LA", "PA") and im.convert("RGBA").getextrema()[3][0] < 255
 
 
+# El sonido, cuadrado con el reloj del archivo: si empieza tarde o tiene huecos (grabaciones de pantalla, descargas), se rellenan con silencio.
+# Sin esto, todo lo que va detrás se adelanta y los subtítulos no caen con la voz
+EN_HORA = "aresample=async=1:min_hard_comp=0.03:first_pts=0"
+
+
 def sonido(p: Path, de: float = 0, a: float | None = None, sr: int = SR, canales: int = 2, filtros: str = "") -> np.ndarray:
     """Muestras float32 (n, canales). Si el clip no tiene sonido, silencio."""
     dura = (a if a is not None else datos(p)["dura"]) - de
     if not datos(p)["audio"]:
         return np.zeros((int(dura * sr), canales), np.float32)
-    orden = ["ffmpeg", "-v", "error", "-ss", f"{max(0, de):.4f}", "-t", f"{dura:.4f}", "-i", p, "-vn"]
-    if filtros:
-        orden += ["-af", filtros]
+    orden = ["ffmpeg", "-v", "error", "-ss", f"{max(0, de):.4f}", "-t", f"{dura:.4f}", "-i", p, "-vn", "-af", f"{EN_HORA},{filtros}" if filtros else EN_HORA]
     crudo = corre([*orden, "-ac", canales, "-ar", sr, "-f", "f32le", "-"]).stdout
     return np.frombuffer(crudo, np.float32).reshape(-1, canales).copy()
 

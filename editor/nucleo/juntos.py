@@ -21,7 +21,7 @@ SEGURO = 8.5  # cuántas veces por encima del ruido tiene que estar el encaje
 
 def _rasgo(ruta: Path) -> np.ndarray:
     """Cuánto sube la energía en seis bandas, 100 veces por segundo: lo que se parece entre un micro de solapa y un móvil lejos."""
-    f = sitio().trabajo / "juntos" / f"{huella(huella_archivo(ruta))}.npy"
+    f = sitio().trabajo / "juntos" / f"{huella(2, huella_archivo(ruta))}.npy"
     if f.exists():
         return np.load(f).astype(np.float32)
     x = medios.sonido(ruta, sr=SR_, canales=1).reshape(-1)

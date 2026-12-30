@@ -26,8 +26,8 @@ Hace falta una cuenta de Claude (suscripción o clave de API): la IA que edita e
 - **Tu producto en 3D:** suelta su modelo (`.glb` o `.stl`) y lo mueve en un plató, señala sus partes y le cambia el color mientras gira.
 - **Música hecha para tu vídeo**, que sube, se calla y remata donde toca. Sin derechos que pagar.
 - **Vídeos sin grabar nada:** guion, voz, mapas y archivo libre.
-- **De un directo o un pódcast, varios cortos**, con su gancho y su título.
-- **Graba desde el ordenador o el móvil**, con el guion en pantalla.
+- **De un directo o un pódcast, varios cortos**, con su gancho y su título. Los eliges de una lista y cada uno queda como un vídeo aparte, para retocarlo.
+- **Graba desde el ordenador o el móvil**, con el guion en pantalla. Y si los clips ya están en el móvil, los pasas con un código QR, sin cables ni aplicaciones.
 - **Series:** «otro como este» repite el estilo, el ritmo y el arranque de un vídeo tuyo con otra historia.
 - **Se revisa solo** antes de darte nada: cortes, subtítulos, sonido, zonas tapadas por los botones de cada red. Y tapa con un pitido la palabra que marques.
 - **Entrega todo:** vertical, cuadrado y horizontal, portada, subtítulos, textos para cada red, un carrusel de fotos, el sonido en MP3 y una carpeta para seguir en Premiere, DaVinci o Final Cut.
@@ -78,8 +78,8 @@ You need a Claude account (subscription or API key): the AI that edits is the Cl
 - **Your product in 3D:** drop its model (`.glb` or `.stl`) and it moves through a studio, points out its parts and changes colour as it turns.
 - **Music made for your video**, rising, stopping and landing where it should. No royalties.
 - **Videos without filming:** script, voice, maps and free archive footage.
-- **One stream or podcast, several shorts**, each with its hook and title.
-- **Record from your computer or phone**, with the script on screen.
+- **One stream or podcast, several shorts**, each with its hook and title. Pick them from a list; each becomes its own video, ready to tweak.
+- **Record from your computer or phone**, with the script on screen. If the clips are already on your phone, send them over with a QR code: no cables, no apps.
 - **Series:** "another like this one" reuses the style, pace and opening of one of your videos with a new story.
 - **Checks its own work** before handing it over: cuts, captions, sound, areas hidden by each network's buttons. It bleeps any word you mark, too.
 - **Delivers everything:** vertical, square and horizontal, cover, captions, texts for each network, a photo carousel, the audio as MP3 and a folder to carry on in Premiere, DaVinci or Final Cut.

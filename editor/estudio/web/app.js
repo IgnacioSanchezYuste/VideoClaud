@@ -154,7 +154,7 @@ function escucha() {
     else if (tipo === 'preguntas') { if (datos.length > estado.preguntas.length) avisaFuera(T('Tengo una pregunta para ti', 'I have a question for you'), location.hash); estado.preguntas = datos; preguntas() }
     else if (tipo === 'hecho') { if (datos.bien && LISTO()[datos.hace]) avisaFuera(LISTO()[datos.hace] + (datos.video ? ` · ${estado.tablero.find((v) => v.id === datos.video)?.titulo || datos.video}` : ''), datos.video ? `#/video/${datos.video}` : '#/inicio'); llega(tipo, datos) }
     else if (tipo === 'avance') avance(datos)
-    else if (tipo === 'tablero') { clearTimeout(escucha.r); escucha.r = setTimeout(async () => { try { Object.assign(estado, await pide('tablero')) } catch { return } repinta(); llega('tablero', datos) }, 150) }
+    else if (tipo === 'tablero') { clearTimeout(escucha.r); (escucha.v ||= new Set()); (datos.videos || []).forEach((v) => escucha.v.add(v)); escucha.r = setTimeout(async () => { const videos = [...escucha.v]; escucha.v = null; try { Object.assign(estado, await pide('tablero')) } catch { return } repinta(); llega('tablero', { ...datos, videos }); dispatchEvent(new CustomEvent('vc:tablero', { detail: videos })) }, 150) }
     else if (tipo === 'canal') { await carga(); repinta() }
     else if (tipo === 'ideas' && location.hash.startsWith('#/ideas')) anda()
     else llega(tipo, datos)

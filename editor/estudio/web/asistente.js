@@ -1,5 +1,5 @@
 // Las preguntas: la primera vez, para conocer el canal; y antes de cada vídeo, para saber qué se quiere. Una por pantalla, y siempre se puede decir «elige tú».
-import { $, T, L, h, icono, boton, pide, sube, estado, avisa, intenta, elige, campo, galeria, suelta, soloDeImagen, estiloDe, REDES, ventana, pesa } from '/web/comun.js'
+import { $, T, L, h, icono, boton, pide, sube, estado, avisa, intenta, elige, campo, galeria, suelta, soloDeImagen, estiloDe, REDES, ventana, pesa, desdeElMovil } from '/web/comun.js'
 
 /** lista: [{id, titulo, ayuda, hace(d, sigue), vale(d), si(d), corto(d)}] */
 function pasos(hoja, lista, d, { acabar, salir, final, salta }) {
@@ -178,7 +178,21 @@ export function entrevista(hoja, tipo) {
       try { const r = await sube(para ? { nombre: f.name, para } : { video: v, nombre: f.name }, f, (x) => (barra.style.width = x * 100 + '%')); barra.style.width = '100%'; fila.lastChild.previousSibling.replaceChildren(icono('bien', 15)); d.subidos.push(r); if (para) d.referencia = r } catch (e) { fila.remove(); avisa(`${f.name}: ${e.message}`, { mal: true }) } finally { d.pendientes-- }
     }))
   }
-  const subida = (que, sub, para, opcional) => ({ id: 'subir', titulo: que, ayuda: sub, vale: opcional ? undefined : () => d.subidos.length || d.pendientes, falta: T('Suelta antes algún archivo', 'Drop a file first'), nombre: opcional ? ['Material tuyo', 'Your material'] : ['Clips', 'Clips'], corto: () => (opcional && !d.subidos.length ? T('Nada: lo dibujo yo', "None: I'll draw it") : d.subidos.length === 1 ? T('1 archivo', '1 file') : T(`${d.subidos.length} archivos`, `${d.subidos.length} files`)), hace: () => [suelta(T('Suelta aquí los archivos', 'Drop your files here'), (fs) => mete(fs, para), { sub: opcional ? T('Fotos, vídeos, una canción, un modelo 3D de tu producto (.glb, .stl)…', 'Photos, videos, a song, a 3D model of your product (.glb, .stl)…') : T('O pulsa para buscarlos. Vídeos, fotos, audios y modelos 3D.', 'Or click to browse. Videos, photos, audio and 3D models.') }), lista_, !para && !opcional && h('p.suave-t', T('¿Los tienes en el móvil? Crea el vídeo y súbelos desde su pestaña «Clips» con el código QR.', 'Are they on your phone? Create the video and upload them from its “Clips” tab with the QR code.'))] })
+  /** Los clips que entran solos en este vídeo, desde el móvil, mientras se responde */
+  const cuantos = h('p'), llegan = async () => {
+    if (!hoja.contains(caja_())) return removeEventListener('vc:tablero', llegan)
+    if (!d.video || d.pendientes) return
+    const n = await pide('video/' + d.video).catch(() => null)
+    for (const x of [...(n?.clips || []), ...(n?.figuras || [])]) if (!d.subidos.some((y) => y.nombre === x.nombre)) { d.subidos.push(x); lista_.append(h('div.subida', h('span', x.nombre), h('small', icono('bien', 15)), h('i', { style: { width: '100%' } }))) }
+    if (d.subidos.length) cuantos.replaceChildren(h('b', T(`Tengo ${d.subidos.length}. ¿Alguno más?`, `Got ${d.subidos.length}. Any more?`)))
+  }
+  const caja_ = () => $('.entrevista', hoja), movil = async () => { const v = await intenta(asegura); if (!v) return; const w = await intenta(() => desdeElMovil(v, T('Eliges los clips y llegan solos aquí.', 'Pick your clips and they land here.'), cuantos, h('div.botones', boton(T('Ya están todos', "That's all of them"), () => w.cierra(), { clase: 'principal' })))) }
+  if (tipo !== 'copia') {
+    addEventListener('vc:tablero', llegan)
+    // Si se va sin haber dado ni un clip, no queda un vídeo vacío en la lista
+    addEventListener('hashchange', () => { if (d.video && !d.hecho && !semilla.video && !d.subidos.length && !d.pendientes) pide('borra/' + d.video, {}).catch(() => {}) }, { once: true })
+  }
+  const subida = (que, sub, para, opcional) => ({ id: 'subir', titulo: que, ayuda: sub, vale: opcional ? undefined : () => d.subidos.length || d.pendientes, falta: T('Suelta antes algún archivo', 'Drop a file first'), nombre: opcional ? ['Material tuyo', 'Your material'] : ['Clips', 'Clips'], corto: () => (opcional && !d.subidos.length ? T('Nada: lo dibujo yo', "None: I'll draw it") : d.subidos.length === 1 ? T('1 archivo', '1 file') : T(`${d.subidos.length} archivos`, `${d.subidos.length} files`)), hace: () => [suelta(T('Suelta aquí los archivos', 'Drop your files here'), (fs) => mete(fs, para), { ...(para ? { acepta: 'video/*,.mov,.mkv', varios: false } : tipo === 'largo' ? { acepta: 'video/*,audio/*,.mov,.mkv' } : {}), sub: para ? T('O pulsa para buscarlo. Vale una grabación de pantalla del móvil.', 'Or click to browse. A screen recording from your phone will do.') : tipo === 'largo' ? T('O pulsa para buscarlo. Si grabaste con varias cámaras o un micro aparte, suéltalo todo: lo cuadro yo.', "Or click to browse. If you filmed with several cameras or a separate mic, drop it all: I'll sync it.") : opcional ? T('Fotos, vídeos, una canción, un modelo 3D de tu producto (.glb, .stl)…', 'Photos, videos, a song, a 3D model of your product (.glb, .stl)…') : T('O pulsa para buscarlos. Vídeos, fotos, audios y modelos 3D.', 'Or click to browse. Videos, photos, audio and 3D models.') }), !para && h('div.botones', boton(T('Los tengo en el móvil', "They're on my phone"), movil, { ic: 'movil' })), lista_] })
   const cuenta = (titulo, ayuda, marca, vale = true) => ({ id: 'cuenta', titulo, ayuda, vale: vale ? () => d.cuenta?.trim() : undefined, hace: () => area(d, 'cuenta', marca, { filas: 4 }), corto: () => (d.cuenta || '—').slice(0, 90), nombre: ['De qué va', 'About'] })
   const arranca = { id: 'arranca', titulo: ['Así lo voy a hacer', "Here's the plan"], ayuda: ['Toca lo que quieras cambiar.', 'Tap anything to change it.'], sinFoco: true, hace: (x, _, repinta, ir) => {
     return [h('div.resumen', lista.filter((q) => q.corto).map((q) => h('button', { type: 'button', onclick: () => ir(q.id) }, h('span', h('small', L(q.nombre)), h('b', String(q.corto(d) || '—')))))), tipo !== 'copia' && tipo !== 'largo' && tipo !== 'idea' && elige([['antes', T('Enséñame antes tres maneras de contarlo', 'Show me three ways to tell it first'), 'lista', T('Eliges una y la monto. Es lo que mejor sale.', 'Pick one and I edit it. This gives the best results.')], ['ya', T('Móntalo directamente', 'Just edit it'), 'rayo', T('Lo decido yo todo.', "I'll decide everything.")]], d.modo || (estado.perfil['auto.preguntar'] ? 'antes' : 'ya'), (v) => (d.modo = v), { clase: 'tarjetas' })]
@@ -201,13 +215,13 @@ export function entrevista(hoja, tipo) {
     }
     await asegura()
     const e = Object.fromEntries(['cuenta', 'objetivo', 'formato', 'duracion', 'estilo', 'ritmo', 'voz', 'musica', 'subtitulos', 'cta', 'incluye', 'evita', 'cuantos', 'gancho', 'fuente', 'forma', 'serie'].filter((k) => d[k] !== undefined && d[k] !== '' && (k !== 'cuantos' || tipo === 'largo')).map((k) => [k, d[k]]))
-    if (tipo === 'idea') e.incluye = [e.incluye, `Puede grabar: ${{ cara: 'su cara hablando', voz: 'su voz y planos sueltos', manos: 'sus manos o su pantalla, sin cara' }[d.sale]}`].filter(Boolean).join('. ')
-    await pide('ficha/' + d.video, { titulo: (d.titulo || d.cuenta?.split(/[.\n:]/)[0] || T('Vídeo nuevo', 'New video')).slice(0, 70), encargo: e })
+    if (tipo === 'idea') e.graba = d.sale
+    await pide('ficha/' + d.video, { titulo: (d.titulo || d.cuenta?.split(/[.\n:]/)[0] || (tipo === 'largo' && d.subidos[0]?.nombre?.replace(/\.\w+$/, '').replace(/[_-]+/g, ' ')) || T('Vídeo nuevo', 'New video')).slice(0, 70), encargo: e })
     const modo = d.modo || (estado.perfil['auto.preguntar'] ? 'antes' : 'ya')
     if (tipo === 'clips') await pide('borrador/' + d.video, { estilo: d.estilo })
     if (ia) await pide('pide', { tipo: tipo === 'idea' ? 'guion' : tipo === 'largo' ? 'largo' : modo === 'antes' ? 'direcciones' : tipo === 'ia' ? 'ia' : 'editar', video: d.video, extra: '' })
-    else if (tipo !== 'clips') sinIA()
-    location.hash = '#/video/' + d.video + (tipo === 'clips' ? '/editar' : '')
+    else if (tipo !== 'clips' && tipo !== 'largo') sinIA() // los trozos de uno largo se pueden elegir sin ella
+    d.hecho = true; location.hash = '#/video/' + d.video + (tipo === 'clips' ? '/editar' : '')
   } })
 }
 export function sinIA() {

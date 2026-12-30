@@ -24,10 +24,10 @@ video { width: 100%; border-radius: 14px; background: #000 } .texto { white-spac
 <body><header><h1></h1><p></p></header><main></main>
 <script type="module">
 const main = document.querySelector('main'), $ = (s) => document.querySelector(s)
-let en = false, subiendo = 0
-const T = (a, b) => (en ? b : a)
+let en = false, subiendo = 0, todos = false
+const T = (a, b) => (en ? b : a), clips = (x) => (x === 1 ? '1 clip' : `${x} clips`)
 const n = (tag, props = {}, ...h) => { const e = Object.assign(document.createElement(tag), props); e.append(...h.flat().filter(Boolean)); return e }
-const abiertos = new Set()
+const suyo = location.hash.slice(1), abiertos = new Set(suyo ? [suyo] : []) // con el código de un vídeo, directo a él
 addEventListener('beforeunload', (e) => { if (subiendo) e.preventDefault() })
 
 function sube(video, plano, archivos, donde) {
@@ -66,7 +66,7 @@ function copia(texto, b) {
   b.textContent = bien ? T('Copiado ✓', 'Copied ✓') : T('Mantén pulsado el texto', 'Press and hold the text'); setTimeout(() => (b.textContent = antes), 1800)
 }
 
-const botonera = (v, p, d) => [elige(T('Subir el clip', 'Upload the clip'), 'g', v.id, p, d), elige(T('Grabar aquí', 'Record here'), '', v.id, p, d, 'environment')]
+const botonera = (v, p, d) => [elige(p ? T('Subir el clip', 'Upload the clip') : T('Elegir vídeos y fotos', 'Choose videos and photos'), 'g', v.id, p, d), elige(T('Grabar aquí', 'Record here'), '', v.id, p, d, 'environment')]
 function plano(v, p) {
   const d = n('div')
   return n('div', { className: 'plano' + (p.clips ? ' hecho' : '') }, n('div', { className: 'que' }, n('b', { className: 'n' }, p.clips ? '✓' : String(p.n)),
@@ -77,14 +77,22 @@ const guarda = (c, id) => { c.open = abiertos.has(id); c.ontoggle = () => { c.op
 
 async function carga() {
   let d
-  try { d = await (await fetch('lista')).json() } catch { return main.replaceChildren(n('p', {}, T('No llego al ordenador. Mira que esté encendido, con la app abierta y en la misma wifi.', "Can't reach your computer. Check that it is on, with the app open and on the same Wi-Fi."))) }
+  try { d = await (await fetch('lista' + (suyo ? '?video=' + encodeURIComponent(suyo) : ''))).json() } catch { return main.replaceChildren(n('p', {}, T('No llego al ordenador. Mira que esté encendido, con la app abierta y en la misma wifi.', "Can't reach your computer. Check that it is on, with the app open and on the same Wi-Fi."))) }
   en = d.idioma === 'en'; document.documentElement.lang = en ? 'en' : 'es'; document.title = d.nombre
   $('h1').textContent = T('¿Qué grabamos?', 'What are we filming?')
   $('header p').textContent = T('Graba con la cámara de siempre, que sale mejor, y sube cada clip en su sitio.', 'Film with your normal camera app, it looks better, then upload each clip where it goes.')
+  const este = d.grabar.find((v) => v.id === suyo), suelto = este && !este.planos.length
+  if (suelto) {
+    $('h1').textContent = este.clips ? T(`${clips(este.clips)} en tu ordenador ✓`, `${clips(este.clips)} on your computer ✓`) : T('Sube tus clips', 'Upload your clips')
+    $('header p').textContent = este.clips ? T('Sube más, o sigue en el ordenador.', 'Upload more, or carry on at your computer.') : T('Elige todos los que quieras de una vez. Llegan solos al ordenador, sin perder calidad.', 'Pick as many as you like at once. They land on your computer in full quality.')
+  }
+  const otros = este && !todos && (d.grabar.length > 1 || d.ver.length)
+  if (este) d.grabar = [este, ...(todos ? d.grabar.filter((v) => v !== este) : [])]
+  if (otros) d.ver = []
   if (d.grabar.length === 1) abiertos.add(d.grabar[0].id)
   main.replaceChildren(...d.grabar.map((v) => {
     const quedan = v.planos.filter((p) => !p.clips).length, d2 = n('div')
-    return guarda(n('details', {}, n('summary', {}, n('h2', {}, v.titulo), n('span', { className: v.planos.length && !quedan ? 'ya' : '' }, v.espera && quedan ? T('en espera', 'on hold') : !v.planos.length ? (v.clips ? `${v.clips} clips` : T('sube clips', 'add clips')) : quedan ? T(`quedan ${quedan}`, `${quedan} left`) : T('todo ✓', 'all done ✓'))),
+    return guarda(n('details', {}, n('summary', {}, n('h2', {}, v.titulo), n('span', { className: v.planos.length && !quedan ? 'ya' : '' }, v.espera && quedan ? T('en espera', 'on hold') : !v.planos.length ? (v.clips ? clips(v.clips) : T('sube clips', 'add clips')) : quedan ? T(`quedan ${quedan}`, `${quedan} left`) : T('todo ✓', 'all done ✓'))),
       n('div', { className: 'dentro' }, v.espera && n('p', { style: 'margin-bottom:14px' }, n('b', {}, T('Esperando a: ', 'Waiting for: ')), v.espera), v.ojo && n('p', { style: 'margin-bottom:14px' }, n('b', {}, T('Ojo: ', 'Careful: ')), v.ojo), (v.donde || v.necesita) && n('p', { style: 'margin-bottom:14px' }, [v.donde, v.necesita && `${T('Necesitas', 'You need')}: ${[].concat(v.necesita).join(', ')}`].filter(Boolean).join(' · ')), ...v.planos.map((p) => plano(v, p)),
         n('div', { className: 'plano' }, v.planos.length ? n('small', {}, T('Otra cosa que haya pasado mientras grababas:', 'Anything else that happened while filming:')) : '', n('div', { className: 'botones' }, ...botonera(v, null, d2)), d2))), v.id)
   }), d.grabar.length ? '' : n('p', {}, T('No hay nada que grabar ahora mismo.', 'Nothing to film right now.')), d.ver.length ? n('h2', { className: 't' }, T('Listos para publicar', 'Ready to post')) : '', ...d.ver.map((v) => {
@@ -98,7 +106,7 @@ async function carga() {
       pon(nombres[0][1]); en_.append(caja, filas)
     }
     if (c.open) c.abre(); return c
-  }))
+  }), otros ? n('button', { style: 'width:100%;margin-top:10px', onclick: () => { todos = true; carga() } }, T('Ver mis otros vídeos', 'See my other videos')) : '')
 }
 carga()
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !subiendo && !$('.lee')) carga() })

@@ -1,10 +1,31 @@
-"""Comprueba que todo lo que nombran los estilos existe: sonidos, música, voz, transiciones y fondos. Sin salida = todo bien."""
+"""Comprueba que todo lo que nombran los estilos existe (sonidos, música, voz, transiciones, fondos) y que el código vale
+para Python 3.10, el más viejo con el que se instala. Sin salida = todo bien."""
+import io
 import sys
+import token
+import tokenize
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from nucleo import efectos, estilos, montar, musica, voz  # noqa: E402
 from nucleo.comun import APP, lee  # noqa: E402
+
+
+def de_python_nuevo() -> list[str]:
+    """Las f-strings con otras comillas iguales dentro, que hasta Python 3.12 no se podían escribir. Solo lo ve un Python nuevo."""
+    sale = []
+    for p in sorted((APP / "editor").rglob("*.py")) if hasattr(token, "FSTRING_START") else []:
+        dentro: list[str] = []
+        for t in tokenize.generate_tokens(io.StringIO(p.read_text("utf-8")).readline):
+            q = t.string.lstrip("rRbBfFuU")
+            q = q[:3] if q[:3] in ('"""', "'''") else q[:1]
+            if t.type in (token.STRING, token.FSTRING_START) and (q in dentro or (dentro and "\\" in t.string)):
+                sale.append(f"{p.relative_to(APP)}:{t.start[0]}: esa f-string no vale en Python 3.10")
+            if t.type == token.FSTRING_START:
+                dentro.append(q)
+            elif t.type == token.FSTRING_END:
+                dentro.pop()
+    return sale
 
 
 def fallos() -> list[str]:
@@ -32,6 +53,6 @@ def fallos() -> list[str]:
 
 
 if __name__ == "__main__":
-    f = fallos()
+    f = fallos() + de_python_nuevo()
     print("\n".join(f))
     sys.exit(bool(f))

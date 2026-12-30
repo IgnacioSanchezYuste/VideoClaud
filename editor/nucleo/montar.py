@@ -12,11 +12,11 @@ from pathlib import Path
 import numpy as np
 
 from . import camara, color, estilos, habla, juntos, medios, mezcla, musica, pulso, vision, voz
-from .comun import APP, FORMATOS, FPS, Fallo, a_medias, acaba, aviso, busca, carpeta, codigo_de, corre, de_url, di, en_lista, escribe, extension, ffmpeg, huella, huella_archivo, lee, nombra, sello, sitio, url
+from .comun import APP, FORMATOS, FPS, Fallo, a_medias, acaba, aviso, busca, carpeta, codigo_de, corre, de_url, di, en_lista, escribe, extension, ffmpeg, huella, huella_archivo, lee, nombra, sello, sitio, solo_uno, url
 from .comun import plana as _plana
 from .texto import transcribe
 
-VERSION = 15  # súbela si cambia cómo se hacen los planos: invalida la caché
+VERSION = 16  # súbela si cambia cómo se hacen los planos: invalida la caché
 MODOS_SUB = ("palabras", "salta", "bloque", "caja", "linea", "maquina", "franja")
 FONDOS = ("gris", "desenfoque", "oscuro", "color", "fuera")  # qué se hace con lo que hay detrás de la persona
 CLAVES_PLANO = {"narra", "espera", "respira", "pulsos", "piezas", "clip", "imagen", "escena", "de", "a", "dura", "velocidad", "encuadre", "abajo", "audio", "voz", "quien", "subtitulos", "limpiar", "look", "estabilizar",
@@ -288,6 +288,8 @@ def _entrada(ruta: Path, p: dict, W: int, H: int, enc: dict, nf: int) -> str:
         lenta = min(x[1] for x in v)
     else:
         pasos.append(f"setpts=(PTS-STARTPTS)/{v}")
+        if (falta := d.get("tarde", 0) - p.get("de", 0)) > 0.02 and not p.get("reves"):
+            pasos.append(f"tpad=start_mode=clone:start_duration={falta / v:.4f}")  # la imagen empieza después que el sonido: se espera a que llegue
         lenta = v
     # A cámara lenta no hay fotogramas para todos: se funden los de al lado, que repetirlos da tirones
     pasos.append(f"framerate=fps={FPS}:interp_start=0:interp_end=255:scene=100" if d["fps"] * lenta < 0.8 * FPS else f"fps={FPS}")
@@ -342,10 +344,17 @@ def clave(p: dict, W: int, H: int, sigue: int = 0) -> str:
 
 def plano(p: dict, W: int, H: int, cache: Path, sigue: int = 0) -> tuple[Path, Path | None]:
     """Un trozo de vídeo ya encuadrado, sin sonido, con los fotogramas justos. Con `sigue`, otro con lo que viene después: lo usa la transición."""
-    nf, enc, ab, h = p["nf"], p.get("encuadre", {}), p.get("abajo"), clave(p, W, H, sigue)
+    h = clave(p, W, H, sigue)
     s, r = cache / f"p_{h}.mp4", cache / f"r_{h}.mp4" if sigue else None
-    if s.exists() and (not r or r.exists()):
-        return s, r
+    if not s.exists() or r and not r.exists():
+        with solo_uno(s):
+            if not s.exists() or r and not r.exists():
+                _plano(p, W, H, cache, sigue, s, r)
+    return s, r
+
+
+def _plano(p: dict, W: int, H: int, cache: Path, sigue: int, s: Path, r: Path | None) -> None:
+    nf, enc, ab = p["nf"], p.get("encuadre", {}), p.get("abajo")
     todo = nf + sigue
     codec = ["-r", FPS, *(["-g", 15, "-c:v", "libx264", "-preset", "ultrafast", "-crf", 16] if min(W, H) < 1080 else ["-c:v", "libx264", "-preset", "veryfast", "-crf", 14]), "-pix_fmt", "yuv420p", *medios.EN_HD, "-video_track_timescale", 30000]
     tmp, tmp2 = a_medias(s), a_medias(r) if r else None
@@ -386,7 +395,6 @@ def plano(p: dict, W: int, H: int, cache: Path, sigue: int = 0) -> tuple[Path, P
     acaba(tmp, s)
     if r:
         acaba(tmp2, r)
-    return s, r
 
 
 # ---------------------------------------------------------------- subtítulos

@@ -88,6 +88,14 @@ try {
   await p.locator('.barra-linea button', { hasText: 'Gráfico' }).click(); await quieto(900); await foto('piezas'); await p.keyboard.press('Escape'); await quieto()
   ok('sin errores en el editor', !errores.length, errores.splice(0).slice(0, 3).join(' | '))
 
+  // ---- los clips que están en el móvil: se abre la dirección del código y se suben desde una pantalla pequeña
+  await ve('#/nuevo/clips'); await p.getByText('Los tengo en el móvil').click(); await p.waitForSelector('dialog[open] svg'); await quieto(300); await foto('qr')
+  const mc = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'es-ES' }), m = await mc.newPage(); m.on('pageerror', (e) => errores.push('móvil: ' + e.message))
+  await m.goto((await p.locator('dialog[open] code').textContent()).trim().replace(/\/\/[^:/]+:/, '//127.0.0.1:')); await m.locator('details[open] input[type=file]').first().setInputFiles(path.join(APP, 'editor/banco/muestras/puente.mp4'))
+  ok('los clips del móvil llegan solos', await acaba(async () => /Tengo 1/.test(await p.locator('dialog[open]').textContent()), 40)); if (fotos) await m.screenshot({ path: path.join(fotos, 'movil.jpg'), type: 'jpeg', quality: 80 }); await mc.close()
+  await p.getByText('Ya están todos').click(); await sigue(); ok('y la entrevista sigue', !(await p.locator('dialog[open]').count()) && !/suelta|clips/i.test(await titulo()), await titulo()); ok('sin errores al subir desde el móvil', !errores.length, errores.splice(0).slice(0, 3).join(' | '))
+  { const id = (await api('tablero')).tablero.map((v) => v.id).sort().pop(); await ve('#/inicio'); if (id !== 'V001') await api('borra/' + id, {}) }
+
   // ---- hacerlo
   if (!deprisa) {
     await p.locator('.acciones button', { hasText: 'Hacer el vídeo' }).click()

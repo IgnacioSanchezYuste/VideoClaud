@@ -30,6 +30,9 @@ La vista previa de la app es **la misma página** que el paso 3 con el vídeo li
 ## Decisiones que conviene conocer
 - **El texto pasa por detrás de la persona de verdad**: se saca su silueta en cada fotograma. El título busca solo la altura a la que se lee y, si la cabeza toca el borde, se inventa techo por encima (`encuadre.aire`).
 - **Los subtítulos se parten como se leen** (`montar.agrupa`): de todas las formas de trocear una frase se queda con la que no deja un «y» o un «los» colgando, y las palabras de enlace aparecen junto a la que les da sentido.
+- **La imagen y el sonido van con el mismo reloj** (`medios.EN_HORA`): hay clips en los que uno empieza unas décimas después que el otro, o con huecos en medio. Se rellenan al leerlos; si no, la letra saldría adelantada.
+- **Nada se hace dos veces a la vez** (`comun.solo_uno`): la app va escuchando y mirando los clips en cuanto llegan. Si la IA o un montaje piden lo mismo entretanto, esperan a que esté. Todo lo calculado se guarda con la huella del clip.
+- **Un corto sabe de dónde sale** (`largo.py`): copia su trozo sin volver a comprimirlo, mide dónde ha caído de verdad el corte comparando el sonido, y hereda lo que se dice en vez de escucharlo otra vez.
 - **La voz se corta en el silencio** (`mezcla._corte`): la imagen cambia donde diga el montaje y el sonido, en el punto más callado entre dos palabras.
 - **La cámara es un cálculo por fotograma** (`camara.py`), no un filtro de zoom: no va a saltos y sabe seguir una cara. Lo mismo se usa para pegar piezas a ella (`"sigue": "cara"`).
 - **Un clip de móvil entra bien venga como venga**: los HDR de iPhone y Android pasan por una tabla de color propia (`medios.py`) y el temblor lo quita `pulso.py`, que mide cuánto se mueve la imagen entera. Los dos son nuestros porque el ffmpeg de Mac ya no trae los suyos.

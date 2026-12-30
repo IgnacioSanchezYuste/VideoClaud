@@ -13,7 +13,7 @@ from pathlib import Path
 import numpy as np
 
 from . import medios
-from .comun import APP, FPS, Fallo, a_medias, acaba, aviso, corre, di, dos, en_lista, escribe, ffmpeg, huella, huella_archivo, lee, modelos, sitio
+from .comun import APP, FPS, Fallo, a_medias, acaba, aviso, corre, di, dos, en_lista, escribe, ffmpeg, huella, huella_archivo, lee, modelos, sitio, solo_uno
 
 _G, _R = "https://storage.googleapis.com/mediapipe-models", "https://github.com/danielgatis/rembg/releases/download/v0.0.0"
 MODELOS = {  # todos Apache-2.0: se pueden usar en algo de pago
@@ -61,21 +61,28 @@ def _tmp() -> Path:
 
 
 def caras(ruta: Path) -> list[list]:
-    """[[t, [[x, y, alto, ancho, seguridad], …]], …], cinco veces por segundo. Medidas de 0 a 1 sobre el clip."""
-    s = sitio().trabajo / "vistas" / f"caras_{ruta.stem}_{huella(1, huella_archivo(ruta))}.json"
+    """[[t, [[x, y, alto, ancho, seguridad], …]], …], cinco veces por segundo (menos si dura mucho). Medidas de 0 a 1 sobre el clip."""
+    s = sitio().trabajo / "vistas" / f"caras_{ruta.stem}_{huella(2, huella_archivo(ruta))}.json"
     if not s.exists():
-        modelo("blaze_face_full_range.tflite")
-        d = _tmp()
-        try:
-            v = 1 if medios.es_foto(ruta) else 5
-            ffmpeg("-i", medios.derecha(ruta), "-vf", f"fps={v},scale='if(gt(iw,ih),960,-2)':'if(gt(iw,ih),-2,960)':{medios.EN_JPG}", "-q:v", 4, d / "%05d.jpg")
-            _node("caras", {"carpeta": str(d), "salida": str(d) + ".sale.json"})
-            r = lee(Path(str(d) + ".sale.json"))
-            escribe(s, [[round((int(f[:5]) - 1) / v, 2), c] for f, c in sorted(r.items())])
-        finally:
-            shutil.rmtree(d, ignore_errors=True)
-            Path(str(d) + ".sale.json").unlink(missing_ok=True)
+        with solo_uno(s):
+            if not s.exists():
+                _caras(ruta, s)
     return lee(s)
+
+
+def _caras(ruta: Path, s: Path) -> None:
+    modelo("blaze_face_full_range.tflite")
+    d = _tmp()
+    try:
+        dura = medios.datos(ruta)["dura"]
+        v = 1 if medios.es_foto(ruta) or dura > 1800 else 2 if dura > 600 else 5  # de una charla de una hora no hacen falta 18.000 fotogramas
+        ffmpeg("-i", medios.derecha(ruta), "-vf", f"fps={v}:start_time=0,scale='if(gt(iw,ih),960,-2)':'if(gt(iw,ih),-2,960)':{medios.EN_JPG}", "-q:v", 4, d / "%05d.jpg")
+        _node("caras", {"carpeta": str(d), "salida": str(d) + ".sale.json"})
+        r = lee(Path(str(d) + ".sale.json"))
+        escribe(s, [[round((int(f[:5]) - 1) / v, 2), c] for f, c in sorted(r.items())])
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+        Path(str(d) + ".sale.json").unlink(missing_ok=True)
 
 
 def personas(ruta: Path) -> list[dict]:
@@ -149,8 +156,14 @@ def pista(ruta: Path, cual: int | None = None) -> list[list]:
 
 def mascara(video: Path, tramos: list[tuple[int, int]], sale: Path, fino: bool = True) -> Path:
     """Un vídeo en gris, del largo de `video`, con la silueta de la persona en los fotogramas de `tramos` y negro en el resto."""
-    if sale.exists():
-        return sale
+    if not sale.exists():
+        with solo_uno(sale):
+            if not sale.exists():
+                _mascara(video, tramos, sale, fino)
+    return sale
+
+
+def _mascara(video: Path, tramos: list[tuple[int, int]], sale: Path, fino: bool) -> None:
     modelo("selfie_multiclass_256x256.tflite" if fino else "selfie_segmenter.tflite")
     d, m = _tmp(), _tmp()
     try:
@@ -186,7 +199,6 @@ def mascara(video: Path, tramos: list[tuple[int, int]], sale: Path, fino: bool =
     finally:
         shutil.rmtree(d, ignore_errors=True)
         shutil.rmtree(m, ignore_errors=True)
-    return sale
 
 
 def cuadros(video: Path, tramos: list[tuple[int, int]], d: Path, filtro: str = "", calidad: int = 2, suma: int = 0) -> None:
@@ -229,10 +241,16 @@ def silueta_parada(video: Path, t: float) -> Path | None:
     """La silueta de un fotograma suelto, en gris y con el tamaño del original. Al ser uno solo da tiempo a hacerla mucho mejor que en
     movimiento. Nada si lo que destaca en la imagen no es la persona."""
     s = sitio().trabajo / "vistas" / f"parada_{video.stem}_{huella(1, huella_archivo(video), round(t, 3))}.png"
-    if s.exists():
-        return s if s.stat().st_size > 200 else None
-    if not sabe_recortar():
-        return None
+    if not s.exists():
+        if not sabe_recortar():
+            return None
+        with solo_uno(s):
+            if not s.exists():
+                _parada(video, t, s)
+    return s if s.stat().st_size > 200 else None
+
+
+def _parada(video: Path, t: float, s: Path) -> None:
     from PIL import Image
     d, m = _tmp(), _tmp()
     try:
@@ -246,11 +264,10 @@ def silueta_parada(video: Path, t: float) -> Path | None:
         s.parent.mkdir(parents=True, exist_ok=True)
         if (gente & figura).sum() < 0.6 * max(1, gente.sum()) or figura.sum() > 2.2 * max(1, gente.sum()):
             s.write_bytes(b"")
-            return None
+            return
         tmp = a_medias(s)
         a.convert("RGB").save(tmp)
         acaba(tmp, s)
-        return s
     finally:
         shutil.rmtree(d, ignore_errors=True)
         shutil.rmtree(m, ignore_errors=True)
@@ -294,7 +311,7 @@ def capas(ruta: Path, t: float | None = None) -> dict | None:
     ruta = medios.derecha(ruta)
     base = sitio().trabajo / "vistas" / f"capas_{ruta.stem}_{huella(3, huella_archivo(ruta), *([] if t is None else [round(t, 3)]))}"
     fin, fondo, figura = (Path(f"{base}{x}") for x in (".json", "_fondo.jpg", "_figura.png"))
-    with _cerrojo:  # de una en una: cada recorte ocupa un buen trozo de memoria
+    with _cerrojo, solo_uno(fin):  # de una en una: cada recorte ocupa un buen trozo de memoria
         if (d := lee(fin)) is None or d["vale"] and not (fondo.exists() and figura.exists()):
             if not sabe_recortar():
                 return None
@@ -344,6 +361,11 @@ def recorte(ruta: Path) -> Path:
     s = sitio().trabajo / "vistas" / f"recorte_{ruta.stem}_{huella(2, huella_archivo(ruta))}.png"
     if s.exists():
         return s
+    with solo_uno(s):
+        return s if s.exists() else _recorte(ruta, s)
+
+
+def _recorte(ruta: Path, s: Path) -> Path:
     from PIL import Image
     with Image.open(medios.derecha(ruta)) as im:
         if im.mode in ("RGBA", "LA", "PA") and im.convert("RGBA").getextrema()[3][0] < 250:

@@ -18,9 +18,9 @@ from pathlib import Path
 import numpy as np
 
 from . import medios
-from .comun import Fallo, baja_paquete, corre, dos, escribe, huella, huella_archivo, lee, modelos, sitio
+from .comun import Fallo, baja_paquete, corre, dos, escribe, huella, huella_archivo, lee, modelos, sitio, solo_uno
 
-VERSION = 3
+VERSION = 4
 BASE = "https://github.com/k2-fsa/sherpa-onnx/releases/download/"
 PARTES = "sherpa-onnx-pyannote-segmentation-3-0"
 VOCES = "3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx"
@@ -61,6 +61,12 @@ def _turnos(ruta: str, _huella: str, cuantos: int) -> list:
     f = sitio().trabajo / "quien" / f"{huella(_huella)}_{cuantos}_{VERSION}.json"
     if (d := lee(f)) is not None:
         return d
+    with solo_uno(f):
+        d = lee(f)
+        return _reparte(ruta, cuantos, f) if d is None else d
+
+
+def _reparte(ruta: str, cuantos: int, f: Path) -> list:
     x = medios.sonido(Path(ruta), sr=SR, canales=1).reshape(-1)
     if len(x) < SR:
         return []

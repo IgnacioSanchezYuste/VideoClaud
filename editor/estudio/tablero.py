@@ -16,7 +16,7 @@ from urllib.parse import quote
 import numpy as np
 
 from nucleo import canal, charla, entrega, habla, medios, montar, texto, toques, vistas
-from nucleo.comun import AUDIO, FIGURA, FORMATOS, Fallo, a_medias, abrevia, acaba, calla, carpeta, carpetas, clips, codigo_de, de_url, di, dos, escribe, ffmpeg, figuras, huella, huella_archivo, lee, sitio, url, vale
+from nucleo.comun import AUDIO, FIGURA, FORMATOS, Fallo, a_medias, abrevia, acaba, calla, carpeta, carpetas, clips, codigo_de, de_url, di, dos, escribe, ffmpeg, figuras, huella, huella_archivo, lee, sitio, solo_uno, url, vale
 
 pesado = threading.RLock()  # ffmpeg, la transcripción y las caras, de uno en uno
 PLANO = re.compile(r"p(\d+)_")
@@ -43,7 +43,7 @@ def tablero() -> list[dict]:
         hechos = {de_que_plano(x) for x in mios} - {None}
         final = s.publicar / d.name / f"{c}.mp4"
         portada = next((p for p in (final.with_name("portada.jpg"), s.obra(c) / "asoma.jpg") if p.exists()), None)
-        salen.append({"id": c, "titulo": f["titulo"], "tipo": f["tipo"], "estado": canal.estado(c, pub), "creado": f.get("creado", ""), "version_de": f.get("version_de"), "que": f.get("que"), "dia": f.get("dia"), "clips": len(mios),
+        salen.append({"id": c, "titulo": f["titulo"], "tipo": f["tipo"], "estado": canal.estado(c, pub), "creado": f.get("creado", ""), "version_de": f.get("version_de"), "sale_de": (f.get("sale_de") or {}).get("video"), "que": f.get("que"), "dia": f.get("dia"), "clips": len(mios),
                       "mini": f"/api/mini?ruta={quote(url(se_ven[0]))}" if se_ven and not portada else None, "planos": len(pide), "hechos": len(hechos & set(pide)), "espera": f.get("espera"), "gancho": str(g.get("gancho") or f["encargo"].get("gancho") or "").replace("*", "")[:90], "montaje": (d / "montaje.json").exists(),
                       "propuestas": (d / "propuestas.json").exists() and not f["encargo"].get("propuesta"), "portada": web(portada) if portada else None, "final": web(final), "estilo": f["encargo"].get("estilo"), "formato": f["encargo"].get("formato"),
                       "redes": pub.get(c, {}).get("redes", {}), "notas": len([n for n in lee(d / "notas.json", []) if not n.get("hecha")])})
@@ -81,7 +81,7 @@ def lista_clips(c: str) -> list[dict]:
             d = medios.datos(f) if not medios.es_foto(f) else {"dura": 0, "video": True}
         except Fallo:
             d = {"dura": 0, "roto": True}
-        x = lee(sitio().trabajo / "transcripciones" / f"{f.parent.name}_{f.stem}.json")
+        x = lee(texto.guardado(f))
         salen.append({"nombre": f.name, "ruta": url(f), "dura": d.get("dura", 0), "foto": medios.es_foto(f), "sonido": not d.get("video", True) and not medios.es_foto(f), "roto": d.get("roto", False), "plano": de_que_plano(f), "tam": f.stat().st_size,
                       "ancho": d.get("ancho"), "alto": d.get("alto"), "mio": f.resolve().is_relative_to(propia), "oido": x is not None, "dice": " ".join(w["t"] for w in (x or {}).get("palabras", []))[:220], "credito": (creditos.get(f.name) or {}).get("credito")})
     return salen
@@ -98,19 +98,29 @@ def mini(p: Path, t: float | None = None, ancho: int = 280) -> Path:
     return s
 
 
-def ligero(p: Path) -> Path:
-    """Una copia pequeña que cualquier navegador sabe abrir (los móviles graban en formatos que Windows no trae)."""
-    s = sitio().trabajo / "minis" / f"{huella(huella_archivo(p), str(p))}.mp4"
+def ligero(p: Path, de: float | None = None, a: float | None = None) -> Path:
+    """Una copia pequeña que cualquier navegador sabe abrir (los móviles graban en formatos que Windows no trae). Con `de` y `a`, solo ese rato.
+    Uno muy largo que ya se abre tal cual no se copia: serían minutos esperando."""
+    d = medios.datos(p)
+    if de is None and d["dura"] > 600 and (d.get("codec") in ("h264", "vp8", "vp9", "av1") and d.get("pix") in ("yuv420p", "yuvj420p") and p.suffix.lower() in (".mp4", ".m4v", ".webm") if d.get("video") else p.suffix.lower() in (".mp3", ".m4a", ".wav", ".ogg")):
+        return p
+    s = sitio().trabajo / "minis" / f"{huella(huella_archivo(p), str(p), *([] if de is None else [round(de, 2), round(a, 2)]))}.mp4"
     if not s.exists():
         s.parent.mkdir(parents=True, exist_ok=True)
-        tmp, d = a_medias(s), medios.datos(p)
-        if not d.get("video"):
-            ffmpeg("-i", p, "-vn", "-c:a", "aac", "-b:a", "128k", tmp)
-        else:
-            ffmpeg("-i", p, "-vf", f"{','.join(medios.colores(p))},scale=w='if(gt(iw,ih),-2,480)':h='if(gt(iw,ih),480,-2)',format=yuv420p", "-r", 30, "-c:v", "libx264", "-preset", "veryfast", "-crf", 26, "-g", 15,
-                   *medios.EN_HD, "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", tmp)
-        acaba(tmp, s)
+        with solo_uno(s):
+            if not s.exists():
+                _ligero(p, d, s, ["-ss", f"{de:.3f}", "-t", f"{a - de:.3f}"] if de is not None else [])
     return s
+
+
+def _ligero(p: Path, d: dict, s: Path, rato: list) -> None:
+    tmp = a_medias(s)
+    if not d.get("video"):
+        ffmpeg(*rato, "-i", p, "-vn", "-af", medios.EN_HORA, "-c:a", "aac", "-b:a", "128k", tmp)
+    else:
+        ffmpeg(*rato, "-i", p, *(["-af", medios.EN_HORA] if d["audio"] else []), "-vf", f"{','.join(medios.colores(p))},scale=w='if(gt(iw,ih),-2,480)':h='if(gt(iw,ih),480,-2)',format=yuv420p", "-r", 30, "-c:v", "libx264", "-preset", "veryfast", "-crf", 26, "-g", 15,
+               *medios.EN_HD, "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", tmp)
+    acaba(tmp, s)
 
 
 class Ayudante:
@@ -164,7 +174,7 @@ class Ayudante:
                 if d.get("audio") and (texto_listo() or not self.cola.qsize()):
                     self._dice(c, f, "escucha")
                     texto.transcribe(f)
-                if d.get("video") and not medios.es_foto(f):
+                if d.get("video") and not medios.es_foto(f) and not (canal.ficha(c)["tipo"] == "largo" and d["dura"] > 300):  # de uno largo se eligen los trozos por lo que se dice; cada corto se mira luego
                     self._dice(c, f, "analiza")
                     vistas.analiza(f)
                     ligero(f)
@@ -461,7 +471,7 @@ def convierte(tmp: Path, sale: Path) -> Path:
     orden = ["ffmpeg", "-v", "error", "-y", "-i", tmp]
     orden += ["-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p", "-r", "30", "-c:v", "libx264", "-preset", "veryfast", "-crf", "15"] if v else ["-vn"]
     medio = a_medias(sale)
-    p = calla([*orden, "-af", "aresample=async=1:first_pts=0", "-c:a", "aac", "-b:a", "256k", medio])
+    p = calla([*orden, "-af", medios.EN_HORA, "-c:a", "aac", "-b:a", "256k", medio])
     if p.returncode:
         raise Fallo(dos("La grabación no se ha podido leer", "The recording could not be read"))
     acaba(medio, sale)

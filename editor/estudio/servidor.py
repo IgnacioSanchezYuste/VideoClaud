@@ -361,7 +361,9 @@ def _candidatos(p, v):
     f = max((x for x in clips(c) if x.suffix.lower() in comun.VIDEO), key=lambda x: x.stat().st_size, default=None)
     if not f:
         raise Fallo(dos("Sube antes el vídeo largo", "Upload the long video first"))
-    return {"clip": f.name, "ruta": url(f), "trozos": largo.candidatos(f)}
+    ya = [x for d in carpetas() if (x := canal.ficha(d.name).get("sale_de") or {}).get("video") == c]
+    trozos = [dict(t, ya=any(min(t["a"], x["a"]) - max(t["de"], x["de"]) > 0.6 * (t["a"] - t["de"]) for x in ya)) for t in largo.candidatos(f)]
+    return {"clip": f.name, "ruta": url(f), "trozos": trozos}
 
 
 @ruta("GET", "/api/archivo")
@@ -384,7 +386,7 @@ def _figura(p, v):
 
 @ruta("GET", "/api/ligero")
 def _ligero(p):
-    return p.archivo(tablero.ligero(tablero.ruta_clip(p.q["ruta"])), True)
+    return p.archivo(tablero.ligero(tablero.ruta_clip(p.q["ruta"]), *(float(p.q[k]) for k in ("de", "a") if p.q.get("a"))), True)
 
 
 # -- canal, marca y ordenador
@@ -1023,6 +1025,7 @@ class Peticion(BaseHTTPRequestHandler):
 # ---------------------------------------------------------------- el móvil
 class _Callado(ThreadingHTTPServer):
     daemon_threads = True
+    allow_reuse_address = os.name != "nt"  # en Windows dejaría abrir dos a la vez en la misma puerta
 
     def handle_error(self, request, client_address):
         if not isinstance(sys.exc_info()[1], OSError):  # que el navegador corte una descarga es lo normal
@@ -1065,7 +1068,7 @@ class Movil(Peticion):
             t = tablero.tablero()
             grabar = []
             for v in t:
-                if v["estado"] in ("idea", "guion", "grabado") or (v["estado"] == "montando" and v["planos"] > v["hechos"]):
+                if v["estado"] in ("idea", "guion", "grabado") or (v["estado"] == "montando" and v["planos"] > v["hechos"]) or v["id"] == self.q.get("video"):
                     g = canal.guion(v["id"])
                     hechos = [x["plano"] for x in tablero.lista_clips(v["id"])]
                     grabar.append({k: v[k] for k in ("id", "titulo", "clips", "espera")} | {k: g.get(k) for k in ("necesita", "donde", "ojo")} | {"planos": [{"n": i, "clips": hechos.count(i), **{k: x.get(k) for k in ("ve", "dice", "consejo", "tipo", "segundos")}} for i, x in enumerate(g.get("planos", []), 1) if x.get("tipo") != "dibujo"]})
@@ -1085,7 +1088,13 @@ class Movil(Peticion):
         c = codigo_de(self.q["video"])
         f = self.guarda_clip(c, self.q["nombre"], self.q.get("plano"))
         E_.ayudante.pon(c, f)
-        E_.cola.dice("aviso", dos(f"Ha llegado un clip del móvil para {c}", f"A clip has arrived from your phone for {c}") + (dos(f", plano {self.q['plano']}", f", shot {self.q['plano']}") if self.q.get("plano") else "") + ".", video=c)
+        u, que = E_.cola.charla[-1] if E_.cola.charla else {}, canal.ficha(c)["titulo"]
+        if u.get("movil") == c and time.time() - u["cuando"] < 1800:  # de veinte clips seguidos, un solo aviso
+            n = u["n"] + 1
+            E_.cola.corrige(u, n=n, texto=dos(f"Han llegado {n} clips del móvil para «{que}».", f"{n} clips have arrived from your phone for “{que}”."))
+        else:
+            plano = dos(f", plano {self.q['plano']}", f", shot {self.q['plano']}") if self.q.get("plano") else ""
+            E_.cola.dice("aviso", dos(f"Ha llegado un clip del móvil para «{que}»", f"A clip has arrived from your phone for “{que}”") + plano + ".", video=c, movil=c, n=1)
         self.manda({"nombre": f.name})
 
 
@@ -1093,11 +1102,18 @@ def enciende_movil() -> dict:
     if not E_.movil:
         llave = ajustes_ordenador().get("llave_movil") or secrets.token_urlsafe(18)
         canal.ajusta_ordenador(llave_movil=llave)
-        s = _Callado(("0.0.0.0", PUERTO + 1), Movil)
+        for n in range(1, 30):  # la puerta de al lado; si la tiene cogida otro programa, la siguiente
+            try:
+                s = _Callado(("0.0.0.0", PUERTO + n), Movil)
+                break
+            except OSError:
+                continue
+        else:
+            raise Fallo(dos("No encuentro por dónde conectar el móvil: reinicia el ordenador y prueba otra vez.", "Can't find a way to connect your phone: restart your computer and try again."))
         s.llave = llave
         threading.Thread(target=s.serve_forever, daemon=True).start()
         E_.movil = s
-    return {"url": f"http://{ip_local()}:{PUERTO + 1}/m/{E_.movil.llave}/"}
+    return {"url": f"http://{ip_local()}:{E_.movil.server_address[1]}/m/{E_.movil.llave}/"}
 
 
 # ---------------------------------------------------------------- abrir
@@ -1139,17 +1155,15 @@ def abre(callado: bool = False, puerto: int | None = None) -> None:
             ruta(metodo, patron)(f)
     u = f"http://127.0.0.1:{PUERTO}/"
 
-    class Servidor(_Callado):
-        allow_reuse_address = os.name != "nt"  # en Windows dejaría abrir dos a la vez
     try:
-        s = Servidor(("127.0.0.1", PUERTO), Peticion)
+        s = _Callado(("127.0.0.1", PUERTO), Peticion)
     except OSError:
         di(dos("Ya está abierta.", "It's already open."))
         if not callado:
             abre_ventana(u)
         return
     try:  # «localhost» puede ir por IPv6
-        class Seis(Servidor):
+        class Seis(_Callado):
             address_family = socket.AF_INET6
         threading.Thread(target=Seis(("::1", PUERTO), Peticion).serve_forever, daemon=True).start()
     except OSError:
