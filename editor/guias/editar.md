@@ -21,7 +21,7 @@ Antes de un solo gráfico, que se entienda con los ojos cerrados.
 - Respeta el orden de la historia. Si adelantas un trozo, que se note que vuelves atrás. En una conversación, cada respuesta va detrás de su pregunta.
 - Deja solo lo que hace avanzar la idea. Si quitas una frase y se entiende igual, estaba de más. Si al quitarla ya no se sabe de quién se habla, vuelve a ponerla.
 - De lo repetido, la última toma suele ser la buena; elige por energía, no por perfección.
-- Corta pegado a la palabra: 2 o 3 fotogramas antes y 4 o 5 después. Las respiraciones se quitan, menos una: la de antes del momento.
+- Corta pegado a la palabra: 2 o 3 fotogramas antes y 4 o 5 después. El sonido se ajusta solo al hueco entre palabras, así que ninguna se queda a medias. Las respiraciones se quitan, menos una: la de antes del momento.
 - Cada 4 o 5 segundos tiene que abrirse una duda o cerrarse otra. Si hay un tramo en el que no pasa nada de eso, está muerto: acórtalo, no lo decores.
 
 `vc borrador V001` ya te deja un primer corte limpio. Úsalo para ganar tiempo, no como resultado.
@@ -34,6 +34,8 @@ Por cada frase, pregúntate en este orden:
 
 Y entonces:
 - Cada imagen contesta a «¿por qué veo esto?» con lo que se está oyendo en ese segundo. Si no, fuera, por bonita que sea: nada despista más que un plano que no viene a cuento.
+- Si se explica cómo se hace algo, un paso por imagen y, en cada una, un `rotulo` corto que siga la frase: «En la Tierra la cocinan…», «…y le quitan el agua», «Arriba se la vuelven a echar». Así se entiende hasta sin sonido.
+- Lo que cuesta distinguir, se señala: una `flecha` a eso, una vez. Si hay que explicar qué es lo que se ve, sobra o necesita su cartel.
 - Primero el conjunto, luego el detalle. Si hablan dos, que se los vea a los dos (o a cada uno, con su nombre) antes de acercarte a nada.
 - Lo que se ve se adelanta un pelo a lo que se oye (`adelanta`): la imagen llega, la palabra la confirma.
 - El corte seco es lo normal. Las transiciones son para cambiar de sitio, de tiempo o de parte.

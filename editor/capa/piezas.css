@@ -33,7 +33,7 @@
 .sub { text-align: center; font: 800 62px/1.12 var(--texto); letter-spacing: -.02em; color: var(--tinta) } .sub .w { display: inline-block }
 .sub.sobre-video { color: #fff } .sub.sobre-video .w { text-shadow: 0 0 .05em rgba(0,0,0,.62), 0 .03em .13em rgba(0,0,0,.62), 0 .07em .42em rgba(0,0,0,.55), 0 0 1em rgba(0,0,0,.36) } .sub.sobre-claro { color: var(--c-negro) } .sub.sobre-todo .w { -webkit-text-stroke: .16em rgba(0,0,0,.82); paint-order: stroke fill } .sub.sobre-oscuro { color: #fff }
 /* Encima de algo claro (un plato, un papel, el cielo) la letra blanca lleva un contorno fino, más marcado cuanta más luz */
-.sub.con-luz.sobre-video .w:not(.con-fondo) { -webkit-text-stroke: calc(.03em + var(--luz) * .055em) rgba(0,0,0,calc(.4 + var(--luz) * .35)); paint-order: stroke fill; text-shadow: 0 0 .06em rgba(0,0,0,.7), 0 .03em .16em rgba(0,0,0,.7), 0 .07em .48em rgba(0,0,0,.62), 0 0 1.1em rgba(0,0,0,.45) }
+.sub.con-luz.sobre-video:not(.sub-caja) .w:not(.con-fondo), .sub-caja.con-luz.sobre-video .w:not(.con-fondo, .activa) { -webkit-text-stroke: calc(.03em + var(--luz) * .055em) rgba(0,0,0,calc(.4 + var(--luz) * .35)); paint-order: stroke fill; text-shadow: 0 0 .06em rgba(0,0,0,.7), 0 .03em .16em rgba(0,0,0,.7), 0 .07em .48em rgba(0,0,0,.62), 0 0 1.1em rgba(0,0,0,.45) }
 .sub .clave { color: var(--acento) } .sub.sobre-claro .clave { color: var(--c-acento-papel) } .sub-palabras .w { opacity: .55 } .sub-palabras .activa, .sub-palabras .dicha { opacity: 1 }
 .sub-caja .w { padding: 0 .16em; margin: 0 -.05em; border-radius: .2em } .sub-caja .activa { background: var(--acento); color: var(--sobre) !important; text-shadow: none !important }
 .sub-bloque .li { white-space: nowrap } .sub-bloque .li.clave { font-size: 1.9em; line-height: 1 }

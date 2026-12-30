@@ -399,6 +399,7 @@ FLOJAS["*"] = set().union(*FLOJAS.values())
 # Y una frase larga se parte mejor justo antes de una de estas
 ENLACES = {"es": set("y e o u ni pero sino porque pues que cuando si aunque como donde mientras para hasta desde".split()), "en": set("and or nor but because that when if although though while where which who so than until since".split())}
 ENLACES["*"] = set().union(*ENLACES.values())
+AYUDAN = set("ha han hemos son era eran fue fueron está están estaba been have had will would can could should do does did".split())  # tras un verbo así se puede cortar
 SUMAN = {"y", "e", "o", "u", "ni", "and", "or", "nor"}  # estas también van bien por dentro: «tenedor o cuchillo»
 ABREN = set("pero sino porque pues cuando si aunque mientras but because when if although though while".split())  # y estas abren otra frase
 
@@ -417,7 +418,7 @@ def agrupa(palabras: list[dict], claves: set[str], quien: str | None, tope: int 
         if len(g) > 1 and (len(g) > tope or largo > letras + (0 if enteras else 2)):
             return 1e6
         k = 1 + 0.5 * (1 - largo / letras) ** 2 + 0.5 * max(0, largo - letras) * (not enteras)  # por una letra más no se separa «los | hornos» + (0.1 if enteras else 1.1) * sum(w["t"][-1] in ",;:" for w in g[:-1])
-        k += 2.5 * (not ultimo and _limpia(g[-1]["t"]).lower() in flojas | enlaces)
+        k += (1.0 if (u := _limpia(g[-1]["t"]).lower()) in AYUDAN else 2.5 * (u in flojas or u in enlaces)) * (not ultimo)
         fuerte = [bool(w.get("clave")) or _plana(w["t"]) in claves for w in g]
         k += (2 if largo < 5 else 0.1 if fuerte[0] else 0.5) * (len(g) == 1 and tope > 1)
         if not enteras:  # detrás de la palabra grande no empieza otra frase: «ORINAS y ahora» no se entiende, «ORINAS | y ahora» sí

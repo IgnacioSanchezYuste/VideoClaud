@@ -29,12 +29,17 @@ La vista previa de la app es **la misma página** que el paso 3 con el vídeo li
 
 ## Decisiones que conviene conocer
 - **El texto pasa por detrás de la persona de verdad**: se saca su silueta en cada fotograma. El título busca solo la altura a la que se lee y, si la cabeza toca el borde, se inventa techo por encima (`encuadre.aire`).
+- **Los subtítulos se parten como se leen** (`montar.agrupa`): de todas las formas de trocear una frase se queda con la que no deja un «y» o un «los» colgando, y las palabras de enlace aparecen junto a la que les da sentido.
+- **La voz se corta en el silencio** (`mezcla._corte`): la imagen cambia donde diga el montaje y el sonido, en el punto más callado entre dos palabras.
 - **La cámara es un cálculo por fotograma** (`camara.py`), no un filtro de zoom: no va a saltos y sabe seguir una cara. Lo mismo se usa para pegar piezas a ella (`"sigue": "cara"`).
 - **Un clip de móvil entra bien venga como venga**: los HDR de iPhone y Android pasan por una tabla de color propia (`medios.py`) y el temblor lo quita `pulso.py`, que mide cuánto se mueve la imagen entera. Los dos son nuestros porque el ffmpeg de Mac ya no trae los suyos.
 - **Las piezas son módulos sueltos**: `{ tipo(e, ctx) { return { n, d, pinta(t) } } }`. Se dibujan según el segundo, sin animaciones de CSS, para que cada fotograma salga siempre igual. Una hecha a medida es un archivo en la carpeta del vídeo.
 - **Las conversaciones se montan con lo que se oye y lo que se ve**: `juntos.py` cuadra cámaras y micros comparando su sonido (al milisegundo, y sin confundir dos tomas), `quien.py` separa las voces y las casa con las caras mirando qué boca se mueve, y `charla.py` reparte los planos.
 - **La música se compone** a partir de instrumentos grabados y sintetizadores propios: se sabe dónde cae cada golpe y por eso los cortes van con ella.
 - **Lo que se puede poner está escrito en un solo sitio**, `capa/piezas/catalogo.json`: de ahí salen los formularios de la app, la ayuda de `vc piezas` y los avisos cuando un campo está mal.
+
+## El nombre
+El nombre que se ve, la versión y el repositorio del que se actualiza están en `editor/producto.json`. Si le añades `"contacto"` (una web o un correo), el programa se presenta con él al buscar en Wikimedia Commons, que entonces deja hacer más búsquedas.
 
 ## La IA
 La app lanza el Claude Code que la persona tiene instalado, con su cuenta, sin tocarlo y sin ver sus claves. Le da el encargo (`estudio/encargo.md`), la ficha del canal y la del vídeo, y solo le deja usar `vc` y los archivos de ese canal. Trabaja en segundo plano y la app cuenta lo que hace en palabras normales. Puede hacer preguntas con botones. No puede publicar.

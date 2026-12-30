@@ -6,6 +6,13 @@ export const estado = { tablero: [], charla: [], cola: { trabajos: [] }, piloto:
 export const T = (es, en) => (estado.idioma === 'en' ? en : es)
 export const L = (x) => (typeof x === 'string' ? x : Array.isArray(x) ? T(x[0], x[1]) : x?.[estado.idioma] ?? x?.es ?? '')
 
+// Lo que no hay no se pinta, tampoco con las funciones del navegador: sin esto, un `x && h(…)` acaba escribiendo «false» o «undefined» en la página
+const hay = (x) => x !== null && x !== undefined && x !== false
+for (const k of ['append', 'prepend', 'replaceChildren']) {
+  const suya = Element.prototype[k]
+  Element.prototype[k] = function (...xs) { return suya.apply(this, xs.flat(4).filter(hay)) }
+}
+
 /** h('button.grande', {onclick}, 'texto', nodo…) */
 export function h(que, props, ...hijos) {
   const [tag, ...clases] = que.split('.')
@@ -20,7 +27,7 @@ export function h(que, props, ...hijos) {
     else if (k in n && !['list', 'form', 'width', 'height'].includes(k)) n[k] = v
     else n.setAttribute(k, v === true ? '' : v)
   }
-  for (const x of hijos.flat(4)) if (x !== null && x !== undefined && x !== false) n.append(x)
+  n.append(...hijos)
   return n
 }
 

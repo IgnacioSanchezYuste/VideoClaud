@@ -26,6 +26,8 @@ try {
   p.on('pageerror', (e) => errores.push(e.message)); p.on('console', (m) => m.type() === 'error' && !/favicon/.test(m.location().url) && errores.push(m.text().slice(0, 200) + ' ' + m.location().url))
   let nf = 0; const foto = (n) => fotos && p.screenshot({ path: path.join(fotos, `${String(++nf).padStart(2, '0')}-${n}.jpg`), type: 'jpeg', quality: 80 }).catch((e) => console.log(`  (sin foto de «${n}»: ${e.message.split('\n')[0]})`))
   const quieto = (ms = 350) => p.waitForTimeout(ms), acaba = async (f, s = 20) => { for (let i = 0; i < s * 5; i++) { if (await f()) return true; await quieto(200) } return false } // hay máquinas muy lentas
+  // Un `x && h(…)` mal puesto escribe «false» en la página
+  const basura = () => p.evaluate(() => { const t = [], w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); while (w.nextNode()) if (/^\s*(false|true|null)\s*$|undefined|NaN|\[object /.test(w.currentNode.data) && !w.currentNode.parentElement.closest('style,script')) t.push(w.currentNode.data.trim().slice(0, 60)); return t })
   const ve = async (r) => { await p.evaluate((r) => (location.hash = r), r); await quieto(900) }
   const libre = () => p.waitForFunction(() => !document.querySelector('.entrevista footer .pensando'), null, { timeout: 60000 })
   const sigue = async () => { await libre(); if (await p.locator('.entrevista').count()) await p.click('.entrevista footer .principal'); await quieto(300); await libre(); await quieto(150) }, titulo = () => p.locator('.paso h1').textContent()
@@ -101,10 +103,11 @@ try {
   const paginas = ['inicio', 'videos', 'ideas', 'resultados', 'marca', 'ajustes', 'video/V001/guion', 'video/V001/clips', 'video/V001/editar', 'video/V001/publicar', 'nuevo/clips', 'nuevo/idea', 'nuevo/ia', 'nuevo/largo', 'nuevo/copia']
   const ancho = () => p.evaluate(() => { const m = document.scrollingElement, sobra = m.scrollWidth - innerWidth; return sobra > 1 ? `${sobra} px` : '' })
   for (const lang of ['es', 'en']) {
-    await api('ordenador', { idioma: lang }); await p.goto(U); await quieto(900); const raro = [], sale = []
+    await api('ordenador', { idioma: lang }); await p.goto(U); await quieto(900); const raro = [], sale = [], restos = []
     for (const r of paginas) {
       await p.setViewportSize({ width: 1500, height: 900 }); await ve('#/' + r); await quieto(500); await foto(`${lang}-${r.replace(/\W/g, '_')}`)
       if (r === 'video/V001/editar' && await p.locator('.bloque.pieza').count()) { await p.locator('.bloque.pieza').first().click(); await quieto(600); await p.evaluate(() => document.querySelectorAll('.dentro details').forEach((d) => (d.open = true))); await foto(`${lang}-pieza`) }
+      restos.push(...(await basura()).map((x) => `${r}: ${x}`))
       if (lang === 'en') raro.push(...(await p.evaluate(() => {
         const t = []; const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); while (w.nextNode()) if (w.currentNode.parentElement.offsetParent && !w.currentNode.parentElement.closest('style,script,.charla,.titulo-v')) t.push(w.currentNode.data)
         for (const x of document.querySelectorAll('[title],[placeholder],[aria-label]')) t.push(x.title, x.placeholder, x.getAttribute('aria-label'))
@@ -113,7 +116,7 @@ try {
       for (const w of [1024, 720]) { await p.setViewportSize({ width: w, height: 800 }); await quieto(200); const a = await ancho(); if (a) sale.push(`${r} a ${w}: ${a}`) }
       if (lang === 'es') await foto(`estrecho-${r.replace(/\W/g, '_')}`)
     }
-    ok(`páginas en ${lang}`, !errores.length, errores.splice(0).slice(0, 4).join(' | ')); ok(`nada se sale por un lado (${lang})`, !sale.length, sale.join(', '))
+    ok(`páginas en ${lang}`, !errores.length, errores.splice(0).slice(0, 4).join(' | ')); ok(`nada se sale por un lado (${lang})`, !sale.length, sale.join(', ')); ok(`ni restos del programa a la vista (${lang})`, !restos.length, restos.slice(0, 8).join(' | '))
     if (lang === 'en') ok('nada sin traducir', !raro.length, [...new Set(raro)].slice(0, 25).join(' | '))
   }
 
