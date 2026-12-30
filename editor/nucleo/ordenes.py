@@ -480,7 +480,9 @@ def hoja_archivo(rs: list[dict]) -> Path:
                 im.thumbnail((300, 220))
                 return im
         except (OSError, ValueError, TypeError):
-            return Image.new("RGB", (300, 220), "#333")
+            im = Image.new("RGB", (300, 220), "#333")
+            ImageDraw.Draw(im).text((150, 110), dos("No se ha podido ver", "Could not be loaded"), font=letra(22), fill="#ddd", anchor="mm")
+            return im
     with ThreadPoolExecutor(6) as ex:
         ims = list(ex.map(una, rs))
     hoja = Image.new("RGB", (5 * 306, -(-len(ims) // 5) * 252), "#141416")
