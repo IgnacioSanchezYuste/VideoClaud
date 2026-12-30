@@ -10,8 +10,8 @@ VideoClaud es una app para tu ordenador que edita vídeos con IA. No pone la pla
 ## Empezar
 1. Descarga el proyecto (botón verde **Code → Download ZIP**) y descomprímelo donde se vaya a quedar.
 2. Haz doble clic:
-   - **Windows:** `VideoClaud.cmd`
-   - **Mac:** `VideoClaud.command` (la primera vez, clic derecho → Abrir)
+   - **Windows:** `VideoClaud.cmd`. Si sale un aviso azul: *Más información → Ejecutar de todas formas*.
+   - **Mac:** `VideoClaud.command`. La primera vez no te deja: ve a *Ajustes del Sistema → Privacidad y seguridad*, baja hasta el final y pulsa *Abrir igualmente*.
    - **Linux:** `./VideoClaud.command`
 3. La primera vez instala lo que falte y tarda unos minutos. Luego se abre la app y te va preguntando.
 
@@ -23,7 +23,7 @@ Hace falta una cuenta de Claude (suscripción o clave de API): la IA que edita e
 - **Entiende lo que se dice** y corta silencios, muletillas y tomas repetidas. Puedes editar borrando palabras del texto.
 - **Junta varias cámaras y el micro aparte** por el sonido, sabe quién habla y pasa de una cara a otra él solo.
 - **Pone lo que hace falta:** títulos detrás de la persona, mapas que vuelan, gráficas, documentos, productos en 3D, 68 piezas en total. Y dibuja las que no existen.
-- **Tu producto en 3D:** suelta su modelo (`.glb` o `.stl`) y lo mueve en un plató, señala sus partes y le cambia el color mientras gira.
+- **Tu producto en 3D:** con soltar su modelo (`.glb` o `.stl`) ya tienes un vídeo. Lo mueve en un plató, señala sus partes y le cambia el color mientras gira.
 - **Música hecha para tu vídeo**, que sube, se calla y remata donde toca. Sin derechos que pagar.
 - **Vídeos sin grabar nada:** guion, voz, mapas y archivo libre.
 - **De un directo o un pódcast, varios cortos**, con su gancho y su título. Los eliges de una lista y cada uno queda como un vídeo aparte, para retocarlo.
@@ -62,8 +62,8 @@ VideoClaud is a desktop app that edits videos with AI. No tired templates: it as
 ### Getting started
 1. Download the project (green **Code → Download ZIP** button) and unzip it where it's going to live.
 2. Double-click:
-   - **Windows:** `VideoClaud.cmd`
-   - **Mac:** `VideoClaud.command` (the first time, right-click → Open)
+   - **Windows:** `VideoClaud.cmd`. If a blue warning shows up: *More info → Run anyway*.
+   - **Mac:** `VideoClaud.command`. The first time it gets blocked: go to *System Settings → Privacy & Security*, scroll to the bottom and click *Open Anyway*.
    - **Linux:** `./VideoClaud.command`
 3. The first time it installs whatever is missing, which takes a few minutes. Then the app opens and walks you through it, in English or Spanish.
 
@@ -75,7 +75,7 @@ You need a Claude account (subscription or API key): the AI that edits is the Cl
 - **Understands speech**, and removes silences, filler words and repeated takes. Edit by deleting words from the transcript.
 - **Lines up several cameras and a separate mic** by their sound, knows who is talking and cuts between faces on its own.
 - **Adds what the story needs:** titles behind the person, flying maps, charts, documents, 3D products, 68 building blocks in all. And it draws the ones that don't exist.
-- **Your product in 3D:** drop its model (`.glb` or `.stl`) and it moves through a studio, points out its parts and changes colour as it turns.
+- **Your product in 3D:** drop its model (`.glb` or `.stl`) and you have a video. It moves through a studio, points out its parts and changes colour as it turns.
 - **Music made for your video**, rising, stopping and landing where it should. No royalties.
 - **Videos without filming:** script, voice, maps and free archive footage.
 - **One stream or podcast, several shorts**, each with its hook and title. Pick them from a list; each becomes its own video, ready to tweak.
