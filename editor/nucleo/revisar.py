@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 
 from . import canal, estilos, habla, medios, sonido
-from .comun import FORMATOS, Fallo, carpeta, codigo_de, corre, di, dos, escribe, huella, lee, nombra, sitio
+from .comun import FORMATOS, Fallo, carpeta, codigo_de, corre, di, dos, escribe, lee, nombra, sello, sitio
 from .vistas import hoja_revision
 
 RAPIDAS = {"rotulo", "marca_agua", "barra", "fondo", "flecha", "foco", "icono", "pegatina", "logo", "marca", "confeti", "estallido"}
@@ -59,19 +59,41 @@ def curva(l: dict) -> list[float]:
     return sale
 
 
-def _oido(v: Path, l: dict) -> float | None:
-    """Cuánto de lo que se dice se entiende en la mezcla final, con música y efectos. De 0 a 1."""
-    raras = any(w.get("raro") for w in l.get("dicho", []))  # las que no son de ningún idioma no cuentan
-    debe = [habla.llana(w["t"]) for w in l.get("dicho", []) if not w.get("raro")]
-    if len(debe) < 6:
-        return None
-    from .texto import _palabras, SR as sr
-    from . import texto
-    x = medios.sonido(v, sr=sr, canales=1)[:, 0]
+def _al_oido(t: str) -> str:
+    """Más como suena que como se escribe, para no dar por mal entendida una palabra que solo cambia de letras."""
+    return re.sub(r"(.)\1+", r"\1", t.replace("qu", "c").replace("h", "").translate(str.maketrans("vzkqyw", "bscciu")))
+
+
+def _oido(v: Path, l: dict, idioma: str = "es") -> tuple[float | None, list[dict]]:
+    """Cuánto de lo que se dice se entiende en la mezcla final, con música y efectos (de 0 a 1), y las palabras que no: {t, dicho, oido}."""
+    from . import texto, voz
+    limpio = lambda s: s.strip(".,;:!?¡¿…«»\"' ")
+
+    def suelta(ws: list[dict]) -> list[tuple[str, dict]]:  # las cifras, en letras: «212» y «doscientos doce» son lo mismo
+        return [(p, w) for w in ws for p in map(habla.llana, voz.dilo(w.get("suena", w["t"]), idioma).split()) if p]
+
+    dichas = l.get("dicho", [])
+    raras = any(w.get("raro") for w in dichas)  # las que no son de ningún idioma no cuentan
+    a = suelta([w for w in dichas if not w.get("raro")])
+    if len(a) < 6:
+        return None, []
+    x, dic = medios.sonido(v, sr=texto.SR, canales=1)[:, 0], texto.diccionario()
     with texto._cerrojo:
-        oye = [habla.llana(w["t"]) for w in _palabras(x)]
-    s = difflib.SequenceMatcher(None, " ".join(debe), " ".join(oye), autojunk=False)
-    return sum(b.size for b in s.get_matching_blocks()) / len(" ".join(debe)) if raras else s.ratio()
+        oye = texto._palabras(x)
+    b = suelta([dict(w, t=dic.get(limpio(w["t"]).lower(), w["t"])) for w in oye])
+    igual, mal = 0, []
+    for que, i, j, m, n in difflib.SequenceMatcher(None, [p for p, _ in a], [p for p, _ in b], autojunk=False).get_opcodes():
+        s, o = "".join(p for p, _ in a[i:j]), "".join(p for p, _ in b[m:n])
+        if que == "equal":
+            igual += len(s)
+            continue
+        igual += sum(k.size for k in difflib.SequenceMatcher(None, s, o, autojunk=False).get_matching_blocks())
+        s, o = _al_oido(s), _al_oido(o)
+        if len(s) > 3 and difflib.SequenceMatcher(None, s, o, autojunk=False).ratio() < 0.6:
+            junta = lambda ps: limpio(" ".join(w["t"] for w in {id(w): w for _, w in ps}.values()))
+            mal.append({"t": round(a[i][1]["en"], 2), "dicho": junta(a[i:j]), "oido": junta(b[m:n])})
+    A, B = (sum(len(p) for p, _ in y) for y in (a, b))
+    return (igual / A if raras else 2 * igual / max(1, A + B)), mal
 
 
 def revisa(video: str, rapido: bool = False) -> dict:
@@ -111,9 +133,11 @@ def revisa(video: str, rapido: bool = False) -> dict:
         no(f"volumen {lufs:.1f} LUFS (tiene que rondar −14)", f"loudness {lufs:.1f} LUFS (should be around −14)")
     if pico > -0.5:
         no(f"pico de {pico:.1f} dB: puede saturar", f"peak at {pico:.1f} dB: it may clip")
-    entiende = None if rapido else _oido(v, l)
+    entiende, confuso = (None, []) if rapido else _oido(v, l, m.get("idioma") or canal.perfil().get("idioma", "es"))
     if entiende is not None and entiende < 0.82:
         no(f"solo se entiende el {entiende * 100:.0f} % de lo que se dice: baja la música o limpia la voz", f"only {entiende * 100:.0f}% of the speech is clear: lower the music or clean the voice")
+    for x in sorted(confuso, key=lambda x: -len(x["dicho"]))[:4]:
+        quizas(f"«{x['dicho']}» no se entiende" + (f": suena a «{x['oido']}»" if x["oido"] else ""), f"“{x['dicho']}” isn't clear" + (f": it sounds like “{x['oido']}”" if x["oido"] else ""), x["t"])
 
     # ---- La imagen
     s = corre(["ffmpeg", "-hide_banner", "-i", v, "-vf", "scale=270:-2,blackdetect=d=0.15:pix_th=0.03:pic_th=0.995,freezedetect=n=-62dB:d=1.6", "-an", "-f", "null", "-"]).stderr.decode("utf-8", "replace")
@@ -210,7 +234,7 @@ def revisa(video: str, rapido: bool = False) -> dict:
     # Una nota orientativa: lo que falla pesa, lo dudoso menos, y los valles de atención también
     valles = sum(x < 0.16 for x in c[1:-2]) / max(1, len(c))
     r = {"ok": not mal, "mal": mal, "ojo": ojo, "curva": c, "hojas": [str(h) for h in hojas], "lufs": round(lufs, 1), "pico": round(pico, 1), "dura": round(total, 2), "entiende": round(entiende, 2) if entiende is not None else None,
-         "nota": max(5, round(100 - 16 * len(mal) - 4 * len(ojo) - 45 * valles)), "rapido": rapido, "de": huella(m)}
+         "nota": max(5, round(100 - 16 * len(mal) - 4 * len(ojo) - 45 * valles)), "rapido": rapido, "de": sello(m)}
     escribe(obra / "revision.json", r)
     return r
 

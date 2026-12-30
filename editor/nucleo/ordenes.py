@@ -9,7 +9,7 @@ import sys
 import time
 from pathlib import Path
 
-from .comun import APP, FORMATOS, Fallo, avance, busca, calla, carpeta, clips, codigo_de, di, dos, escribe, extension, huella, lee, nombra, sitio, usa
+from .comun import APP, FORMATOS, Fallo, avance, aviso, busca, calla, carpeta, clips, codigo_de, di, dos, escribe, extension, huella, lee, nombra, sitio, usa
 
 
 # ---------------------------------------------------------------- lo que hace falta tener instalado
@@ -49,7 +49,11 @@ def preparar(baja: bool = True) -> int:
 def comprobar(video: str) -> None:
     """La línea de tiempo en texto: qué hay en cada segundo. Falla si algo del montaje está mal, sin renderizar nada."""
     from . import habla, mezcla, montar
-    c = montar.compone(video)
+    mal = mal_escrito(video)
+    try:
+        c = montar.compone(video)
+    except Fallo as f:
+        raise Fallo("\n  ".join(["Hay que arreglar esto en montaje.json:", *dict.fromkeys([*mal, str(f)])]) if mal else str(f))
     est, mu = c["estilo"], mezcla.musica_de(c)
     di(f"{c['codigo']} · {c['total']:.2f} s · {c['formato']} · estilo {est['id']} · {len(c['planos'])} planos · música: {(mu.get('genero') or mu.get('archivo')) if mu else 'no'}")
     fila = lambda e: (" · ".join(str(e[k]).replace("\n", " / ")[:70] for k in ("texto", "titulo", "numero", "nombre", "hasta") if isinstance(e.get(k), (str, int, float))) or ", ".join(k for k in e if k not in ("tipo", "en", "dura", "o", "h", "capa")))[:110]
@@ -64,9 +68,25 @@ def comprobar(video: str) -> None:
             di(f"        dice: {' '.join(d)}")
     for s in c["sonidos"]:
         di(f"  ♪ {s['en']:6.2f}  {s.get('sonido') or s.get('archivo')}")
-    if (t := c["m"].get("subtitulos")) and isinstance(t, dict) and t.get("traduce"):
+    t = c["m"].get("subtitulos")
+    if isinstance(t, dict) and t.get("traduce"):
         for f in habla.traducido(c["ws"], t["traduce"])[1]:
             di(f"  ! sin traducir, {f['en']:.1f} s: {f['t']}")
+    elif otro := habla.en_otro_idioma(c["ws"], c["m"].get("idioma", "es")):
+        di(f"  ! Se habla en {'inglés' if otro == 'en' else 'español'} y el vídeo es en {'español' if otro == 'en' else 'inglés'}: traduce los subtítulos con `subtitulos.traduce` (vc guia traducir)")
+    if mal:
+        raise Fallo("\n  ".join(["Hay que arreglar esto en montaje.json:", *mal]))
+
+
+def mal_escrito(video: str) -> list[str]:
+    from . import estilos, montar
+    from .repaso import repasa
+    m = lee(carpeta(video) / "montaje.json", {})
+    try:
+        propias = montar.codigo_propio(carpeta(video), estilos.resuelve(m.get("estilo"), lee(sitio().raiz / "marca.json", {})))
+        return repasa(m, propias)
+    except (Fallo, TypeError, AttributeError, KeyError, ValueError):  # algo más gordo: lo dirá `compone`
+        return []
 
 
 def fotos(video: str, tiempos: list[float], ancho: int = 270) -> Path:
@@ -107,6 +127,9 @@ def piezas(que: str | None) -> None:
             di(f"  {k}: {v}")
         return
     if que and que not in grupos:
+        from .montar import CLAVES, CLAVES_PLANO
+        if que in CLAVES or que in CLAVES_PLANO:
+            raise Fallo(f"«{que}» no es una pieza, es un campo del montaje: vc guia montaje")
         raise Fallo(f"No hay pieza ni grupo «{que}». Grupos: {', '.join(grupos)}")
     for g in ([que] if que else grupos):
         di(f"\n{grupos[g][0]}")
@@ -203,7 +226,7 @@ def main(argv: list[str] | None = None) -> int:
     orden("contexto", "lo que hay que saber antes de editar: canal, marca, gustos y encargo", ("video", {"nargs": "?"}), video=False)
     orden("guia", "las guías del oficio: editar, jugadas, ganchos, guion… (sin nada, la lista)", ("tema", {"nargs": "?"}), ("detalle", {"nargs": "?"}), video=False)
     orden("material", "qué hay en los clips: lo que se dice, lo que se ve y hojas de fotogramas")
-    orden("ver", "un tramo de un clip al detalle: fotogramas, onda y palabras", "clip", ("--de", {"type": float, "default": 0}), ("--a", num))
+    orden("ver", "un tramo de un clip al detalle: fotogramas, onda y palabras", ("clip", {"nargs": "?"}), ("--de", {"type": float, "default": 0}), ("--a", num))
     orden("buscar", "dónde se dice algo en los clips", "que")
     orden("largo", "índice de un vídeo largo y los trozos que prometen", ("clip", {"nargs": "?"}))
     orden("sacar", 'crea cortos a partir de trozos: \'[{"de": 12.4, "a": 48.0, "titulo": "…", "gancho": "…"}]\' (o un archivo .json)', "trozos", ("--estilo", {}))
@@ -269,6 +292,10 @@ def _haz(a) -> int | None:
     from . import canal
     o = a.orden
     v = getattr(a, "video", None)
+    if o == "ver" and not a.clip:  # `vc ver clip.mp4` a secas: el del vídeo en el que se está trabajando
+        v, a.clip = os.environ.get("VC_VIDEO"), v
+        if not v:
+            raise Fallo(f"¿De qué vídeo? vc ver V001 {a.clip}")
     if o == "app":
         from estudio import servidor
         servidor.abre(a.callado, a.puerto)
@@ -347,8 +374,12 @@ def _haz(a) -> int | None:
         comprobar(v)
     elif o == "foto":
         fotos(v, a.tiempos)
+        for x in mal_escrito(v):
+            aviso(x)
     elif o == "montar":
         from .montar import monta
+        for x in mal_escrito(v):
+            aviso(x)
         monta(v, a.rapido, formato=a.formato, avance=avance)
     elif o == "revisar":
         from . import revisar

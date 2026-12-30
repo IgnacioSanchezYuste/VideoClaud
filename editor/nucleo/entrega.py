@@ -11,7 +11,7 @@ from xml.sax.saxutils import escape
 import numpy as np
 
 from . import canal, estilos, habla, medios, mezcla, montar
-from .comun import FORMATOS, FPS, Fallo, a_medias, acaba, carpeta, codigo_de, corre, di, dos, escribe, ffmpeg, huella, lee, nombra, sitio
+from .comun import FORMATOS, FPS, Fallo, a_medias, acaba, carpeta, codigo_de, corre, di, dos, escribe, ffmpeg, lee, nombra, plana, sello, sitio, vale
 
 
 def _hecho(codigo: str) -> tuple[Path, dict]:
@@ -26,7 +26,7 @@ def _hecho(codigo: str) -> tuple[Path, dict]:
 def al_dia(video: str) -> bool | None:
     """Si lo que hay en publicar/ salió del montaje de ahora. None: no se ha entregado."""
     de = lee(sitio().raiz / "datos/entregados.json", {}).get(codigo_de(video))
-    return de == huella(lee(carpeta(video) / "montaje.json")) if de else None
+    return vale(de, lee(carpeta(video) / "montaje.json")) if de else None
 
 
 # ---------------------------------------------------------------- portada
@@ -48,14 +48,28 @@ def mejores(video: str, cuantos: int = 8) -> list[dict]:
             continue
         luz, con = x[i].mean(), x[i].std()
         cara = p.get("cara")
-        notas.append((float(min(1.2, lap[i]) + min(1, con / 60) - (luz < 35) - (luz > 220) + (0.9 * min(1, cara[2] / 0.22) if cara else 0) + (0.35 if p["clase"] == "escena" else 0)), t))
+        notas.append((float(min(1.2, lap[i]) + min(1, con / 60) - (luz < 35) - (luz > 220) + (0.9 * min(1, cara[2] / 0.22) if cara else 0) + (0.35 if p["clase"] == "escena" else 0)), t, p["n"], i))
     salen: list[dict] = []
-    for n, t in sorted(notas, reverse=True):
-        if all(abs(t - s["t"]) > max(0.8, c["total"] / 24) for s in salen):
-            salen.append({"t": round(t, 2), "nota": round(n, 2)})
-            if len(salen) >= cuantos:
-                break
+    usados: list[tuple[int, int]] = []
+    for otra in (False, True):  # primero, lo mejor de cada plano y sin dos iguales; si faltan, se repite plano
+        for n, t, k, i in sorted(notas, reverse=True):
+            if len(salen) < cuantos and all(abs(t - s["t"]) > max(0.8, c["total"] / 24) for s in salen) and (otra or all(k != a and np.abs(x[i] - x[b]).mean() > 9 for a, b in usados)):
+                salen.append({"t": round(t, 2), "nota": round(n, 2)})
+                usados.append((k, i))
     return salen
+
+
+def _que_se_lea(codigo: str, m: dict, t: float) -> None:
+    """La palabra en color de la portada, contra lo que tiene detrás: azul sobre azul no se lee. Se aclara o se oscurece lo justo."""
+    from PIL import Image
+    marca, e = lee(sitio().raiz / "marca.json", {}), m["elementos"][0]
+    color = estilos.resuelve(m.get("estilo"), marca)["colores"]["acento"]
+    im = Image.open(montar.foto(codigo, [t], 180, {**m, "elementos": []}, donde="portada")[0]).convert("RGB")
+    a, b = {"arriba": (0.12, 0.42), "centro": (0.36, 0.64), "abajo": (0.56, 0.84)}.get(e.get("pos"), (0.12, 0.84))
+    detras = "#%02x%02x%02x" % tuple(int(x) for x in np.asarray(im.crop((0, round(im.height * a), im.width, round(im.height * b))), np.float32).mean((0, 1)))
+    if not e.get("tono") and estilos.contraste(color, detras) < 2.9:
+        est = m["estilo"] if isinstance(m.get("estilo"), dict) else {"id": m["estilo"]} if m.get("estilo") else {}
+        m["estilo"] = {**est, "acento": estilos.legible(color, detras, 4.0)}
 
 
 def portada(video: str, t: float | None = None, texto: str | None = None, formato: str | None = None, pieza: dict | None = None) -> Path:
@@ -78,6 +92,7 @@ def portada(video: str, t: float | None = None, texto: str | None = None, format
         planos = montar.compone(codigo, m)["planos"]
         suyo = next((p["en"] for p in reversed(planos) if p["en"] <= t), 0)  # empieza dentro del plano que se ve: de él salen la letra clara u oscura y dónde cabe
         m["elementos"] = [{**q, "en": max(suyo, t - 1.2), "dura": 3.0, "ya": True, "queda": True, "sonido": False}]
+        _que_se_lea(codigo, m, t)
     F = FORMATOS[m.get("formato", "9:16")]
     f = montar.foto(codigo, [t], F["ancho"], m)[0]
     sale = sitio().obra(codigo) / f"portada{'_' + formato.replace(':', 'x') if formato else ''}.jpg"
@@ -118,8 +133,14 @@ def lineas(l: dict, letras: int = 40) -> list[dict]:
 def subtitulos(video: str, ext: str = "srt") -> Path:
     codigo = codigo_de(video)
     c = montar.compone(codigo)
-    t = c["m"].get("subtitulos")
-    ls = lineas({"dicho": habla.traducido(c["ws"], t["traduce"])[0] if isinstance(t, dict) and t.get("traduce") else c["ws"], "total": c["total"]})
+    t = c["m"]["subtitulos"] if isinstance(c["m"].get("subtitulos"), dict) else {}
+    ws = habla.traducido(c["ws"], t["traduce"])[0] if t.get("traduce") else c["ws"]
+    if arregla := {plana(k): v for k, v in (t.get("corrige") or {}).items()}:  # lo que se ha corregido en pantalla, aquí también
+        ws = [w if (x := arregla.get(plana(w["t"]))) is None else dict(w, t=x + "".join(y for y in w["t"][-1:] if y in ".,;:?!")) for w in ws]
+        ws = [w for w in ws if w["t"].strip(".,;:?!")]
+    ls = lineas({"dicho": ws, "total": c["total"]})
+    a_mano = [{"en": g["en"], "fin": g["en"] + g["dura"], "t": g["texto"].replace("*", "")} for g in (montar.situa(g, c["planos"], c["total"], c["ws"]) for g in t.get("manual") or [])]
+    ls = sorted([x for x in ls if not any(g["en"] < (x["en"] + x["fin"]) / 2 < g["fin"] for g in a_mano)] + a_mano, key=lambda x: x["en"])
     if not ls:
         raise Fallo(dos("En este vídeo no habla nadie", "Nobody talks in this video"))
     s = sitio().obra(codigo) / f"{codigo}.{ext}"
@@ -150,7 +171,7 @@ def paquete(video: str, avance=lambda x, que: None) -> Path:
     codigo = codigo_de(video)
     m = lee(carpeta(codigo) / "montaje.json")
     obra = sitio().obra(codigo)
-    if lee(obra / "final.json", {}).get("de") != huella(m) or not (obra / "base.mp4").exists():
+    if not vale(lee(obra / "final.json", {}).get("de"), m) or not (obra / "base.mp4").exists():
         montar.monta(codigo, avance=lambda x, que: avance(x * 0.7, que))
     c = montar.compone(codigo)
     F = FORMATOS[c["formato"]]
@@ -260,10 +281,13 @@ def texto_para(video: str, red: str) -> str:
 
 def _hoja_de_textos(codigo: str, t: dict) -> str:
     """Todo lo que hay que pegar al subirlo a mano, red por red."""
-    s = [f"# {t.get('titulo') or canal.ficha(codigo)['titulo']}"]
-    for k in canal.REDES:
-        if (t.get("redes") or {}).get(k) or canal.perfil()["redes"].get(k):
-            s += [f"\n## {canal.REDES[k]}\n", *([dos("**Título:** ", "**Title:** ") + titulo_youtube(codigo) + "\n"] if k == "youtube" else []), texto_para(codigo, k)]
+    s, suyas = [f"# {t.get('titulo') or canal.ficha(codigo)['titulo']}"], [k for k in canal.REDES if (t.get("redes") or {}).get(k) or canal.perfil()["redes"].get(k)]
+    for k in suyas:
+        s += [f"\n## {canal.REDES[k]}\n", *([dos("**Título:** ", "**Title:** ") + titulo_youtube(codigo) + "\n"] if k == "youtube" else []), texto_para(codigo, k)]
+    if not suyas:  # no ha dicho en qué redes está: el texto, que valga para cualquiera
+        s += [dos("\n## Texto\n", "\n## Caption\n"), texto_para(codigo, "")]
+        if t.get("descripcion"):
+            s += [dos("\n## Descripción larga\n", "\n## Long description\n"), t["descripcion"]]
     if t.get("comentario"):
         s += [dos("\n## Primer comentario, desde tu cuenta\n", "\n## First comment, from your account\n"), t["comentario"]]
     if t.get("al_publicar"):
@@ -277,8 +301,8 @@ def entrega(video: str, formatos: list[str] | None = None, avance=lambda x, que:
     from .revisar import cuenta, revisa
     codigo, d, s = codigo_de(video), carpeta(video), sitio()
     m = lee(d / "montaje.json")
-    de, obra = huella(m), s.obra(codigo)
-    if lee(obra / "final.json", {}).get("de") != de or not (obra / f"{codigo}.mp4").exists():
+    de, obra = sello(m), s.obra(codigo)
+    if not vale(lee(obra / "final.json", {}).get("de"), m) or not (obra / f"{codigo}.mp4").exists():
         montar.monta(codigo, avance=lambda x, que: avance(x * 0.6, que))
     avance(0.62, "revisa")
     r = revisa(codigo)

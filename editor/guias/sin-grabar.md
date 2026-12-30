@@ -13,7 +13,7 @@ Voz de IA, escenas dibujadas, mapas, documentos, fotos libres y música compuest
 ## 2. El texto
 Sigue `vc guia guion` y la forma que toque (`vc guia estructuras`). Para que una voz de IA suene bien:
 - Una idea por frase, y frases de 5 a 14 palabras. Alterna largas y muy cortas.
-- Números, siglas y nombres raros, como se dicen: «mil quinientos diecinueve», «ce o dos», «Maicrosoft».
+- Los números, en letras: «mil quinientos diecinueve». Los nombres y siglas que la voz pueda decir mal se escriben bien en el guion y se explica cómo suenan: `"narracion": {"pronuncia": {"Microsoft": "maicrosoft", "CO2": "ce o dos"}}`. Los que vayan a salir siempre (la marca, el producto), en `pronuncia.json`, en la carpeta del canal.
 - Nada de paréntesis ni de guiones. Los puntos son las pausas; `respira` añade medio segundo donde haga falta.
 - Léelo en voz alta. Si suena a enciclopedia o a anuncio, otra vez.
 
@@ -59,4 +59,4 @@ Así queda el principio de uno:
 Si no aparece nada bueno, dibújalo. Una foto floja es peor que un dibujo bien hecho.
 
 ## 6. Mirarlo y entregarlo
-Igual que cualquier otro: pasos 6 y 7 de `vc guia editar`. Fíjate sobre todo en si la voz dice bien los nombres propios: si uno suena mal, escríbelo como se pronuncia.
+Igual que cualquier otro: pasos 6 y 7 de `vc guia editar`. `vc revisar` vuelve a escuchar el vídeo y dice qué palabras no se entienden y en qué segundo: suelen ser los nombres propios. Arréglalos con `pronuncia`.

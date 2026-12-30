@@ -334,5 +334,6 @@
  "Antes": "Before",
  "Después": "After",
  "{imagen, clip, de, velocidad, mira, recorta, t, color, entera, en}": "{imagen, clip, de, velocidad, mira, recorta, t, color, entera, en}",
- "Segundos en cada una": "Seconds on each one"
+ "Segundos en cada una": "Seconds on each one",
+ "Color de la letra": "Text colour"
 }

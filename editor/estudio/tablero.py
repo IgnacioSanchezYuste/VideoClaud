@@ -16,7 +16,7 @@ from urllib.parse import quote
 import numpy as np
 
 from nucleo import canal, charla, entrega, habla, medios, montar, texto, toques, vistas
-from nucleo.comun import AUDIO, FIGURA, FORMATOS, Fallo, a_medias, acaba, calla, carpeta, carpetas, clips, codigo_de, de_url, di, dos, escribe, ffmpeg, figuras, huella, huella_archivo, lee, sitio, url
+from nucleo.comun import AUDIO, FIGURA, FORMATOS, Fallo, a_medias, acaba, calla, carpeta, carpetas, clips, codigo_de, de_url, di, dos, escribe, ffmpeg, figuras, huella, huella_archivo, lee, sitio, url, vale
 
 pesado = threading.RLock()  # ffmpeg, la transcripción y las caras, de uno en uno
 PLANO = re.compile(r"p(\d+)_")
@@ -412,7 +412,7 @@ def video(c: str, versiones: Versiones) -> dict:
     r = lee(s.obra(c) / "revision.json")
     if r:
         r["hojas"] = [web(Path(h)) for h in r.get("hojas", []) if Path(h).exists() and Path(h).is_relative_to(s.trabajo)]
-        r["vale"] = r.get("de") == (huella(m) if m else None)
+        r["vale"] = bool(m) and vale(r.get("de"), m)
         for x in [*r.get("mal", []), *r.get("ojo", [])]:
             x["que"] = x.get(dos("es", "en")) or x["que"]
     return {**canal.ficha(c), "carpeta": d.name, "estado": canal.estado(c), "guion": canal.guion(c), "propuestas": lee(d / "propuestas.json", []), "clips": lista_clips(c), "figuras": lista_figuras(c), "juntos": charla.resumen(c, False), "montaje": m, "version": huella(m) if m else None,

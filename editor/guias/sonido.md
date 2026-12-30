@@ -37,7 +37,7 @@ Nunca más de uno a la vez. Si quitas un efecto y no lo echas de menos, estaba d
 - La voz grabada se limpia y se iguala sola. Si hay mucho ruido, `"limpiar": true` en ese plano; si suena a lata, `false`.
 - **Que el sonido se adelante**: `"antes": 0.25` en un plano hace que se oiga antes de verse. Une dos escenas sin transición.
 - El ambiente (calle, cocina, mar) se deja muy bajo en los planos sin voz: da verdad. Sube con `"audio": -10`.
-- Voz de IA: `vc voces`. Las frases cortas y con puntos suenan mejor. Los números y las siglas, escritos como se dicen («mil quinientos diecinueve»). Un punto da más pausa que una coma; `respira` da la que quieras.
+- Voz de IA: `vc voces`. Las frases cortas y con puntos suenan mejor. Los números, en letras («mil quinientos diecinueve»), y los nombres raros, con `pronuncia` (`vc guia montaje`). Un punto da más pausa que una coma; `respira` da la que quieras.
 
 ## Antes de entregar
-Pasa `vc revisar V001`: vuelve a escuchar el vídeo ya mezclado y dice qué parte de lo que se habla se entiende. Por debajo del 90 %, baja la música o quita efectos encima de la voz.
+Pasa `vc revisar V001`: vuelve a escuchar el vídeo ya mezclado y dice cuánto se entiende y qué palabras no. Si son sueltas, algo les cae encima (un efecto, un golpe de la música) o la voz las dice mal. Si baja del 90 %, baja la música entera.

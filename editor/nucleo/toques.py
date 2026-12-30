@@ -380,7 +380,7 @@ class Mesa:
                 x = x[k]
             else:
                 if not isinstance(x.get(k), (dict, list)):
-                    x[k] = {} if x.get(k) in (None, True, False) else {"tipo": x[k]} if k == "entra" else {"id": x[k]} if k == "estilo" else {"texto": x[k]} if k == "narra" else {"genero": x[k]} if k == "musica" else {"fondo": x[k]} if k == "persona" else {"tipo": x[k]}
+                    x[k] = {} if x.get(k) in (None, True, False) else {"tipo": x[k]} if k == "entra" else {"id": x[k]} if k == "estilo" else {"texto": x[k]} if k == "narra" else {"genero": x[k]} if k == "musica" else {"fondo": x[k]} if k == "persona" else {"voz": x[k]} if k == "narracion" else {"tipo": x[k]}
                 x = x[k]
         for k, v in cambios.items():
             if v is None:

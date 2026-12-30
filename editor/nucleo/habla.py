@@ -46,6 +46,17 @@ def traducido(ws: list[dict], tabla: dict) -> tuple[list[dict], list[dict]]:
     return salen, faltan
 
 
+def en_otro_idioma(ws: list[dict], idioma: str) -> str | None:
+    """Si lo que se oye no es en el idioma del vídeo, en cuál es. Solo distingue español e inglés, y solo si está muy claro."""
+    from .montar import FLOJAS
+    ps = [p for w in ws if not w.get("raro") for p in [llana(w["t"])] if p]
+    if idioma not in ("es", "en") or len(ps) < 12:
+        return None
+    k = {i: sum(p in {llana(x) for x in FLOJAS[i]} for p in ps) / len(ps) for i in ("es", "en")}
+    otro = "en" if idioma == "es" else "es"
+    return otro if k[otro] > 0.22 and k[otro] > 2.5 * k[idioma] else None
+
+
 def _igual(a: list[str], b: list[str]) -> float:
     return difflib.SequenceMatcher(None, "".join(a), "".join(b), autojunk=False).ratio()
 
@@ -191,7 +202,7 @@ def _a_su_gusto(m: dict, e: dict) -> None:
     """La música y los subtítulos que ha elegido en las preguntas, con las claves del montaje."""
     if e.get("subtitulos") in ("sin", "no", False):
         m["subtitulos"] = False
-    elif (modo := {"palabra a palabra": "salta", "limpios": "linea"}.get(e.get("subtitulos"))) and m.get("subtitulos") is not False:
+    elif (modo := {"palabra a palabra": "salta", "limpios": "linea", "frases": "franja"}.get(e.get("subtitulos"))) and m.get("subtitulos") is not False:
         m["subtitulos"] = {**(m["subtitulos"] if isinstance(m.get("subtitulos"), dict) else {}), "modo": modo}
     if e.get("musica") in ("ninguna", "no", False):
         m["musica"] = False

@@ -31,10 +31,11 @@
 
 /* ---- Subtítulos: lo común. Cada estilo cambia la letra y poco más */
 .sub { text-align: center; font: 800 62px/1.12 var(--texto); letter-spacing: -.02em; color: var(--tinta) } .sub .w { display: inline-block }
-.sub.sobre-video { color: #fff } .sub.sobre-video .w { text-shadow: 0 4px 22px rgba(0,0,0,.62), 0 1px 3px rgba(0,0,0,.6) } .sub.sobre-claro { color: var(--c-negro) } .sub.sobre-todo .w { -webkit-text-stroke: .16em rgba(0,0,0,.82); paint-order: stroke fill } .sub.sobre-oscuro { color: #fff }
+.sub.sobre-video { color: #fff } .sub.sobre-video .w { text-shadow: 0 0 .05em rgba(0,0,0,.62), 0 .03em .13em rgba(0,0,0,.62), 0 .07em .42em rgba(0,0,0,.55), 0 0 1em rgba(0,0,0,.36) } .sub.sobre-claro { color: var(--c-negro) } .sub.sobre-todo .w { -webkit-text-stroke: .16em rgba(0,0,0,.82); paint-order: stroke fill } .sub.sobre-oscuro { color: #fff }
 .sub .clave { color: var(--acento) } .sub.sobre-claro .clave { color: var(--c-acento-papel) } .sub-palabras .w { opacity: .55 } .sub-palabras .activa, .sub-palabras .dicha { opacity: 1 }
 .sub-caja .w { padding: 0 .16em; margin: 0 -.05em; border-radius: .2em } .sub-caja .activa { background: var(--acento); color: var(--sobre) !important; text-shadow: none !important }
 .sub-bloque .li { white-space: nowrap } .sub-bloque .li.clave { font-size: 1.9em; line-height: 1 }
+.sub.sub-franja.sub-franja { font-size: 54px; line-height: 1.26 } .sub-franja .fr { display: inline-block; max-width: 100%; padding: .26em .56em .34em; border-radius: var(--redondo-sub, .2em); background: rgba(9,9,12,.82); color: #fff } .sub-franja .li { white-space: nowrap } .sub.sub-franja.sub-franja .w { text-shadow: none; -webkit-text-stroke: 0; padding: 0; margin: 0 } .sub.sub-franja.sub-franja .clave { color: color-mix(in srgb, var(--c-acento-oscuro) 80%, #fff); background: none; text-decoration: none }
 
 .credito_ { position: absolute; right: .5em; bottom: .4em; font: 500 .52em/1.2 var(--texto); color: #fff; text-shadow: 0 1px 4px rgba(0,0,0,.8); opacity: .85 }
 /* ---- Títulos */
@@ -52,7 +53,7 @@
 .gancho em { color: inherit }
 .rotulo .dentro { background: var(--pz); color: var(--pz-tinta); font-weight: 700; padding: .42em .75em; border-radius: calc(var(--pz-r) * .7); border: var(--pz-borde); box-shadow: 0 .3em 1em rgba(0,0,0,.25) }
 .nombre .dentro { display: flex; gap: .55em; align-items: stretch } .nombre .raya { width: .16em; background: var(--acento); transform-origin: 50% 100%; border-radius: 1em }
-.nombre .v, .nombre .c { overflow: hidden } .nombre .tx { display: inline-block }
+.nombre .v, .nombre .c { clip-path: inset(-1em -2em -1em 0) } .nombre .tx { display: inline-block }
 .nombre .v { font: var(--tt-peso) 1.7em/1.12 var(--tt); letter-spacing: var(--tt-esp); text-shadow: var(--sombra-letra) } .nombre .c { font-size: .9em; opacity: .9; text-shadow: var(--sombra-letra); padding-top: .15em }
 .cita .cuerpo { font-family: var(--tt); font-weight: var(--tt-peso); font-style: var(--tt-estilo); letter-spacing: var(--tt-esp); line-height: 1.08; margin: 0 20px }
 .cita .comillas { font: 900 5em/.7 var(--tt); height: .5em; color: var(--acento); margin-left: 12px } .cita .autor { margin: 1.1em 20px 0; font-weight: 700; color: var(--tenue) } .cita .autor::before { content: '— ' }
@@ -60,12 +61,12 @@
 .capitulo { background: var(--fondo); display: flex; align-items: center; justify-content: center; text-align: center } .capitulo .dentro { padding: 0 60px; font-size: 40px } .capitulo .numero { font: 700 2.4em/1 var(--mono); color: var(--acento); overflow: hidden; margin-bottom: .35em } .capitulo .numero span { display: inline-block }
 .texto .cuerpo { line-height: 1.28; font-weight: 600 } .texto em { color: color-mix(in srgb, var(--sobre) var(--m, 100%), currentColor); background: linear-gradient(100deg, transparent .1em, var(--acento) .3em calc(100% - .2em), transparent) no-repeat 0 60%/var(--m, 100%) 82%; padding: 0 .12em }
 .marquesina .banda { white-space: nowrap; font: var(--tt-peso) 130px/1.18 var(--tt); text-transform: uppercase; letter-spacing: var(--tt-esp); background: var(--acento); color: var(--sobre); width: max-content; padding: 6px 0 } .marquesina .b1 { background: var(--fondo); color: var(--tinta) } .marquesina i { font-size: .4em; vertical-align: .35em }
-.numeral .dentro { display: flex; align-items: center; gap: .9em; width: 100% } .numeral .num { font: var(--tt-peso) 7em/1 var(--tt); letter-spacing: -.05em; color: var(--acento); overflow: hidden; flex: none } .numeral .num span { display: inline-block } .numeral .cuerpo { text-shadow: var(--sombra-letra); line-height: 1.02 }
+.numeral .dentro { display: flex; align-items: center; gap: .9em; width: 100% } .numeral .num { font: var(--tt-peso) 7em/1 var(--tt); letter-spacing: -.05em; color: var(--acento); overflow: hidden; flex: none; padding: 0 .12em; margin: 0 -.12em } .numeral .num span { display: inline-block } .numeral .cuerpo { text-shadow: var(--sombra-letra); line-height: 1.02 }
 .cuenta .dentro { font: var(--tt-peso) 13em/1 var(--tt); text-shadow: var(--sombra-letra) }
 
 /* ---- Datos */
 .cifra { font-family: var(--tt); font-weight: var(--tt-peso); letter-spacing: var(--tt-esp); line-height: 1.04; font-variant-numeric: tabular-nums; white-space: nowrap; display: inline-flex; align-items: baseline }
-.rd { display: inline-block; height: 1.04em; overflow: hidden; vertical-align: bottom } .rd > span { display: block } .rd b { display: block; height: 1.04em; line-height: 1.04em; text-align: center }
+.rd { display: inline-block; height: 1.04em; overflow: hidden; vertical-align: bottom; padding: 0 .2em; margin: 0 -.2em; -webkit-mask-image: linear-gradient(transparent, #000 var(--des, 0em) calc(100% - var(--des, 0em)), transparent) } .rd.quieta { overflow: visible; -webkit-mask-image: none } .rd.quieta b:not(:last-child) { visibility: hidden } .rd svg { position: absolute } .rd > span { display: block } .rd b { display: block; height: 1.04em; line-height: 1.04em; text-align: center }
 .dato .que { font-size: 1.45em; line-height: 1.16; font-weight: 700; margin-top: .3em } .dato .sub_ { font-size: .85em; opacity: .75; margin-top: .55em } .dato .dentro { width: 100% }
 .dato:not(.con-tj) .cifra, .dato:not(.con-tj) .que { text-shadow: var(--sombra-letra) }
 .dato .cifra { color: var(--acento) } .dato .un { font-size: .5em; margin-left: .08em }

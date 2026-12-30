@@ -19,7 +19,7 @@ from pathlib import Path
 import numpy as np
 
 from . import medios, texto
-from .comun import FPS, Fallo, a_medias, acaba, busca, di, escribe, huella, huella_archivo, lee, modelos, sitio
+from .comun import FPS, Fallo, a_medias, acaba, busca, di, escribe, huella, huella_archivo, lee, modelos, plana, sitio
 
 VERSION = 3
 NOMBRE = "sherpa-onnx-supertonic-tts-int8-2026-03-06"
@@ -228,18 +228,42 @@ def _frases(t: str) -> list[str]:
     return [f.strip() for f in re.findall(r".+?(?:[.!?…]+(?=\s|$)|\n|$)", t, re.S) if re.search(r"\w", f)]
 
 
-def habla(t: str, voz: str = "leo", idioma: str = "es", velocidad: float = 1.0, pausa: float = 0.28) -> dict:
+def suena(t: str, tabla: dict | None) -> tuple[str, list[str]]:
+    """El texto como hay que decirlo y cómo suena cada palabra: {"One": "uan"}, {"BMW": "be eme uve doble"}, {"New York": "niu york"}."""
+    ps = parte(t)
+    dice, letras = list(ps), list(ps)
+    llanas, libres = [plana(p) for p in ps], [True] * len(ps)
+    for k, v in sorted((tabla or {}).items(), key=lambda x: -len(x[0].split())):
+        ks, vs = [x for x in map(plana, k.split()) if x], str(v).split()
+        n = len(ks)
+        if not n or not vs:
+            continue
+        junto = " ".join(vs)
+        suyas = vs if len(vs) == n else [junto[round(j * len(junto) / n) : round((j + 1) * len(junto) / n)] for j in range(n)]
+        for i in range(len(ps) - n + 1):
+            if all(libres[i : i + n]) and llanas[i : i + n] == ks:
+                antes, despues = re.match(r"\W*", ps[i])[0], re.search(r"\W*$", ps[i + n - 1])[0]
+                for j in range(n):
+                    letras[i + j], libres[i + j], dice[i + j] = suyas[j], False, ""
+                dice[i] = antes + junto + despues
+    return " ".join(x for x in dice if x), letras
+
+
+def habla(t: str, voz: str = "leo", idioma: str = "es", velocidad: float = 1.0, pausa: float = 0.28, pronuncia: dict | None = None) -> dict:
     """{ruta, dura, palabras: [{t, en, fin}…]} con las palabras tal y como están escritas. Si algo suena mal, lo repite."""
     if voz not in VOCES:
         raise Fallo(f"No existe la voz «{voz}». Hay: {', '.join(VOCES)}")
     t = re.sub(r"\s+", " ", t).strip()
-    ruta = sitio().trabajo / "voz" / f"{voz}_{huella(VERSION, t, idioma, velocidad, pausa)}.wav"
+    dice, letras = suena(t, pronuncia)
+    cambia = any(a != b for a, b in zip(parte(t), letras))
+    dice = dice if cambia else t
+    ruta = sitio().trabajo / "voz" / f"{voz}_{huella(VERSION, t, idioma, velocidad, pausa, *([dice] if cambia else []))}.wav"
     if (d := lee(ruta.with_suffix(".json"))) and ruta.exists():
         return dict(d, ruta=ruta)
     ruta.parent.mkdir(parents=True, exist_ok=True)
     with _cerrojo:
         trozos, sr = [], 44100
-        for f in _frases(t):
+        for f in _frases(dice):
             mejor = None
             for intento in range(3):
                 x, sr = _genera(dilo(f, idioma), voz, idioma, velocidad * (1 - 0.03 * intento))
@@ -256,7 +280,7 @@ def habla(t: str, voz: str = "leo", idioma: str = "es", velocidad: float = 1.0, 
         w.setnchannels(1), w.setsampwidth(2), w.setframerate(sr)
         w.writeframes((x * 32767).astype("<i2").tobytes())
     acaba(m, ruta)
-    d = {"dura": round(len(x) / sr, 3), "palabras": cuadra(t, _oido(x, sr), len(x) / sr, idioma), "texto": t}
+    d = {"dura": round(len(x) / sr, 3), "palabras": cuadra(t, _oido(x, sr), len(x) / sr, idioma, letras), "texto": t}
     escribe(ruta.with_suffix(".json"), d)
     return dict(d, ruta=ruta)
 
@@ -266,12 +290,12 @@ def parte(guion: str) -> list[str]:
     return re.findall(r"\S*\w\S*(?:\s[^\w\s]+(?=\s|$))?", guion)
 
 
-def cuadra(guion: str, oido: list[dict], dura: float, idioma: str = "es") -> list[dict]:
-    """Las palabras del guion, tal y como están escritas, con el segundo en que se oyen."""
+def cuadra(guion: str, oido: list[dict], dura: float, idioma: str = "es", letras: list[str] | None = None) -> list[dict]:
+    """Las palabras del guion, tal y como están escritas, con el segundo en que se oyen. `letras`: cómo suena cada una, si no es como se escribe."""
     pals = parte(guion)
     A, dueño = [], []
     for i, w in enumerate(pals):
-        for s in _llano(dilo(w, idioma)) or [""]:
+        for s in _llano(dilo(letras[i] if letras else w, idioma)) or [""]:
             A.append(s), dueño.append(i)
     # Las cifras sueltas se dicen distinto según lo que llevan al lado: se comparan letra a letra, no palabra a palabra
     la = [(c, k) for k, s in enumerate(A) for c in s]
@@ -304,7 +328,7 @@ def cuadra(guion: str, oido: list[dict], dura: float, idioma: str = "es") -> lis
         if bordes:  # si hay una palabra que empieza ahí mismo, ese es el sitio
             c = min(bordes, key=lambda b: abs(b - en))
             en = c if abs(c - en) < 0.12 else en
-        salen.append({"t": w, "en": round(en, 3), "fin": round(max(f, en + 0.06), 3)})
+        salen.append({"t": w, "en": round(en, 3), "fin": round(max(f, en + 0.06), 3), **({"suena": letras[i]} if letras and letras[i] != w else {})})
     for a, b in zip(salen, salen[1:]):
         b["en"] = max(b["en"], round(a["en"] + 0.04, 3))
         a["fin"] = round(min(a["fin"], b["en"]) if b["en"] - a["fin"] < 0.2 else a["fin"], 3)
@@ -367,6 +391,7 @@ def prepara(codigo: str, m: dict, por_defecto: str | None = None) -> dict:
     if isinstance(cfg, str):
         cfg = {"voz": cfg}
     pausa, vel = cfg.get("pausa", 0.28), cfg.get("velocidad", 1.0)
+    pronuncia = {**lee(sitio().raiz / "pronuncia.json", {}), **(cfg.get("pronuncia") or {})}
     grabada = busca(codigo, cfg["archivo"]) if cfg.get("archivo") else None
     base = cfg.get("voz") or por_defecto or POR_IDIOMA.get(idioma, "leo")
     planos = [dict(p) for p in planos]
@@ -390,7 +415,7 @@ def prepara(codigo: str, m: dict, por_defecto: str | None = None) -> dict:
             t = tomas[k]
             v = {"ruta": grabada, "de": t["de"], "dura": t["a"] - t["de"], "palabras": cuadra(entero, t["ws"], t["a"] - t["de"], idioma)}
         else:
-            v = {"de": 0.0, **habla(entero, g["voz"], idioma, vel, pausa)}
+            v = {"de": 0.0, **habla(entero, g["voz"], idioma, vel, pausa, pronuncia)}
         # el corte, donde empieza la primera palabra de cada trozo
         cortes, j = [], 0
         for t in g["textos"]:

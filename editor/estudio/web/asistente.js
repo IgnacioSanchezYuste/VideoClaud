@@ -46,7 +46,7 @@ const paso = {
     hace: (d) => h('div.dos',
       campo(T('Ritmo', 'Pace'), elige([['', T('Elige tú', 'You choose')], ...Object.entries(RITMOS())], d.ritmo || '', (v) => (d.ritmo = v))),
       campo(T('Música', 'Music'), elige([['', T('Elige tú', 'You choose')], ['suave', T('De fondo, suave', 'Soft background')], ['protagonista', T('Que se note', 'Make it stand out')], ['ninguna', T('Sin música', 'No music')]], d.musica || '', (v) => (d.musica = v))),
-      campo(T('Subtítulos', 'Subtitles'), elige([['', T('Elige tú', 'You choose')], ['palabra a palabra', T('Palabra a palabra', 'Word by word')], ['limpios', T('Discretos', 'Discreet')], ['sin', T('Sin subtítulos', 'None')]], d.subtitulos || '', (v) => (d.subtitulos = v))),
+      campo(T('Subtítulos', 'Subtitles'), elige([['', T('Elige tú', 'You choose')], ['palabra a palabra', T('Palabra a palabra', 'Word by word')], ['limpios', T('Discretos', 'Discreet')], ['frases', T('Frases enteras, en una franja', 'Full sentences, on a strip')], ['sin', T('Sin subtítulos', 'None')]], d.subtitulos || '', (v) => (d.subtitulos = v))),
       campo(T('¿Qué se pide al final?', 'What do we ask at the end?'), linea(d, 'cta', estado.perfil?.cta || ['Sígueme, comenta, entra en la web…', 'Follow me, comment, visit the site…'], false)),
       campo(T('Tiene que salir sí o sí', 'It must include'), area(d, 'incluye', ['Un dato, una frase, un plano…', 'A fact, a line, a shot…'], { grande: false, filas: 2 })),
       campo(T('Que no salga', 'It must not include'), area(d, 'evita', ['Lo que quieras evitar', 'Anything to avoid'], { grande: false, filas: 2 }))) }),

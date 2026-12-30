@@ -12,12 +12,12 @@ from pathlib import Path
 import numpy as np
 
 from . import camara, color, estilos, habla, juntos, medios, mezcla, musica, vision, voz
-from .comun import APP, FORMATOS, FPS, Fallo, a_medias, acaba, aviso, busca, carpeta, codigo_de, corre, de_url, di, escribe, extension, ffmpeg, huella, huella_archivo, lee, nombra, sitio, url
+from .comun import APP, FORMATOS, FPS, Fallo, a_medias, acaba, aviso, busca, carpeta, codigo_de, corre, de_url, di, escribe, extension, ffmpeg, huella, huella_archivo, lee, nombra, sello, sitio, url
 from .comun import plana as _plana
 from .texto import transcribe
 
 VERSION = 9  # súbela si cambia cómo se hacen los planos: invalida la caché
-MODOS_SUB = ("palabras", "salta", "bloque", "caja", "linea", "maquina")
+MODOS_SUB = ("palabras", "salta", "bloque", "caja", "linea", "maquina", "franja")
 FONDOS = ("gris", "desenfoque", "oscuro", "color", "fuera")  # qué se hace con lo que hay detrás de la persona
 CLAVES_PLANO = {"narra", "espera", "respira", "pulsos", "piezas", "clip", "imagen", "escena", "de", "a", "dura", "velocidad", "encuadre", "abajo", "audio", "voz", "quien", "subtitulos", "limpiar", "look", "estabilizar",
                 "antes", "cola", "motivo", "fondo", "entra", "marco", "persona", "congela", "igualar", "tapa", "reves"}
@@ -320,30 +320,35 @@ FLOJAS = {
     "en": set("a an the of to in on at by for from with and or but if so as is are was were be i you he she it we they my your his her its our their this that these those not no very more".split()),
 }
 FLOJAS["*"] = set().union(*FLOJAS.values())
+# Y una frase larga se parte mejor justo antes de una de estas
+ENLACES = {"es": set("y e o u ni pero sino porque pues que cuando si aunque como donde mientras para hasta desde".split()), "en": set("and or nor but because that when if although though while where which who so than until since".split())}
+ENLACES["*"] = set().union(*ENLACES.values())
 
 
 def _limpia(w: str) -> str:
     return w.strip(".,;:«»\"“”…")
 
 
-def agrupa(palabras: list[dict], claves: set[str], quien: str | None, tope: int = 4, letras: int = 20, idioma: str = "*") -> list[dict]:
+def agrupa(palabras: list[dict], claves: set[str], quien: str | None, tope: int = 4, letras: int = 20, idioma: str = "*", enteras: bool = False) -> list[dict]:
     """Parte lo dicho en subtítulos cortos. De todas las formas de partir cada frase se queda con la que menos molesta:
-    sin palabras sueltas, sin acabar en «de» o «que» y sin comas por dentro."""
-    flojas = FLOJAS.get(idioma, FLOJAS["*"])
+    sin palabras sueltas, sin acabar en «de» o «que» y sin comas por dentro. `enteras`: con su puntuación, para leer la frase de una vez."""
+    flojas, enlaces = FLOJAS.get(idioma, FLOJAS["*"]), ENLACES.get(idioma, ENLACES["*"])
 
-    def molesta(g: list[dict], ultimo: bool) -> float:
-        largo = sum(len(w["t"]) + 1 for w in g) - 1
+    def molesta(g: list[dict], sigue: dict | None) -> float:
+        ultimo, largo = sigue is None, sum(len(w["t"]) + 1 for w in g) - 1
         if len(g) > 1 and (len(g) > tope or largo > letras):
             return 1e6
-        k = 1 + 0.5 * (1 - largo / letras) ** 2 + 1.1 * sum(w["t"][-1] in ",;:" for w in g[:-1])
+        k = 1 + 0.5 * (1 - largo / letras) ** 2 + (0.1 if enteras else 1.1) * sum(w["t"][-1] in ",;:" for w in g[:-1])
         k += 2.5 * (not ultimo and _limpia(g[-1]["t"]).lower() in flojas)
         k += (2 if largo < 5 else 0.5) * (len(g) == 1 and tope > 1)
+        if enteras and not ultimo and g[-1]["t"][-1] not in ",;:":  # leída de una vez, se nota más dónde se parte
+            k += 0.3 if _limpia(sigue["t"]).lower() in enlaces else 1.6
         return k + 2 * (g[-1]["fin"] - g[0]["en"] < 0.35)
 
     def parte(f: list[dict]) -> list[list[dict]]:
         mejor = [(0.0, 0)] + [(1e9, 0)] * len(f)
         for j in range(1, len(f) + 1):
-            mejor[j] = min((mejor[i][0] + molesta(f[i:j], j == len(f)), i) for i in range(max(0, j - tope), j))
+            mejor[j] = min((mejor[i][0] + molesta(f[i:j], f[j] if j < len(f) else None), i) for i in range(max(0, j - tope), j))
         cortes, j = [], len(f)
         while j:
             cortes.append(f[mejor[j][1]:j])
@@ -352,17 +357,27 @@ def agrupa(palabras: list[dict], claves: set[str], quien: str | None, tope: int 
 
     seguidas: list[list[dict]] = []
     for w in palabras:
-        if not seguidas or w["en"] - seguidas[-1][-1]["fin"] > 0.3 or seguidas[-1][-1]["t"][-1] in ".?!…":
+        if not seguidas or w["en"] - seguidas[-1][-1]["fin"] > (0.7 if enteras else 0.3) or seguidas[-1][-1]["t"][-1] in ".?!…":
             seguidas.append([])
         seguidas[-1].append(w)
-    salen = [{"en": g[0]["en"], "fin": g[-1]["fin"], "quien": quien,
-              "palabras": [{"t": _limpia(w["t"]) + ("," if w["t"][-1] == "," and w is not g[-1] else ""), "en": w["en"], "fin": w["fin"], "clave": bool(w.get("clave")) or _plana(w["t"]) in claves} for w in g]}
+    salen = [{"en": g[0]["en"], "fin": g[-1]["fin"], "quien": quien, "de": g[-1].get("de"),
+              "palabras": [{"t": w["t"] if enteras else _limpia(w["t"]) + ("," if w["t"][-1] == "," and w is not g[-1] else ""), "en": w["en"], "fin": w["fin"], "clave": bool(w.get("clave")) or _plana(w["t"]) in claves} for w in g]}
              for f in seguidas for g in parte(f)]
+    junta, queda = (0.6, 0.5) if enteras else (0.4, 0.2)
     for a, b in zip(salen, salen[1:]):
-        a["fin"] = b["en"] if b["en"] - a["fin"] < 0.4 else a["fin"] + 0.2
+        a["fin"] = b["en"] if b["en"] - a["fin"] < junta else a["fin"] + queda
     if salen:
-        salen[-1]["fin"] += 0.25
+        salen[-1]["fin"] += queda + 0.05
     return salen
+
+
+def en_dos(ts: list[str], letras: int, idioma: str = "*") -> int:
+    """Por qué palabra se parte una frase en dos líneas parecidas (0: cabe en una): tras una coma o antes de un «y», nunca detrás de «de» o «la»."""
+    largo = lambda x: sum(len(t) + 1 for t in x) - 1
+    if len(ts) < 2 or largo(ts) <= letras:
+        return 0
+    flojas, enlaces = FLOJAS.get(idioma, FLOJAS["*"]), ENLACES.get(idioma, ENLACES["*"])
+    return min(range(1, len(ts)), key=lambda i: abs(largo(ts[:i]) - largo(ts[i:])) + 9 * (_limpia(ts[i - 1]).lower() in flojas) - 6 * (ts[i - 1][-1] in ",;:.?!…") - 5 * (_limpia(ts[i]).lower() in enlaces) + 0.5 * (largo(ts[:i]) > largo(ts[i:])))
 
 
 def dicho(planos: list[dict], voces: list[dict], dichos: list[dict]) -> list[dict]:
@@ -380,7 +395,7 @@ def dicho(planos: list[dict], voces: list[dict], dichos: list[dict]) -> list[dic
     for i, x in enumerate(voces):
         for w in x.get("palabras") or transcribe(x["ruta"]):
             if x["de"] - 0.02 <= w["en"] <= x["a"]:
-                ws.append({"t": w["t"], "en": x["en"] + w["en"] - x["de"], "fin": x["en"] + w["fin"] - x["de"], "de": ("v", i)})
+                ws.append({"t": w["t"], "en": x["en"] + w["en"] - x["de"], "fin": x["en"] + w["fin"] - x["de"], "de": ("v", i), **({"suena": w["suena"]} if "suena" in w else {})})
     for i, d in enumerate(dichos):
         ws += [dict(w, de=("d", i), **({"raro": True} if d.get("raro") else {})) for w in d["palabras"]]  # `raro`: un idioma inventado, que no se puede entender
     return sorted(ws, key=lambda w: w["en"])
@@ -406,6 +421,10 @@ def subtitulos(m: dict, planos: list[dict], ws: list[dict], voces: list[dict], d
         raise Fallo(f"No existe el modo de subtítulos «{modo}». Hay: {', '.join(MODOS_SUB)}.{_parecido(modo, MODOS_SUB)}")
     claves, fuera = {_plana(c) for c in cfg.get("resaltar", [])}, {_plana(k): v for k, v in cfg.get("corrige", {}).items()}
     tope, letras, idioma, tacos = cfg.get("palabras", 4), cfg.get("letras", 20), m.get("idioma", "*"), {_plana(x) for x in m.get("pitar") or []}
+    suyo, enteras, tam = m["subtitulos"] if isinstance(m.get("subtitulos"), dict) else {}, modo == "franja", tam_subs(cfg)
+    if enteras and est["subtitulos"].get("modo") != "franja":  # la frase entera, en una o dos líneas: no los trozos cortos del estilo
+        tope, letras = suyo.get("palabras", 16), suyo.get("letras", 80 if FORMATOS[m.get("formato") or "9:16"]["ancho"] > 1100 else 54)
+    letras = letras if "letras" in suyo else max(6, round(letras / tam))
     por = {"p": {p["n"]: p for p in planos}, "v": dict(enumerate(voces)), "d": dict(enumerate(dichos))}
     de_quien = getattr(extension(), "quien", _de_quien)
     grupos, tandas = [], []
@@ -414,7 +433,7 @@ def subtitulos(m: dict, planos: list[dict], ws: list[dict], voces: list[dict], d
         if origen.get("subtitulos" if w["de"][0] == "p" else "subtitulo", True) is False:
             continue
         quien = de_quien(w["de"][0], origen, w)
-        k = (w["de"], quien)
+        k = (w["de"][0] if enteras else w["de"], quien)  # la frase entera no se parte porque cambie el plano
         if not tandas or tandas[-1][0] != k:
             tandas.append((k, []))
         if _plana(w["t"]) in tacos:
@@ -426,7 +445,9 @@ def subtitulos(m: dict, planos: list[dict], ws: list[dict], voces: list[dict], d
             tandas[-1][1].append(w)
     for (de, quien), g in tandas:
         tapa = getattr(extension(), "subtitulo_de", lambda q: None)(quien) or (tope, letras)
-        grupos += [x | ({"fin": min(x["fin"], por["p"][de[1]]["fin"])} if de[0] == "p" else {}) for x in agrupa(g, claves, quien, *tapa, idioma)]
+        for x in agrupa(g, claves, quien, *tapa, idioma, enteras):
+            clase, n = x.pop("de")
+            grupos.append(x | ({"fin": min(x["fin"], por["p"][n]["fin"])} if clase == "p" else {}))
     for g in cfg.get("manual", []):
         g = situa(g, planos, planos[-1]["fin"], ws)
         ts = g["texto"].split()
@@ -438,7 +459,20 @@ def subtitulos(m: dict, planos: list[dict], ws: list[dict], voces: list[dict], d
     grupos = [g for g in grupos if not any(a - 0.05 <= (g["en"] + g["fin"]) / 2 <= b for a, b in calla)]
     for a, b in zip(grupos, grupos[1:]):
         a["fin"] = min(a["fin"], b["en"])
+    if enteras:
+        for g in grupos:
+            g["corte"] = en_dos([p["t"] for p in g["palabras"]], max(12, letras // 2 + 2), idioma)
     return [{**g, "en": round(g["en"], 3), "fin": round(g["fin"], 3)} for g in grupos if g["fin"] > g["en"]]
+
+
+def tam_subs(cfg) -> float:
+    """Lo grandes que se piden los subtítulos: 1 es lo del estilo."""
+    t = cfg.get("tam") if isinstance(cfg, dict) else None
+    if t is None:
+        return 1.0
+    if not isinstance(t, (int, float)) or isinstance(t, bool) or not 0.5 <= t <= 2:
+        raise Fallo(f"`subtitulos.tam` es un número entre 0.5 y 2 (1 es el tamaño del estilo): «{t}» no vale")
+    return float(t)
 
 
 # ---------------------------------------------------------------- todo junto
@@ -490,6 +524,11 @@ def _parecido(k: str, hay) -> str:
     return f" ¿Querías «{c[0]}»?" if c else ""
 
 
+def codigo_propio(dir_: Path, est: dict) -> str:
+    """El código de las piezas que no son del catálogo: para saber si una que no se conoce la ha hecho alguien."""
+    return "\n".join(f.read_text("utf-8") for f in [*_propios(dir_), *map(de_url, [*getattr(extension(), "MODULOS", []), *est.get("modulos", [])])] if f)
+
+
 def _propios(dir_: Path) -> list[Path]:
     """Las piezas hechas a medida: las de este vídeo y las del canal."""
     return [f for d in (dir_ / "escenas", sitio().raiz / "marca/piezas") if d.exists() for f in sorted(d.glob("*.js"))]
@@ -510,9 +549,9 @@ def valida(e: dict, donde: str, propias: str = "") -> None:
     if e.get("sigue", "cara") not in ("cara", False, None):
         raise Fallo(f"{donde}: `sigue` solo puede ser «cara»")
     for k, x in e.items():
-        if k in libres:
+        if k in libres and not (k == "color" and x is not None):
             continue
-        d = f["campos"].get(k)
+        d = f["campos"].get(k) or (cat["_comunes"]["color"] if k == "color" else None)
         if d is None:
             raise Fallo(f"{donde}: la pieza «{e['tipo']}» no tiene «{k}».{_parecido(k, [*f['campos'], *cat['_comunes']])} Tiene: {', '.join(f['campos']) or 'nada que tocar'}")
         clase, _, texto = d.partition(" ")
@@ -588,7 +627,7 @@ def compone(video: str, m: dict | None = None, formato: str | None = None) -> di
     sueltas = [dict(e, o=[-1, j]) for j, e in enumerate(m.get("elementos", []))] + [dict(e, plano=p["n"], o=[p["n"] - 1, j]) for p in planos for j, e in enumerate(p.get("piezas", []))]
     # Lo que el estilo lleva todo el rato (bandas de cine, visor…), salvo que se diga que no: "estilo": {"id": "cine", "siempre": false}
     sueltas = [{"en": 0, "dura": total, **e, "o": None, "encima": True} for e in est["siempre"]] + sueltas
-    elementos, propias = [], "\n".join(f.read_text("utf-8") for f in [*_propios(dir_), *map(de_url, [*getattr(ext, "MODULOS", []), *est.get("modulos", [])])] if f)
+    elementos, propias = [], codigo_propio(dir_, est)
     for e in sueltas:
         if o := e.get("o"):
             valida(e, f"Plano {o[0] + 1}, pieza {o[1] + 1}" if o[0] >= 0 else f"Pieza {o[1] + 1}", propias)
@@ -788,6 +827,8 @@ def datos_capa(c: dict, W: int, H: int) -> dict:
     cfg = c["m"].get("subtitulos")
     cfg = {**s, **(cfg if isinstance(cfg, dict) else {})}
     y = cfg.get("y", s.get("y"))
+    if cfg.get("modo") == "franja" and s.get("modo") != "franja" and "y" not in (c["m"]["subtitulos"] if isinstance(c["m"].get("subtitulos"), dict) else {}) and isinstance(y, (int, float)):
+        y = max(y, 1310)  # abajo, donde se busca una frase entera
     if not isinstance(y, (int, float)) or F["alto"] != 1920:
         y = F["zona"]["arriba"] + (F["zona"]["abajo"] - F["zona"]["arriba"]) * {"arriba": 0.03, "centro": 0.42, "abajo": 0.84 if F["alto"] < 1920 else 0.76}.get(y if isinstance(y, str) else "abajo", 0.8)
     y, subs = (y, {}) if isinstance(cfg.get("y"), (int, float)) and isinstance(c["m"].get("subtitulos"), dict) and "y" in c["m"]["subtitulos"] else _altura_subs(c, y)
@@ -805,7 +846,7 @@ def datos_capa(c: dict, W: int, H: int) -> dict:
             "estilo": est, "marca": _archivos({k: v for k, v in c["marca"].items() if k in ("nombre", "usuario", "web", "logo", "color", "color2")}, c["codigo"], []), "modulos": [*ext, *map(url, propios)], "capas": capas(c),
             "mascara": [t for p in c["planos"] for t in p["masc"]], "planos": planos, "insertos": [{k: x[k] for k in ("k", "f0", "nf", "url") if k in x} for x in c["insertos"]],
             "usa_base": _usa_base(c), "elementos": [dict(e, firma_=firma(e)) for e in c["elementos"]],
-            "subtitulos": {"grupos": c["grupos"], "y": round(y), "modo": cfg.get("modo", "palabras"), **({"ancho": cfg["ancho"]} if cfg.get("ancho") else {})}}
+            "subtitulos": {"grupos": c["grupos"], "y": round(y), "modo": cfg.get("modo", "palabras"), **({"ancho": cfg["ancho"]} if cfg.get("ancho") else {}), **({"tam": tam_subs(cfg)} if tam_subs(cfg) != 1 else {})}}
 
 
 def capas(c: dict) -> list[str]:
@@ -871,29 +912,34 @@ def _mascaras(c: dict, trozos: list, fino: bool, ya: bool = False) -> dict[int, 
 
 
 REJA = 36  # columnas de la rejilla con la que la página sabe dónde está la persona (`capa.js` usa la misma)
+SUELTAS = {"titular", "gancho", "palabra", "dato", "cita", "fecha", "nombre", "texto", "numeral", "cuenta_atras", "precio"}  # piezas de letra sin fondo: tienen que leerse sobre lo que haya
 
 
-@lru_cache(64)
-def _rejilla(video: Path, de: float, dura: float, filas: int) -> np.ndarray:
-    crudo = corre(["ffmpeg", "-v", "error", "-ss", de, "-t", dura, "-i", video, "-vf", f"fps=6,scale={REJA}:{filas}:flags=area:in_range=tv:out_range=pc,format=gray", "-f", "rawvideo", "-"]).stdout
+@lru_cache(512)
+def _rejilla(video: Path, de: float, dura: float, filas: int, fps: int = 6) -> np.ndarray:
+    crudo = corre(["ffmpeg", "-v", "error", "-ss", de, "-t", dura, "-i", video, "-vf", f"fps={fps},scale={REJA}:{filas}:flags=area:in_range=tv:out_range=pc,format=gray", "-f", "rawvideo", "-"]).stdout
     x = np.frombuffer(crudo, np.uint8)
     return x[: len(x) // (REJA * filas) * REJA * filas].reshape(-1, filas, REJA).mean(0) / 255 if len(x) >= REJA * filas else np.zeros((filas, REJA))
 
 
 def _ocupacion(c: dict, mask: dict[int, Path], trozos: list) -> None:
     """Qué zona de la pantalla tapa la persona mientras se ve cada cosa que va detrás de ella y cuánta luz hay: la página coloca el
-    texto donde se lea y, si el fondo es del mismo tono que las letras, lo oscurece."""
+    texto donde se lea y, si el fondo es del mismo tono que las letras, lo oscurece. De la letra suelta de delante, solo la luz."""
     F = FORMATOS[c["formato"]]
     filas = round(REJA * F["alto"] / F["ancho"])
-    for e in c["elementos"]:
+
+    def mira(e):
         tapa, luz, dura = 0.0, 0.0, 0.0
-        for p, (s, _) in zip(c["planos"], trozos) if e.get("detras") else ():
+        for p, (s, _) in zip(c["planos"], trozos) if e.get("detras") or e["tipo"] in SUELTAS else ():
             a, b = max(e["en"] + 0.2, p["en"]), min(e["en"] + e["dura"] - 0.1, p["en"] + p["nf"] / FPS)
-            if p["n"] in mask and b - a > 0.1:
+            if b - a > 0.1 and (p["n"] in mask if e.get("detras") else p["clase"] == "toma" and _lleno(p.get("marco"))):
                 de, d = round(a - p["en"], 2), round(b - a, 2)
-                tapa, luz, dura = tapa + _rejilla(mask[p["n"]], de, d, filas) * d, luz + _rejilla(s, de, d, filas) * d, dura + d
+                tapa, luz, dura = tapa + (_rejilla(mask[p["n"]], de, d, filas) * d if e.get("detras") else 0), luz + _rejilla(s, de, d, filas, 6 if e.get("detras") else 2) * d, dura + d
         if dura:
-            e["ocupa"], e["claro"] = ("".join(map(str, np.clip(x / dura * 9.99, 0, 9).astype(int).flatten())) for x in (tapa, luz))
+            en_letras = lambda x: "".join(map(str, np.clip(x / dura * 9.99, 0, 9).astype(int).flatten()))
+            e.update({"claro": en_letras(luz)}, **({"ocupa": en_letras(tapa)} if e.get("detras") else {}))
+    with ThreadPoolExecutor(3) as ex:
+        list(ex.map(mira, c["elementos"]))
 
 
 def _nombre_mascara(p: dict, clave_: str, fino: bool) -> str:
@@ -960,9 +1006,9 @@ def monta(video: str, rapido: bool = False, hasta: float | None = None, avance=l
            "-c:v", "libx264", "-preset", "veryfast" if rapido else "fast", "-crf", 24 if rapido else 17, "-maxrate", "16M", "-bufsize", "32M", "-profile:v", "high", "-colorspace", "bt709", "-color_primaries", "bt709",
            "-color_trc", "bt709", "-color_range", "tv", "-g", 60, "-c:a", "aac", "-b:a", "256k", "-movflags", "+faststart", "-shortest", final)
     escribe(obra / "linea.json", {"total": total, "formato": c["formato"], "planos": [{k: (str(v) if isinstance(v, Path) else v) for k, v in p.items() if k not in ("abajo", "escena_", "oye")} for p in planos], "subtitulos": c["grupos"],
-                                  "elementos": [{k: v for k, v in e.items() if k != "boca"} for e in c["elementos"]], "fuera": fuera, "avisos": avisos, "dicho": [{k: w[k] for k in ("t", "en", "fin", "raro") if k in w} for w in c["ws"]], "de": huella(c["m"])})
+                                  "elementos": [{k: v for k, v in e.items() if k != "boca"} for e in c["elementos"]], "fuera": fuera, "avisos": avisos, "dicho": [{k: w[k] for k in ("t", "en", "fin", "raro", "suena") if k in w} for w in c["ws"]], "de": sello(c["m"])})
     if not rapido and not hasta:
-        escribe(obra / "final.json", {"de": huella(c["m"])})  # de qué montaje salió: así no se entrega uno viejo
+        escribe(obra / "final.json", {"de": sello(c["m"])})  # de qué montaje salió: así no se entrega uno viejo
     avance(1, "hecho")
     di(f"{nombra(final)} · {total:.1f} s · {len(planos)} planos · {final.stat().st_size / 1e6:.1f} MB")
     return final
@@ -972,7 +1018,7 @@ def _sal(datos: dict) -> str:
     """Si cambia el estilo o el propio dibujante, lo ya dibujado no vale."""
     capa = APP / "editor/capa"
     ajenos = [vision_ for vision_ in (sitio().extension.glob("*.js") if sitio().extension else [])]
-    return huella(VERSION, [huella_archivo(f) for f in sorted([*capa.glob("*.*"), *capa.glob("piezas/*.js"), *ajenos])], datos["estilo"], datos["marca"], datos["ancho"], datos["W"], datos["idioma"], datos["subtitulos"]["modo"], datos["subtitulos"]["y"])
+    return huella(VERSION, [huella_archivo(f) for f in sorted([*capa.glob("*.*"), *capa.glob("piezas/*.js"), *ajenos])], datos["estilo"], datos["marca"], datos["ancho"], datos["W"], datos["idioma"], *([datos["subtitulos"].get(k) for k in ("modo", "y", "ancho", "tam")]))
 
 
 def pinta(c: dict, W: int, H: int, trozos: list, base: Path, avance=lambda x, que: None, solo: list[int] | None = None) -> tuple[Path, dict]:
@@ -1121,9 +1167,8 @@ def vista(video: str, m: dict | None = None, ya: bool = False) -> dict:
         acaba(tmp, junto)
         for viejo in sorted(obra.glob("*.*"), key=lambda f: -f.stat().st_mtime)[24:]:
             viejo.unlink(missing_ok=True)
-    if "mascara" in cs:  # ya están hechas: solo hay que saber dónde
-        ps = _planos(c, W, H)
-        _ocupacion(c, _mascaras(c, ps, False, bool(ya_im)), ps)
+    ps = _planos(c, W, H)  # ya están hechos: solo hay que saber dónde hay sitio y cuánta luz
+    _ocupacion(c, _mascaras(c, ps, False, bool(ya_im)) if "mascara" in cs else {}, ps)
     for x in c["insertos"]:
         f = obra / f"x_{huella(huella_archivo(x['ruta']), x['de'], x['v'], x['nf'])}.mp4"
         if not f.exists():

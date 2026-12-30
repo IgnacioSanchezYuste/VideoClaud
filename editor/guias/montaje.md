@@ -28,11 +28,11 @@
 | `planos` | lo que se ve, en orden. Un plano dura lo que diga él; no hay huecos |
 | `elementos` | piezas sueltas por encima, con el segundo del vídeo o al decir algo |
 | `voces` | voz grabada aparte: `{"archivo": "voz.wav", "plano": 2, "de": 0, "a": 4}` |
-| `narracion` | cómo se leen los `narra`: `{"voz": "nora", "velocidad": 1.05, "pausa": 0.25}` o `{"archivo": "mi_voz.wav"}` si la ha grabado la persona (se reparte sola) |
+| `narracion` | cómo se leen los `narra`: `{"voz": "nora", "velocidad": 1.05, "pausa": 0.25}` o `{"archivo": "mi_voz.wav"}` si la ha grabado la persona (se reparte sola). `"pronuncia": {"iPhone": "aifon"}`: cómo suena un nombre, que en pantalla sigue bien escrito |
 | `musica` | `{"genero": "trap"}`, `{"archivo": "tema.mp3", "de": 12}` o `false`. Ver `vc guia sonido` |
 | `sonidos` | efectos puestos a mano: `{"sonido": "boom-hit-soft", "al_decir": "nunca", "vol": -6}`. Los de cortes y piezas los pone el estilo |
 | `efectos` | `false` quita los que pone el estilo; un número los sube o baja en dB |
-| `subtitulos` | `false` o `{"resaltar": ["palabra"], "corrige": {"clod": "Claude"}, "modo": "salta"}` |
+| `subtitulos` | `false` o `{"resaltar": ["palabra"], "corrige": {"clod": "Claude"}, "modo": "salta", "tam": 1.25}`. El modo del estilo suele acertar; los demás: `palabras salta bloque caja linea maquina` y `franja`, la frase entera y quieta sobre una banda: se lee encima de lo que sea y es la de los diálogos y las traducciones. `tam` los agranda. Lo que el programa no ha oído, a mano: `"manual": [{"texto": "¿Qué?", "en": 19, "dura": 0.6}]` |
 | `pitar` | `["palabra"]`: un pitido la tapa cada vez que se dice, y en los subtítulos sale `p••••••`. Para tacos, nombres y datos que no deben oírse |
 | `portada` | `{"en": 3.2, "texto": "DOS O TRES\n*PALABRAS*", "detras": true}` |
 | `look` | color de todos los planos; si no, el del estilo |

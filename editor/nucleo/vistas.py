@@ -192,6 +192,7 @@ def material(video: str) -> Path | None:
         di(f"{codigo}: todavía no hay clips.")
         return None
     obra = sitio().obra(codigo)
+    obra.mkdir(parents=True, exist_ok=True)
     for vieja in obra.glob("material*"):
         vieja.unlink()
     lineas, filas = [f"# Material de {codigo}", ""], []

@@ -5,6 +5,7 @@ Modelo: Parakeet TDT 0.6b v3 (NVIDIA, CC-BY-4.0) con sherpa-onnx. Entiende 25 id
 from __future__ import annotations
 
 import os
+import re
 import tarfile
 import threading
 import urllib.request
@@ -80,8 +81,8 @@ def _palabras(x: np.ndarray) -> list[dict]:
         dur = list(getattr(r, "durations", []) or [])
         for k, (tok, t) in enumerate(zip(r.tokens, r.timestamps)):
             fin = t + (dur[k] if k < len(dur) and dur[k] > 0 else 0.08)
-            # A veces la cifra viene pegada a la palabra de antes («En1519»)
-            pegada = tok[:1].isdigit() and salen and salen[-1]["t"][-1:].islower() and salen[-1]["t"].isalpha()
+            # A veces la cifra viene pegada a la palabra de antes («En1519», «días.212»)
+            pegada = tok[:1].isdigit() and salen and re.fullmatch(r"[^\W\d_]*[a-zà-ÿ][.,;:!?…]?", salen[-1]["t"])
             if tok.startswith((" ", "▁")) or not salen or salen[-1].get("_t") != inicio or pegada:
                 if not tok.strip(" ▁"):
                     continue

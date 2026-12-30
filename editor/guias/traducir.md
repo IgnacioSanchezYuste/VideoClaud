@@ -10,12 +10,12 @@ Traduce **lo que quiere decir**, no las palabras: los chistes, las medidas, las 
 ## La voz
 Hay dos caminos. Si el encargo no dice cuál, y se ve hablar a la persona, el primero.
 
-**Su voz con subtítulos.** Es lo más honrado y lo que mejor funciona. Saca las frases con `vc frases V001` y ponlas todas en `traduce`; cada una ocupa el tiempo de la suya y sale palabra a palabra, como en el original:
+**Su voz con subtítulos.** Es lo más honrado y lo que mejor funciona. Saca las frases con `vc frases V001` y ponlas todas en `traduce`; cada una ocupa el tiempo de la suya. Con el modo `franja` sale la frase entera, que es como se lee una traducción:
 
 ```json montaje
 {"planos": [{"clip": "yo.mp4", "de": 0, "a": 6}],
  "idioma": "en",
- "subtitulos": {"traduce": {"esto es lo que se dice en el clip de prueba para que salgan los subtítulos": "This is what they say in the clip"}, "resaltar": ["clip"]}}
+ "subtitulos": {"modo": "franja", "traduce": {"esto es lo que se dice en el clip de prueba para que salgan los subtítulos": "This is what they say in the clip"}, "resaltar": ["clip"]}}
 ```
 La frase de la izquierda va tal cual la da `vc frases`. Tiene que caber en el mismo tiempo: si se queda larga, dila con menos. `vc comprobar` avisa de las que falten.
 

@@ -25,10 +25,12 @@ const MODOS = {
   linea: { html: (g) => `<span class="fr">${g.palabras.map((p, i) => `<span class="w${p.clave ? ' clave' : ''}" data-i="${i}">${limpio(p.t)}</span>`).join(' ')}</span>`, entra: 'suave' },
   // máquina de escribir
   maquina: { html: (g) => `<span class="fr">${g.palabras.map((p, i) => `<span class="w${p.clave ? ' clave' : ''}" data-i="${i}">${[...p.t].map((c) => `<b>${limpio(c)}</b>`).join('')}</span>`).join(' ')}</span>`, entra: 'letra' },
+  // la frase entera, quieta, encima de una franja: se lee sobre lo que sea
+  franja: { html: (g) => `<span class="fr">${(g.corte ? [g.palabras.slice(0, g.corte), g.palabras.slice(g.corte)] : [g.palabras]).map((ps, l) => `<div class="li">${ps.map((p, i) => `<span class="w${p.clave ? ' clave' : ''}" data-i="${i + l * (g.corte || 0)}">${limpio(p.t)}</span>`).join(' ')}</div>`).join('')}</span>`, entra: 'corte' },
 }
 
 /** `voces`: cómo se ve lo que dice alguien en particular (un personaje con su globo…): { quien(d, g, ctx) → { pinta(t) } } */
-export function subtitulos({ grupos, y, modo = 'palabras', ancho }, ctx, voces = {}) {
+export function subtitulos({ grupos, y, modo = 'palabras', ancho, tam = 1 }, ctx, voces = {}) {
   const m = MODOS[modo]
   if (!m) throw Error(`No existe el modo de subtítulos «${modo}». Hay: ${Object.keys(MODOS).join(', ')}`)
   const n = crea('el sub sub-' + modo), d = crea('dentro'), z = ctx.zona, an = ancho ?? z.der - z.izq
@@ -44,7 +46,7 @@ export function subtitulos({ grupos, y, modo = 'palabras', ancho }, ctx, voces =
       if (puesto !== i) {
         puesto = i; d.innerHTML = m.html(g); d.className = 'dentro' + (g.quien ? ' quien-' + limpio(g.quien) : '') + (g.y ? ' movido' : ''); ws = [...d.querySelectorAll('.w')]; suya = g.quien && voces[g.quien] ? voces[g.quien](d, g, ctx) : null
         // Lo que no quepa a lo ancho se encoge: mejor pequeño que cortado
-        d.style.zoom = ''; const w = Math.max(...[...d.querySelectorAll('.li'), d].map((x) => x.scrollWidth)); if (w > an + 2) d.style.zoom = an / w
+        d.style.zoom = tam === 1 ? '' : tam; const w = Math.max(...[...d.querySelectorAll('.li'), d].map((x) => x.scrollWidth)); if (w > an / tam + 2) d.style.zoom = an / w
         mide = d.offsetHeight * (+d.style.zoom || 1)
       }
       const arriba = Math.max(z.arriba, Math.min(g.y ?? alto, z.abajo - mide - 14)) // un título grande puede empujarlo hacia abajo, pero no hasta los botones de las redes
@@ -55,6 +57,7 @@ export function subtitulos({ grupos, y, modo = 'palabras', ancho }, ctx, voces =
       if (m.entra === 'palabra') ws.forEach((w) => { const p = g.palabras[+w.dataset.i], k = ctx.entra(e - p.en + 0.03), v = t >= p.en - 0.03; w.style.opacity = v ? lim(k * 3) : 0; w.style.transform = v ? `translateY(${((1 - k) * 0.28).toFixed(3)}em) scale(${(0.7 + 0.3 * k).toFixed(3)})` : ''; f += v ? k.toFixed(2) : '-' })
       else if (m.entra === 'letra') ws.forEach((w) => { const p = g.palabras[+w.dataset.i], v = Math.ceil(lim((t - p.en + 0.03) / Math.max(0.08, (p.fin - p.en) * 0.7)) * w.children.length); [...w.children].forEach((c, j) => { c.style.opacity = j < v ? 1 : 0 }); f += v })
       else if (m.entra === 'suave') { const k = curva.sale(lim((t - g.en) / 0.18)); d.style.opacity = k; f = k.toFixed(2) }
+      else if (m.entra === 'corte') d.style.opacity = 1
       else { const k = ctx.entra(e - g.en + 0.04); d.style.transform = `scale(${(0.88 + 0.12 * k).toFixed(3)})`; d.style.opacity = lim(k * 3); f = k.toFixed(2) }
       ws.forEach((w) => { const k = +w.dataset.i; w.classList.toggle('activa', k === activa); w.classList.toggle('dicha', k < activa) })
       if (modo === 'caja') { const p = g.palabras[activa], k = muelle(t - p.en + 0.03, 4, 0.5); ws.forEach((w) => { w.style.transform = +w.dataset.i === activa ? `scale(${(0.94 + 0.08 * k).toFixed(3)})` : '' }); f += k.toFixed(2) }

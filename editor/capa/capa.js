@@ -13,6 +13,7 @@ const raiz = document.getElementById('lienzo')
 const version = new URL(import.meta.url).search // el Estudio lo cambia para que no se quede nada viejo
 
 // Una escena puede ir en otro tono de la misma paleta: [fondo, letra, acento, segundo acento]
+const COLOR_SUYO = new Set(['capitulo', 'fondo', 'nota', 'sello', 'marca', 'icono', 'cierre']) // en estas, `color` es el del papel, el fondo o la tinta
 const TONOS = { acento: ['--c-acento', '--c-sobre', '--c-sobre', '--c-tinta'], acento2: ['--c-acento2', '--c-sobre2', '--c-sobre2', '--c-tinta'], papel: ['--c-papel', '--c-negro', '--c-acento-papel', '--c-acento'], oscuro: ['--c-negro', '--c-papel', '--c-acento-oscuro', '--c-acento2'] }
 let turno = 0, iconos
 window.preparar = async (datos, video) => {
@@ -154,6 +155,7 @@ window.preparar = async (datos, video) => {
     const T = tonoDe(e); if (T) v.n.classList.add('tono', 'tono-' + T)
     if (e.enPlano) v.luz ??= luz(ctx.vars(e)['--fondo'])
     if (e.clase) v.n.classList.add(...e.clase.split(' '))
+    if (e.color && !COLOR_SUYO.has(e.tipo)) { v.n.style.color = e.color; v.n.style.setProperty('--tinta', e.color) }
     if (pegado) { const pinta = v.pinta; pegado.n.append(v.n); dentro.append(pegado.n); v.pinta = (t) => pinta(t) + pegado.mueve(t) } else dentro.append(v.n)
     return { ...v, e }
   }
@@ -340,7 +342,7 @@ window.preparar = async (datos, video) => {
   const lineal = (v) => (v <= 0.04 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4), vuelta = (v) => (v <= 0.0031 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055)
   for (const v of [...vivos]) {
     const e = v.e, filas = (e.claro || '').length / COLS
-    if (!e.detras || !filas || !e.texto || planoDe(e)?.persona?.fondo) continue
+    if (!e.detras || !e.ocupa || !filas || !e.texto || planoDe(e)?.persona?.fondo) continue
     let negro = 0, blanco = 0
     for (const o of [v, ...vivos.filter((x) => x !== v && x.e.texto === e.texto && x.e.en === e.en && x.e.detras)]) for (const l of renglones(o.n)) {
       const f = getComputedStyle(l)
@@ -386,6 +388,62 @@ window.preparar = async (datos, video) => {
     baja(mejor.y, mejor.s)
     if (mejor.s < 1) v.d.style.zoom = (parseFloat(v.d.style.zoom) || 1) * mejor.s
     v.n.style.top = (parseFloat(v.n.style.top) || 0) + mejor.y - cajaDe(v.d)[1] + 'px'; v.sitio = `@${pon(mejor.y, 0)}×${mejor.s}`
+  }
+
+  // ---- Letra suelta encima del vídeo: donde no contrasta con lo que hay detrás, se aclara lo justo y se pone una penumbra suave debajo
+  const enRgb = (s) => { const q = s.match(/-?[\d.]+(?:e-?\d+)?/g).map(Number); return s.startsWith('color(') ? q.slice(0, 3).map((x) => x * 255) : q.slice(0, 3) }
+  const lumaDe = (c) => 0.2126 * lineal(c[0] / 255) + 0.7152 * lineal(c[1] / 255) + 0.0722 * lineal(c[2] / 255)
+  const aclara = ([r, g, b], k) => { // hacia el blanco sin perder el color: más luz y algo más vivo
+    if (!k) return [r, g, b]
+    const x = [r, g, b].map((v) => v / 255), hi = Math.max(...x), lo = Math.min(...x), l = (hi + lo) / 2, d = hi - lo, s = d ? d / (1 - Math.abs(2 * l - 1)) : 0
+    const h = !d ? 0 : hi === x[0] ? ((x[1] - x[2]) / d + 6) % 6 : hi === x[1] ? (x[2] - x[0]) / d + 2 : (x[0] - x[1]) / d + 4
+    const l2 = l + (0.96 - l) * k, s2 = s > 0.12 ? Math.min(1, s * (1 + 0.6 * k)) : s, c = (1 - Math.abs(2 * l2 - 1)) * s2, m = l2 - c / 2, q = c * (1 - Math.abs((h % 2) - 1))
+    return [[c, q, 0], [q, c, 0], [0, c, q], [0, q, c], [q, 0, c], [c, 0, q]][Math.floor(h) % 6].map((v) => Math.round((v + m) * 255))
+  }
+  const tramosDe = (v) => { // trozos de letra sin fondo ni contorno propios: [el nodo que les da el color, su color, sus cajas, el cuerpo]
+    const salen = new Map(), w = document.createTreeWalker(v.d, NodeFilter.SHOW_TEXT)
+    for (let x = w.nextNode(); x; x = w.nextNode()) {
+      let n = x.parentElement; const f = getComputedStyle(n), cuerpo = parseFloat(f.fontSize)
+      if (!x.data.trim() || n instanceof SVGElement || f.visibility === 'hidden' || f.display === 'none' || parseFloat(f.webkitTextStrokeWidth) > cuerpo * 0.04 || f.backgroundClip === 'text' || f.webkitTextFillColor !== f.color) continue
+      let q = n, propio = false
+      for (; q && q !== v.n.parentElement; q = q.parentElement) { const g = getComputedStyle(q), a = g.backgroundColor.match(/[\d.]+(?=\)$)/); if (g.backgroundImage !== 'none' || (g.backgroundColor.startsWith('rgb(') || +a > 0.3)) { propio = true; break } }
+      if (propio) continue
+      while (n !== v.n && getComputedStyle(n.parentElement).color === f.color) n = n.parentElement
+      const r = document.createRange(); r.selectNodeContents(x)
+      const cs = [...r.getClientRects()].map((c) => [c.left, c.top, c.right, c.bottom].map((z) => z * W / ancho)).filter((c) => c[2] - c[0] > 2 && c[3] - c[1] > 2)
+      if (!cs.length) continue
+      const y = salen.get(n) || { n, c: enRgb(f.color), cs: [], cuerpo: 0 }; y.cs.push(...cs); y.cuerpo = Math.max(y.cuerpo, cs[0][3] - cs[0][1]); salen.set(n, y)
+    }
+    return [...salen.values()]
+  }
+  for (const v of [...vivos]) {
+    const e = v.e, filas = (e.claro || '').length / COLS, p = planoDe(e)
+    if (e.detras || !filas || !v.d || e.pista || v.n.classList.contains('en-escena') || p?.clase !== 'toma' || p.m.tipo !== 'lleno' || p.persona?.fondo) continue
+    const ts = tramosDe(v).map((t) => {
+      const ve = t.cs.flatMap(([a, b, c, d]) => { const s = []; for (let j = Math.max(0, Math.floor(b / H * filas)); j <= Math.min(filas - 1, Math.floor((d - 1) / H * filas)); j++) for (let i = Math.max(0, Math.floor(a / W * COLS)); i <= Math.min(COLS - 1, Math.floor((c - 1) / W * COLS)); i++) s.push(+e.claro[j * COLS + i] / 9); return s }).sort((a, b) => a - b)
+      return ve.length ? { ...t, alta: ve[Math.floor(ve.length * 0.88)], baja: ve[Math.floor(ve.length * 0.12)], pide: t.cuerpo > 130 ? 2.3 : t.cuerpo > 70 ? 2.8 : 3.5 } : null
+    }).filter(Boolean)
+    if (!ts.length) continue
+    const vale = (t, c, a) => { const l = lumaDe(c), hi = lineal(t.alta * (1 - a)); return (l + 0.05) / (hi + 0.05) >= t.pide }
+    const oscura = (t) => { const l = lumaDe(t.c); return (lineal(t.baja) + 0.05) / (l + 0.05) >= t.pide } // letra oscura sobre algo claro: ya se lee
+    const malas = ts.filter((t) => !vale(t, t.c, 0) && !oscura(t)); if (!malas.length) continue
+    const PASOS = [0, 0.12, 0.24, 0.36, 0.48, 0.6, 0.72, 0.84, 1]
+    let a = 0
+    for (const t of malas) { // lo que menos se note: un poco de luz en la letra, un poco menos detrás
+      let mejor = [9, 0.5]
+      for (const s of [0, 0.1, 0.2, 0.3, 0.4, 0.5]) for (const k of PASOS) if (vale(t, aclara(t.c, k), s)) { const n = s * 1.1 + k * 0.8; if (n < mejor[0]) mejor = [n, s]; break }
+      a = Math.max(a, mejor[1])
+    }
+    let f = ''
+    for (const t of malas) { const k = PASOS.find((k) => vale(t, aclara(t.c, k), a)) ?? 1; if (k) { const c = aclara(t.c, k); t.n.style.color = `rgb(${c})`; f += `${c};` } }
+    v.sitio = (v.sitio || '') + (f && `~${f}`)
+    if (a < 0.07) continue
+    const xs = malas.flatMap((t) => t.cs), [x0, y0, x1, y1] = [Math.min(...xs.map((c) => c[0])), Math.min(...xs.map((c) => c[1])), Math.max(...xs.map((c) => c[2])), Math.max(...xs.map((c) => c[3]))]
+    const w = (x1 - x0) * 1.32 + 150, cy = (y0 + y1) / 2, techo = Math.max(0, ...(p.caras || []).map(([, y, z]) => (y + z * 0.5) * H).filter((y) => y < y0 + 10)) // que no apague una cara
+    const h = Math.max((y1 - y0) * 1.12 + 70, Math.min((y1 - y0) * 1.42 + 160, 2 * (cy - techo))), corte = (x) => planos.some((q) => Math.abs(q.en - x) < 0.07) || x > datos.fotogramas / fps - 0.07, de = e.en < 0.05 || corte(e.en), al = corte(e.en + e.dura)
+    const n = crea('penumbra'), caja_ = [(x0 + x1 - w) / 2, (y0 + y1 - h) / 2, w, h].map((z) => Math.round(z)); v.n.before(n)
+    n.style.cssText = `position:absolute;left:${caja_[0]}px;top:${caja_[1]}px;width:${caja_[2]}px;height:${caja_[3]}px;background:radial-gradient(closest-side,#000 0%,rgba(0,0,0,.93) 30%,rgba(0,0,0,.72) 52%,rgba(0,0,0,.4) 72%,rgba(0,0,0,.13) 88%,transparent 100%)`
+    vivos.splice(vivos.indexOf(v), 0, { n, e: { tipo: 'velo', en: e.en, dura: e.dura, firma_: 'penumbra' + caja_ }, pinta(t) { const k = pon(a * Math.min(de ? 1 : N.lim(t / 0.3), al ? 1 : N.lim((e.dura - t) / 0.25)), 3); n.style.opacity = k; return k } })
   }
 
   // ---- Lo que se pinta en cada fotograma

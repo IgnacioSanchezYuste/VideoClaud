@@ -16,6 +16,17 @@ function plato(claro, tinte) {
   caja(6, 3.4, 0, 6, 1, claro ? 5 : 7); caja(2.2, 6, -6, 1.4, 2.5, claro ? 4 : 8); caja(1.1, 6, 6, 1, 1.5, claro ? 3.4 : 6.5); caja(5, 1.2, 1, 2.2, -6, 5, tinte); caja(12, 12, 0, -5, 0, claro ? 0.75 : 0.06)
   return s
 }
+/** Un solo motor 3D para todos los productos del vídeo: el navegador aguanta unos pocos a la vez, y así cada textura se carga una vez. */
+let motor = null
+const platos = new Map()
+function motor3d() {
+  if (!motor || motor.getContext().isContextLost()) { motor = new THREE.WebGLRenderer({ canvas: document.createElement('canvas'), alpha: true, antialias: true, powerPreference: 'low-power' }); motor.setPixelRatio(1); motor.setScissorTest(true); motor.toneMapping = THREE.NeutralToneMapping; platos.clear() }
+  return motor
+}
+function luces(re, claro, tinte) {
+  const k = claro + tinte; if (!platos.has(k)) { const pm = new THREE.PMREMGenerator(re); platos.set(k, pm.fromScene(plato(claro, tinte), 0.03).texture) }
+  return platos.get(k)
+}
 const memoria = {}
 const falla = (mal, u) => () => mal(Error(`No se puede leer el modelo ${decodeURIComponent(u)}: tiene que ser un .glb o un .stl`))
 /** Las piezas para imprimir (.stl) vienen sin color y tumbadas. */
@@ -66,8 +77,7 @@ export default {
   async producto3d(e, ctx) {
     const { W, H } = ctx, R = e.enPlano || e.pos === undefined ? { x: 0, y: 0, w: W, h: H } : ctx.hueco(e), n = crea('p3d'), c = document.createElement('canvas'), f = e.calidad ?? 0.72, V = ctx.vars(e), claro = luz(V['--fondo']) > 0.5
     n.style.cssText = `left:${R.x}px;top:${R.y}px;width:${R.w}px;height:${R.h}px`; c.style.cssText = `width:${R.w}px;height:${R.h}px`; n.append(c)
-    const re = new THREE.WebGLRenderer({ canvas: c, alpha: true, antialias: true, preserveDrawingBuffer: true, powerPreference: 'low-power' }); re.setPixelRatio(1); re.setSize(Math.round(R.w * f), Math.round(R.h * f), false); re.toneMapping = THREE.ACESFilmicToneMapping; re.toneMappingExposure = e.luz ?? (claro ? 1.05 : 1.2)
-    const s = new THREE.Scene(), pm = new THREE.PMREMGenerator(re); s.environment = pm.fromScene(plato(claro, V['--acento']), 0.03).texture
+    const s = new THREE.Scene(), lapiz = c.getContext('2d'), pw = (c.width = Math.round(R.w * f)), ph = (c.height = Math.round(R.h * f))
     const cam = new THREE.PerspectiveCamera(24, R.w / R.h, 0.05, 60), gltf = await carga(e.modelo), g = gltf.scene.clone(true), caja = new THREE.Box3().setFromObject(g), T = caja.getSize(new THREE.Vector3()), C = caja.getCenter(new THREE.Vector3()), k = 2 / Math.max(T.x, T.y, T.z), eje = new THREE.Group()
     g.position.copy(C).multiplyScalar(-1); eje.add(g); eje.scale.setScalar(k); const raiz = new THREE.Group(); raiz.add(eje); s.add(raiz); if (e.tumba) eje.rotation.set(...e.tumba.map((x) => (x * Math.PI) / 180))
     const clave = new THREE.DirectionalLight('#ffffff', claro ? 1.6 : 2.2); clave.position.set(-3, 5, 4); s.add(clave); const borde = new THREE.DirectionalLight(V['--acento'], claro ? 0.6 : 2); borde.position.set(4, 2, -4); s.add(borde)
@@ -78,11 +88,17 @@ export default {
     // Los colores cambian con una cortina que recorre el producto mientras gira
     const ropa = [{ en: -9, v: e.variante }, ...(e.pasos || []).filter((p) => p.variante !== undefined).map((p) => ({ en: p.en + Math.max(0, (p.mueve ?? 0.9) - 0.65) / 2, v: p.variante }))], viste = await vestidor(gltf, g, ropa.map((x) => x.v)), ancho = Math.hypot(T.x, T.y, T.z) * k * 0.5
     const dibuja = (t) => {
-      const i = Math.max(0, ropa.findLastIndex((x) => x.en <= t)), q = i ? lim((t - ropa[i].en) / 0.65) : 1
-      re.autoClear = true; re.clippingPlanes = []; viste(ropa[i].v); if (q >= 1) { re.render(s, cam); return i }
-      const n = new THREE.Vector3(1, 0.22, 0).normalize().applyQuaternion(cam.quaternion), x = mezcla(-ancho, ancho, curva.vaiven(q)) + n.dot(raiz.position)
-      re.clippingPlanes = [new THREE.Plane(n.clone().negate(), x)]; re.render(s, cam)
-      re.autoClear = false; viste(ropa[i - 1].v); re.clippingPlanes = [new THREE.Plane(n, -x)]; re.render(s, cam)
+      const i = Math.max(0, ropa.findLastIndex((x) => x.en <= t)), q = i ? lim((t - ropa[i].en) / 0.65) : 1, re = motor3d(), lz = re.domElement
+      if (lz.width < pw || lz.height < ph) re.setSize(Math.max(lz.width, pw), Math.max(lz.height, ph), false)
+      re.setViewport(0, 0, pw, ph); re.setScissor(0, 0, pw, ph); re.toneMappingExposure = e.luz ?? (claro ? 0.98 : 1.05); s.environment = luces(re, claro, V['--acento'])
+      re.autoClear = true; re.clippingPlanes = []; viste(ropa[i].v)
+      if (q >= 1) re.render(s, cam)
+      else {
+        const n = new THREE.Vector3(1, 0.22, 0).normalize().applyQuaternion(cam.quaternion), x = mezcla(-ancho, ancho, curva.vaiven(q)) + n.dot(raiz.position)
+        re.clippingPlanes = [new THREE.Plane(n.clone().negate(), x)]; re.render(s, cam)
+        re.autoClear = false; viste(ropa[i - 1].v); re.clippingPlanes = [new THREE.Plane(n, -x)]; re.render(s, cam)
+      }
+      lapiz.clearRect(0, 0, pw, ph); lapiz.drawImage(lz, 0, lz.height - ph, pw, ph, 0, 0, pw, ph)
       return i + pon(q, 3)
     }
     // Los puntos van de -1 a 1 en cada eje de la caja del modelo: [derecha, arriba, delante]

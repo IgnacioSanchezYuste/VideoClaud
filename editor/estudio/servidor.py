@@ -622,6 +622,19 @@ def _palabra(p):
     return BIEN
 
 
+@ruta("GET", "/api/pronuncia")
+def _pronunciadas(p):
+    return lee(sitio().raiz / "pronuncia.json", {})
+
+
+@ruta("POST", "/api/pronuncia")
+def _pronuncia(p):
+    """Cómo suena un nombre: así lo dirán las voces de IA en todos los vídeos del canal. Vacío, como se escribe."""
+    f, que, suena = sitio().raiz / "pronuncia.json", p.d["que"].strip().lower(), p.d["suena"].strip()
+    escribe(f, {k: v for k, v in {**lee(f, {}), que: suena}.items() if k and v and k != v.lower()})
+    return BIEN
+
+
 @ruta("POST", "/api/final/{v}")
 def _final(p, v):
     fs = [f for f in p.d.get("formatos", []) if f in FORMATOS]

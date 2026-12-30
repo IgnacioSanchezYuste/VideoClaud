@@ -480,20 +480,36 @@ export class Editor {
     const ws = this.vista.dicho, i = +n[0].dataset.w, j = +n.at(-1).dataset.w, r = s.getRangeAt(0).getBoundingClientRect(), dicho = ws.slice(i, j + 1).map((w) => w.t).join(' '), limpio = (t) => t.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}%€$]+$/gu, '')
     const fin = () => { this.flota.remove(); getSelection().removeAllRanges() }
     const sub = typeof this.m.subtitulos === 'object' ? this.m.subtitulos : {}
-    this.flota = h('div.flota', { style: { left: Math.max(8, Math.min(innerWidth - 430, r.left)) + 'px', top: Math.max(60, r.top - 50) + 'px' }, onpointerdown: (e) => e.preventDefault() },
+    this.flota = h('div.flota', { style: { left: '8px', top: Math.max(60, r.top - 50) + 'px' }, onpointerdown: (e) => e.preventDefault() },
       boton(T('Quitar', 'Cut'), () => { fin(); this.toca([{ que: 'tramos', rangos: [[Math.max(i ? ws[i - 1].fin : 0, ws[i].en - 0.03), Math.min(ws[j + 1]?.en ?? 1e9, ws[j].fin + 0.04)]] }], { sel: null }) }, { ic: 'tijeras' }),
       boton(T('Resaltar', 'Highlight'), () => { fin(); this.toca([{ que: 'cambia', ruta: ['subtitulos'], cambios: { resaltar: [...new Set([...(sub.resaltar || []), ...ws.slice(i, j + 1).map((w) => limpio(w.t))])] } }]) }, { ic: 'estrella' }),
       boton(T('Corregir', 'Fix'), () => { fin(); this.corrige(limpio(dicho)) }, { ic: 'lapiz' }),
+      ws[i].de?.[0] === 'v' && this.vista.voces[ws[i].de[1]]?.ia && boton(T('Cómo suena', 'Say it as'), () => { fin(); this.pronuncia(limpio(dicho)) }, { ic: 'micro', titulo: T('Enseñar a la voz de IA a decirlo', 'Teach the AI voice how to say it') }),
       boton(T('Pitido', 'Bleep'), () => { fin(); const w = [...new Set(ws.slice(i, j + 1).map((x) => llana(x.t)).filter(Boolean))], ya = this.m.pitar || [], esta = w.every((x) => ya.some((y) => llana(y) === x)); const son = esta ? ya.filter((y) => !w.includes(llana(y))) : [...ya, ...w.filter((x) => !ya.some((y) => llana(y) === x))]; this.toca([{ que: 'cambia', ruta: [], cambios: { pitar: son.length ? son : null } }]).then(() => { this.pintaLado(); avisa(esta ? T('Vuelve a oírse', 'You can hear it again') : T('Tapado con un pitido siempre que salga', 'Bleeped every time it is said')) }) }, { ic: 'prohibido', titulo: T('Tapar con un pitido, en el sonido y en los subtítulos', 'Cover with a bleep, in the sound and the subtitles') }),
       boton(T('Ponerlo en grande', 'Make it big'), () => { fin(); this.toca([{ que: 'pieza', t: ws[i].en, pieza: { tipo: 'titular', texto: limpio(dicho), dura: Math.max(1.2, ws[j].fin - ws[i].en + 0.5), sin_subtitulos: true } }]).then(() => this.a('detalles')) }, { ic: 'texto' }),
       boton('', () => { fin(); this.ir(ws[i].en); this.masNota(`«${dicho}»: `) }, { ic: 'nota', titulo: T('Nota para la IA', 'Note for the AI') }))
-    document.body.append(this.flota)
+    document.body.append(this.flota); this.flota.style.left = Math.max(8, Math.min(innerWidth - this.flota.offsetWidth - 8, r.left)) + 'px'
     addEventListener('pointerdown', (e) => { if (!this.flota.contains(e.target)) this.flota.remove() }, { once: true })
   }
   corrige(mal) {
     const bien = h('input', { value: mal }), siempre = h('input', { type: 'checkbox', checked: true })
     const d = ventana(T('¿Cómo se escribe?', 'How is it spelled?'), h('p.suave-t', T('Lo que se oye no cambia, solo cómo sale escrito.', "The sound doesn't change, only the writing.")), bien, h('label.si-no', siempre, T('Recordarlo para todos mis vídeos', 'Remember it for all my videos')), h('div.botones', boton(T('Guardar', 'Save'), () => intenta(async () => { d.cierra(); if (siempre.checked && !/\s/.test(mal)) { await pide('palabra', { mal, bien: bien.value }); await this.trae(); this.pintaLado() } else this.toca([{ que: 'cambia', ruta: ['subtitulos'], cambios: { corrige: { ...(this.m.subtitulos?.corrige || {}), [mal]: bien.value } } }]) }), { clase: 'principal' })))
     d.classList.add('chica'); setTimeout(() => bien.select(), 50)
+  }
+  /** Los nombres que la voz de IA dice mal: se escriben como suenan y en pantalla siguen saliendo bien escritos. */
+  async pronuncia(que) {
+    const n = typeof this.m.narracion === 'object' ? this.m.narracion : { voz: this.m.narracion }, k = que.toLowerCase(), ya = (n.pronuncia || {})[k] || (await pide('pronuncia').catch(() => ({})))[k]
+    const como = h('input', { value: ya || que }), siempre = h('input', { type: 'checkbox', checked: true }), voz = n.voz || estado.perfil?.voz || estiloDe(this.vista.estilo)?.voz || 'leo'
+    const d = ventana(T(`¿Cómo suena «${que}»?`, `How does “${que}” sound?`), h('p.suave-t', T('Escríbelo como se pronuncia: «iPhone» es «aifon». En pantalla seguirá saliendo bien escrito.', 'Spell it the way it sounds: “Nguyen” is “win”. On screen it stays spelled properly.')),
+      h('div.botones', h('div', { style: { flex: 1 } }, como), boton(T('Oír', 'Listen'), (e) => oye(`/api/voz?voz=${voz}&idioma=${this.d.montaje?.idioma || estado.perfil?.idioma || 'es'}&texto=${encodeURIComponent((como.value.trim() || que) + '.')}`, e.currentTarget), { ic: 'play' })),
+      h('label.si-no', siempre, T('Decirlo así en todos mis vídeos', 'Say it this way in all my videos')),
+      h('div.botones', boton(T('Guardar', 'Save'), () => intenta(async () => {
+        d.cierra(); const v = como.value.trim(), nada = !v || v.toLowerCase() === k
+        if (siempre.checked) await pide('pronuncia', { que, suena: nada ? '' : v })
+        const p = { ...n.pronuncia }; nada ? delete p[k] : (p[k] = v)
+        await this.toca([{ que: 'cambia', ruta: ['narracion'], cambios: { pronuncia: Object.keys(p).length ? p : null } }])
+      }), { clase: 'principal' })))
+    d.classList.add('chica'); setTimeout(() => como.select(), 50)
   }
   marcaPalabra(ya) {
     const i = this.vista.dicho.findLastIndex((w) => w.en <= this.t + 0.02); if (i === this.iba && !ya) return
@@ -507,7 +523,8 @@ export class Editor {
     const sub = this.m.subtitulos === false ? 'no' : this.m.subtitulos?.modo || ''
     this.dentro.replaceChildren(h('h2', L(e.nombre)), h('p.suave-t', L(e.lema)),
       h('div.campo', h('span', T('Colores', 'Colours')), h('div.muestras-color', Object.entries(e.paletas).map(([k, p], n) => h('button' + ((mio.paleta || Object.keys(e.paletas)[0]) === k && !mio.color_marca ? '.si' : ''), { type: 'button', title: nombrePieza(k), onclick: () => pon({ paleta: n ? k : null, color_marca: null }) }, ['fondo', 'acento', 'tinta'].map((c) => h('i', { style: { background: p[c] } })))), estado.marca?.color && h('button' + (mio.color_marca ? '.si' : ''), { type: 'button', title: T('Los de mi marca', "My brand's"), onclick: () => pon({ color_marca: mio.color_marca ? null : true }) }, h('i', { style: { background: estado.marca.color, width: '48px', borderRadius: '6px' } })))),
-      this.lista(T('Subtítulos', 'Subtitles'), sub, [['', T('Los del estilo', "The style's")], ['palabras', T('Palabra a palabra', 'Word by word')], ['salta', T('Que salten', 'Bouncy')], ['bloque', T('En bloque', 'Block')], ['caja', T('En una caja', 'Boxed')], ['linea', T('Línea discreta', 'Discreet line')], ['maquina', T('A máquina', 'Typewriter')], ['no', T('Sin subtítulos', 'None')]], (v) => this.toca([v === 'no' ? { que: 'cambia', ruta: [], cambios: { subtitulos: false } } : this.m.subtitulos === false ? { que: 'cambia', ruta: [], cambios: { subtitulos: v ? { modo: v } : null } } : { que: 'cambia', ruta: ['subtitulos'], cambios: { modo: v } }])),
+      this.lista(T('Subtítulos', 'Subtitles'), sub, [['', T('Los del estilo', "The style's")], ['palabras', T('Palabra a palabra', 'Word by word')], ['salta', T('Que salten', 'Bouncy')], ['bloque', T('En bloque', 'Block')], ['caja', T('En una caja', 'Boxed')], ['linea', T('Línea discreta', 'Discreet line')], ['franja', T('Frase entera en una franja', 'Full sentence on a strip')], ['maquina', T('A máquina', 'Typewriter')], ['no', T('Sin subtítulos', 'None')]], (v) => this.toca([v === 'no' ? { que: 'cambia', ruta: [], cambios: { subtitulos: false } } : this.m.subtitulos === false ? { que: 'cambia', ruta: [], cambios: { subtitulos: v ? { modo: v } : null } } : { que: 'cambia', ruta: ['subtitulos'], cambios: { modo: v } }])),
+      ...(sub === 'no' ? [] : [this.lista(T('Tamaño de los subtítulos', 'Subtitle size'), this.m.subtitulos?.tam ?? 1, [[0.8, T('Pequeños', 'Small')], [1, T('El del estilo', "The style's")], [1.25, T('Grandes', 'Large')], [1.5, T('Muy grandes', 'Extra large')]], (v) => this.toca([{ que: 'cambia', ruta: ['subtitulos'], cambios: { tam: v } }]), 1)]),
       this.lista(T('Formato', 'Format'), this.vista.formato, Object.keys(estado.formatos).map((f) => [f, f]), (v) => this.toca([{ que: 'cambia', ruta: [], cambios: { formato: v } }]), null), boton(T('Música…', 'Music…'), () => this.elige({ pista: 'musica' }), { ic: 'musica' }), h('h3', T('Cambiar de estilo', 'Change style')),
       h('small', T('Se cambian la letra, los colores, el ritmo de las animaciones, los sonidos y la música. Lo que dices no se toca.', "Type, colours, motion, sounds and music change. What you say doesn't.")), galeria(e.id, (id) => { const { paleta, color_marca, ...r } = mio; this.guarda({ ...copia(this.m), estilo: Object.keys(r).length > 1 ? { ...r, id } : id }) }, { chica: true, prefiere: estado.perfil?.estilos || [] }))
   }

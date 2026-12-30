@@ -192,6 +192,16 @@ def huella(*cosas) -> str:
     return hashlib.sha1(json.dumps(cosas, sort_keys=True, default=str).encode()).hexdigest()[:14]
 
 
+def sello(m: dict | None) -> str:
+    """La huella de un montaje sin lo que no cambia el vídeo: una portada o un título nuevos no lo dan por anticuado."""
+    return huella({k: v for k, v in (m or {}).items() if k not in ("portada", "titulo", "notas", "objetivo_s")})
+
+
+def vale(de: str | None, m: dict | None) -> bool:
+    """Si lo que lleva el sello `de` salió de este montaje."""
+    return de in (sello(m), huella(m))
+
+
 def huella_archivo(p: Path) -> str:
     s = p.stat()
     return f"{p.name}:{s.st_size}:{int(s.st_mtime)}"

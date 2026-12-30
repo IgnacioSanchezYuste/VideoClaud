@@ -1,16 +1,39 @@
 // Números, gráficos, listas y comparaciones.
 import { cifra, crea, curva, lim, limpio, llano, mezcla, muelle, pon, rampa, rico, svg } from '../nucleo.js'
 
-/** Un número con ruedas, como un cuentakilómetros: cada cifra gira hasta la suya. */
-export function ruedas(texto) {
+/** Un número con ruedas, como un cuentakilómetros: cada cifra gira hasta la suya, con su desenfoque de movimiento. */
+let nRuedas = 0
+export function ruedas(texto, dura = 1.2) {
   const n = crea('cifra'), rs = []
   for (const c of String(texto)) {
     if (/\d/.test(c)) {
-      const v = 1 + Math.min(2, rs.length), tope = v * 10 + +c, r = crea('rd', `<span>${Array.from({ length: tope + 1 }, (_, i) => `<b>${i % 10}</b>`).join('')}</span>`, 'span')
-      rs.push({ tira: r.firstChild, tope }); n.append(r)
+      const v = 1 + Math.min(2, rs.length), tope = v * 10 + +c, id = `rd${++nRuedas}`
+      const r = crea('rd', `<svg width="0" height="0"><filter id="${id}" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB"><feGaussianBlur/></filter></svg><span>${Array.from({ length: tope + 1 }, (_, i) => `<b>${i % 10}</b>`).join('')}</span>`, 'span')
+      rs.push({ r, id, borra: r.querySelector('feGaussianBlur'), tira: r.lastChild, tope }); n.append(r)
     } else n.append(crea(/[^\s.,]/.test(c) ? 'un_' : '', limpio(c), 'span'))
   }
-  return { n, pon(k) { let f = ''; rs.forEach((r, i) => { const x = curva.sale5(lim(k * (1 + rs.length * 0.09) - i * 0.09)) * r.tope; r.tira.style.transform = `translateY(${pon(-x * 1.04, 3)}em)`; f += pon(x, 2) + ' ' }); return f } }
+  const donde = (r, i, k) => curva.sale5(lim(k * (1 + rs.length * 0.09) - i * 0.09)) * r.tope
+  return {
+    n,
+    pon(k) {
+      let f = ''
+      rs.forEach((r, i) => {
+        const x = donde(r, i, k), falta = r.tope - x, va = x - donde(r, i, k - 1 / (30 * dura)), s = falta > 0.004 ? Math.min(0.3, 0.15 * va) : 0 // lo que se mueve en medio fotograma
+        r.tira.style.transform = `translateY(${pon(-(falta > 0.004 ? x : r.tope) * 1.04, 3)}em)`
+        r.tira.children[r.tope - 1].style.opacity = pon(lim((falta - 0.05) / 0.4), 2) // la de antes se va sin dejar el borde asomando
+        r.r.classList.toggle('quieta', falta <= 0.004); r.r.style.setProperty('--des', pon(0.24 * lim(falta * 0.9), 3) + 'em')
+        if (s > 0.004) { r.borra.setAttribute('stdDeviation', `0 ${pon(s * parseFloat(getComputedStyle(r.r).fontSize), 1)}`); r.r.style.filter = `url(#${r.id})` } else r.r.style.filter = ''
+        f += pon(x, 2) + ' '
+      })
+      return f
+    },
+  }
+}
+/** La sombra de la letra, pasada a sombra de la caja: la de dentro de una rueda deja ver el recorte. */
+export function sombraFuera(n) {
+  n.style.textShadow = n.style.filter = ''
+  const g = getComputedStyle(n), xs = [...g.textShadow.matchAll(/([a-z]+\([^)]*\))\s(-?[\d.]+)px\s(-?[\d.]+)px\s(-?[\d.]+)px/g)]
+  if (xs.length) n.style.cssText += `;text-shadow:none;filter:${g.filter === 'none' ? '' : g.filter + ' '}${xs.map(([, c, x, y, r]) => `drop-shadow(${x}px ${y}px ${r / 2}px ${c})`).join(' ')}`
 }
 const tarjeta = (e, ctx, def = true) => ((e.tarjeta ?? def) ? ' tj' : '')
 const cabeza = (e) => (e.titulo ? `<div class="titulo_">${rico(e.titulo)}</div>` : '')
@@ -31,7 +54,8 @@ export default {
   async dato(e, ctx) {
     const v = e.valor ?? parseFloat(String(e.hasta ?? '0').replace(/\./g, '').replace(',', '.')), dec = e.dec ?? (Number.isInteger(v) ? 0 : 1), { n, d, w } = ctx.caja(e, 'dato' + (e.tarjeta ? ' con-tj' : ''), { pos: 'centro', alinea: ctx.estilo.vars['--alinea'] || 'centro' })
     if (e.tarjeta) d.classList.add('tj')
-    const c = crea('num_'), r = e.modo === 'cuenta' ? null : ruedas(cifra(v, dec, ctx.idioma)), txt = r ? r.n : crea('cifra')
+    const de = e.desde ?? 0, dura = e.cuenta ?? Math.min(1.3, Math.max(0.6, e.dura * 0.45))
+    const c = crea('num_'), r = e.modo === 'cuenta' ? null : ruedas(cifra(v, dec, ctx.idioma), dura), txt = r ? r.n : crea('cifra')
     if (!r) txt.textContent = cifra(v, dec, ctx.idioma)
     if (e.antes) txt.prepend(crea('un', limpio(e.antes) + ' ', 'span'))
     if (e.despues || e.unidad) txt.append(crea('un', limpio(e.despues || e.unidad), 'span'))
@@ -40,10 +64,9 @@ export default {
     if (e.texto) d.append(crea('que', rico(e.texto)))
     if (e.barra) d.append(crea('pista', '<i></i>'))
     if (e.fuente) d.append(crea('sub_ tx', limpio(e.fuente)))
-    const de = e.desde ?? 0, dura = e.cuenta ?? Math.min(1.3, Math.max(0.6, e.dura * 0.45))
     return {
       n, d, texto: true,
-      listo() { const m = e.tam ?? (ctx.movil ? 330 : 260) * (ctx.hueco(e).sola && !e.tarjeta ? 1.85 : 1); txt.style.fontSize = '100px'; txt.style.fontSize = Math.floor(Math.min(m, (w * (e.tarjeta ? 0.88 : 0.98) * 100) / txt.offsetWidth)) + 'px' },
+      listo() { const m = e.tam ?? (ctx.movil ? 330 : 260) * (ctx.hueco(e).sola && !e.tarjeta ? 1.85 : 1); txt.style.fontSize = '100px'; txt.style.fontSize = Math.floor(Math.min(m, (w * (e.tarjeta ? 0.88 : 0.98) * 100) / txt.offsetWidth)) + 'px'; if (r) sombraFuera(txt) },
       pinta(t) {
         const k = rampa(t, 0.05, 0.05 + dura), f = ctx.aparece(d, e, t, { desde: 0.86, sube: 30 }); let g = ''
         if (r) g = r.pon(k); else { const x = mezcla(de, v, curva.sale5(k)); g = cifra(x, dec, ctx.idioma); const s = [...txt.childNodes].find((y) => y.nodeType === 3); s.data = g }
