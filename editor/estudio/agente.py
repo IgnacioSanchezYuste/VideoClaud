@@ -25,7 +25,7 @@ AQUI = Path(__file__).parent
 ENCARGOS = {
     "direcciones": "Antes de montar {v}, propón tres maneras distintas de contarlo para que la persona elija. Lee `vc guia direcciones` y mira el material (`vc material {v}`; si no hay clips, sáltatelo). Escribe `{d}/propuestas.json` y no montes nada todavía.\n\n{extra}",
     "editar": "Edita {v} de principio a fin, siguiendo `vc guia editar`. Empieza por `vc material {v}`. Si ya hay un `montaje.json` hecho solo por el programa, es un borrador: aprovecha los cortes buenos, pero el tuyo tiene que ser de otro nivel. Déjalo entregado (`vc entregar {v}`).\n\n{extra}",
-    "ia": "Haz {v} entero sin que nadie grabe nada, siguiendo `vc guia sin-grabar`: guion con voz de IA, escenas dibujadas, mapas, datos, fotos y vídeos libres. Déjalo entregado (`vc entregar {v}`).\n\n{extra}",
+    "ia": "Haz {v} entero sin que nadie grabe nada, siguiendo `vc guia sin-grabar`: guion con voz de IA, escenas dibujadas, mapas, datos, fotos y vídeos libres. Si la persona ha dejado algo suyo (su producto, un modelo en 3D, fotos), es lo que quiere que salga: míralo antes con `vc material {v}`. Déjalo entregado (`vc entregar {v}`).\n\n{extra}",
     "guion": "Escribe el guion de {v} con `vc guia guion` y guárdalo en `{d}/guion.json`. No montes nada.\n\n{extra}",
     "largo": "{v} es un vídeo largo. Sigue `vc guia cortos`: saca los mejores trozos y móntalos como vídeos cortos que se entiendan solos.\n\n{extra}",
     "notas": "La persona ha dejado notas sobre la línea de tiempo de {v}. Haz todas, en orden, y nada más; marca cada una con `\"hecha\": true` en `{d}/notas.json` según la acabes. Mira cómo queda cada cambio con `vc foto {v}`.\n\n{extra}",
@@ -185,7 +185,7 @@ class Cola:
         threading.Thread(target=self._trabaja, daemon=True).start()
 
     def abre_canal(self) -> None:
-        self.archivo = comun.CASA / f"charla_{sitio().canal}.json"
+        self.archivo = comun.CASA / f"charla_{sitio().canal}_{comun.huella(str(sitio().raiz))[:6]}.json"
         try:
             self.charla = json.loads(self.archivo.read_text("utf-8"))
         except (OSError, ValueError):

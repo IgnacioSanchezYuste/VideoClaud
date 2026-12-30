@@ -14,7 +14,7 @@ import threading
 from pathlib import Path
 
 from . import comun, estilos
-from .comun import APP, FORMATOS, Fallo, carpeta, carpetas, clips, codigo_de, dos, escribe, huella, lee, limpia_nombre, nombra, sitio, usa
+from .comun import APP, FORMATOS, Fallo, carpeta, carpetas, clips, codigo_de, dos, escribe, figuras, huella, lee, limpia_nombre, nombra, sitio, usa
 
 _cerrojo = threading.RLock()
 REDES = {"tiktok": "TikTok", "instagram": "Instagram", "youtube": "YouTube", "facebook": "Facebook", "linkedin": "LinkedIn", "twitter": "X", "threads": "Threads", "pinterest": "Pinterest"}
@@ -295,7 +295,7 @@ def contexto(video: str | None = None) -> str:
         if prop:
             partes.append(_md("La dirección que ha elegido", [(k, prop.get(k)) for k in ("titulo", "gancho", "estructura", "estilo", "por_que")]))
         hay = clips(c)
-        partes.append(_md("Lo que hay", [("Clips", [x.name for x in hay[:40]] or "ninguno"), ("Quién habla", [f"la voz {k} es {v}" for k, v in (f.get("voces") or {}).items()]), ("Guion", (d / "guion.json").exists() and f"`{nombra(d / 'guion.json')}`"), ("Montaje", (d / "montaje.json").exists() and f"`{nombra(d / 'montaje.json')}`"), ("Carpeta", f"`{nombra(d)}`")]))
+        partes.append(_md("Lo que hay", [("Clips", [x.name for x in hay[:40]] or "ninguno"), ("Modelos en 3D (pieza producto3d; vc material los enseña)", [x.name for x in figuras(c)]), ("Quién habla", [f"la voz {k} es {v}" for k, v in (f.get("voces") or {}).items()]), ("Guion", (d / "guion.json").exists() and f"`{nombra(d / 'guion.json')}`"), ("Montaje", (d / "montaje.json").exists() and f"`{nombra(d / 'montaje.json')}`"), ("Carpeta", f"`{nombra(d)}`")]))
         if ns := [n for n in lee(d / "notas.json", []) if not n.get("hecha")]:
             partes.append("## Notas pendientes sobre el montaje\n" + "\n".join(f"- [{n['t']:.1f} s] {n['texto']}" for n in ns))
     return "\n\n".join(x for x in partes if x) + "\n"

@@ -2,6 +2,8 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js'
+import { STLLoader } from 'three/addons/loaders/STLLoader.js'
+import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { ajusta, cifra, crea, curva, lim, limpio, llano, mezcla, parte, pon, rampa, rico, svg } from '../nucleo.js'
 import { revela } from './titulos.js'
@@ -15,7 +17,28 @@ function plato(claro, tinte) {
   return s
 }
 const memoria = {}
-const carga = (u) => (memoria[u] ??= new Promise((ok, mal) => { const l = new GLTFLoader(), d = new DRACOLoader(); d.setDecoderPath('/node_modules/three/examples/jsm/libs/draco/gltf/'); l.setDRACOLoader(d); l.setMeshoptDecoder(MeshoptDecoder); l.load(u, ok, undefined, () => mal(Error(`No se puede leer el modelo ${decodeURIComponent(u)}: tiene que ser un .glb`))) }))
+const falla = (mal, u) => () => mal(Error(`No se puede leer el modelo ${decodeURIComponent(u)}: tiene que ser un .glb o un .stl`))
+/** Las piezas para imprimir (.stl) vienen sin color y tumbadas. */
+const cargaStl = (u) => new Promise((ok, mal) => new STLLoader().load(u, (g) => { const m = new THREE.Mesh(toCreasedNormals(g, 0.6), new THREE.MeshStandardMaterial({ name: 'todo', color: '#d6d8dc', roughness: 0.52, metalness: 0.04 })), s = new THREE.Group(); m.rotation.x = -Math.PI / 2; s.add(m); ok({ scene: s }) }, undefined, falla(mal, u)))
+const carga = (u) => (memoria[u] ??= /\.stl(\?|$)/i.test(u) ? cargaStl(u) : new Promise((ok, mal) => { const l = new GLTFLoader(), d = new DRACOLoader(); d.setDecoderPath('/node_modules/three/examples/jsm/libs/draco/gltf/'); l.setDRACOLoader(d); l.setMeshoptDecoder(MeshoptDecoder); l.load(u, ok, undefined, falla(mal, u)) }))
+/** Los colores de un modelo: los que trae dentro, por su nombre, o los que se pidan: {material: '#color'} (`todo`, el modelo entero). */
+async function vestidor({ parser }, g, pedidos) {
+  const nombres = (parser?.json.extensions?.KHR_materials_variants?.variants || []).map((v) => v.name), mallas = [], hechos = {}, k = (p) => JSON.stringify(p ?? null)
+  g.traverse((o) => o.isMesh && mallas.push([o, o.material]))
+  const suyos = [...new Set(mallas.map(([, m]) => m.name).filter(Boolean))]
+  for (const p of pedidos) {
+    if (hechos[k(p)]) continue
+    if (typeof p === 'string') {
+      const i = nombres.findIndex((n) => n.toLowerCase() === p.toLowerCase())
+      if (i < 0) throw Error(`El modelo no trae el color «${p}». ${nombres.length ? 'Trae: ' + nombres.join(', ') : 'No trae ninguno: escribe {"todo": "#color"}'}`)
+      hechos[k(p)] = await Promise.all(mallas.map(([o, m]) => { const x = o.userData.gltfExtensions?.KHR_materials_variants?.mappings?.find((q) => q.variants.includes(i)); return x ? parser.getDependency('material', x.material) : m }))
+    } else if (p) {
+      const no = Object.keys(p).filter((n) => n !== 'todo' && !suyos.includes(n)); if (no.length) throw Error(`El modelo no tiene el material «${no[0]}». Tiene: ${suyos.join(', ') || 'ninguno con nombre: usa "todo"'}`)
+      hechos[k(p)] = mallas.map(([, m]) => { const c = p[m.name] ?? p.todo; if (!c) return m; const n = m.clone(); n.color = new THREE.Color(c); return n })
+    } else hechos[k(p)] = mallas.map(([, m]) => m)
+  }
+  return (p) => mallas.forEach(([o], i) => { o.material = hechos[k(p)][i] })
+}
 /** Entre las paradas de una cámara. */
 function parada(ps, t, claves) {
   let a = { ...ps[0] }
@@ -45,13 +68,23 @@ export default {
     n.style.cssText = `left:${R.x}px;top:${R.y}px;width:${R.w}px;height:${R.h}px`; c.style.cssText = `width:${R.w}px;height:${R.h}px`; n.append(c)
     const re = new THREE.WebGLRenderer({ canvas: c, alpha: true, antialias: true, preserveDrawingBuffer: true, powerPreference: 'low-power' }); re.setPixelRatio(1); re.setSize(Math.round(R.w * f), Math.round(R.h * f), false); re.toneMapping = THREE.ACESFilmicToneMapping; re.toneMappingExposure = e.luz ?? (claro ? 1.05 : 1.2)
     const s = new THREE.Scene(), pm = new THREE.PMREMGenerator(re); s.environment = pm.fromScene(plato(claro, V['--acento']), 0.03).texture
-    const cam = new THREE.PerspectiveCamera(24, R.w / R.h, 0.05, 60), g = (await carga(e.modelo)).scene.clone(true), caja = new THREE.Box3().setFromObject(g), T = caja.getSize(new THREE.Vector3()), C = caja.getCenter(new THREE.Vector3()), k = 2 / Math.max(T.x, T.y, T.z), eje = new THREE.Group()
+    const cam = new THREE.PerspectiveCamera(24, R.w / R.h, 0.05, 60), gltf = await carga(e.modelo), g = gltf.scene.clone(true), caja = new THREE.Box3().setFromObject(g), T = caja.getSize(new THREE.Vector3()), C = caja.getCenter(new THREE.Vector3()), k = 2 / Math.max(T.x, T.y, T.z), eje = new THREE.Group()
     g.position.copy(C).multiplyScalar(-1); eje.add(g); eje.scale.setScalar(k); const raiz = new THREE.Group(); raiz.add(eje); s.add(raiz); if (e.tumba) eje.rotation.set(...e.tumba.map((x) => (x * Math.PI) / 180))
     const clave = new THREE.DirectionalLight('#ffffff', claro ? 1.6 : 2.2); clave.position.set(-3, 5, 4); s.add(clave); const borde = new THREE.DirectionalLight(V['--acento'], claro ? 0.6 : 2); borde.position.set(4, 2, -4); s.add(borde)
     const su = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: sombraSuelo(), transparent: true, depthWrite: false, opacity: claro ? 0.62 : 0.9 })); su.rotation.x = -Math.PI / 2; const an = Math.hypot(T.x, T.z) * k; su.scale.set(an * 1.5, an * 1.15, 1); su.position.y = (-T.y * k) / 2 - 0.02; if (e.suelo !== false) s.add(su)
     // Para que quepa entero a lo ancho y a lo alto, gire como gire
     const radio = Math.hypot(T.x, T.z) * k * 0.5, tan = Math.tan((12 * Math.PI) / 180), lejos = Math.max(radio / (tan * cam.aspect), (T.y * k * 0.5) / tan) * 1.12 + radio * 0.35
     const base = { gira: e.gira ?? -28, sube: e.sube ?? 12, zoom: e.zoom ?? 1, mira: e.mira3d || [0, 0, 0], en: 0 }, ps = [base, ...(e.pasos || [])], vel = e.vel ?? (e.pasos ? 4 : 26), alto = e.alto ?? (ctx.movil ? 0.03 : 0)
+    // Los colores cambian con una cortina que recorre el producto mientras gira
+    const ropa = [{ en: -9, v: e.variante }, ...(e.pasos || []).filter((p) => p.variante !== undefined).map((p) => ({ en: p.en + Math.max(0, (p.mueve ?? 0.9) - 0.65) / 2, v: p.variante }))], viste = await vestidor(gltf, g, ropa.map((x) => x.v)), ancho = Math.hypot(T.x, T.y, T.z) * k * 0.5
+    const dibuja = (t) => {
+      const i = Math.max(0, ropa.findLastIndex((x) => x.en <= t)), q = i ? lim((t - ropa[i].en) / 0.65) : 1
+      re.autoClear = true; re.clippingPlanes = []; viste(ropa[i].v); if (q >= 1) { re.render(s, cam); return i }
+      const n = new THREE.Vector3(1, 0.22, 0).normalize().applyQuaternion(cam.quaternion), x = mezcla(-ancho, ancho, curva.vaiven(q)) + n.dot(raiz.position)
+      re.clippingPlanes = [new THREE.Plane(n.clone().negate(), x)]; re.render(s, cam)
+      re.autoClear = false; viste(ropa[i - 1].v); re.clippingPlanes = [new THREE.Plane(n, -x)]; re.render(s, cam)
+      return i + pon(q, 3)
+    }
     // Los puntos van de -1 a 1 en cada eje de la caja del modelo: [derecha, arriba, delante]
     const lapas = (e.puntos || []).map((p) => { const q = lapa(p, ctx); n.append(q.n); const [x, y, z] = p.donde || [0, 0, 1]; return { q, p, v: new THREE.Vector3((x * T.x) / 2, (y * T.y) / 2, (z * T.z) / 2) } })
     return {
@@ -59,13 +92,13 @@ export default {
       pinta(t) {
         const fi = ctx.fin(t, { ...e, queda: e.enPlano || e.queda }), x = parada(ps, t, ['gira', 'sube', 'zoom', 'mira']), en = e.ya ? 1 : ctx.entra(t, 0, 0.6), a = ((x.gira + vel * t + (1 - Math.min(1, en)) * -110) * Math.PI) / 180, b = (x.sube * Math.PI) / 180, d = lejos / x.zoom
         raiz.position.y = (e.flota ? Math.sin(t * 1.6) * 0.035 + 0.12 : 0) + (1 - en) * -0.25; raiz.rotation.y = a
-        const m = new THREE.Vector3(...x.mira).applyAxisAngle(new THREE.Vector3(0, 1, 0), a); cam.position.set(0, Math.sin(b) * d, Math.cos(b) * d).add(m); cam.lookAt(m); cam.setViewOffset(R.w, R.h, 0, R.h * alto, R.w, R.h); cam.updateMatrixWorld(); re.render(s, cam)
+        const m = new THREE.Vector3(...x.mira).applyAxisAngle(new THREE.Vector3(0, 1, 0), a); cam.position.set(0, Math.sin(b) * d, Math.cos(b) * d).add(m); cam.lookAt(m); cam.setViewOffset(R.w, R.h, 0, R.h * alto, R.w, R.h); cam.updateMatrixWorld(); const color = dibuja(t)
         c.style.opacity = Math.min(fi, lim(en * 2.5))
         for (const { q, p, v } of lapas) { // las etiquetas siguen al punto del modelo
           const w = eje.localToWorld(v.clone()).project(cam), kk = ctx.entra(t - (p.en ?? 0.6)), sal = p.hasta !== undefined ? 1 - rampa(t, p.hasta - 0.2, p.hasta) : 1
           q.en(((w.x + 1) / 2) * R.w, ((1 - w.y) / 2) * R.h, R.w, R.h, kk, Math.min(lim(kk * 2), sal, fi), -40)
         }
-        return pon(t, 3) + pon(fi)
+        return pon(t, 3) + pon(fi) + color
       },
     }
   },

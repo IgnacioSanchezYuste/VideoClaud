@@ -25,6 +25,7 @@ APP = Path(__file__).resolve().parents[2]
 PROPIO = json.loads((APP / "sitio.json").read_text("utf-8")) if (APP / "sitio.json").exists() else {}  # solo si el editor va dentro del repo de alguien
 CASA = Path(os.environ.get("VC_CASA") or PROPIO.get("casa") or Path.home() / ".videoclaud").expanduser()  # ajustes del ordenador y modelos de IA bajados
 VIDEO, FOTO, AUDIO = {".mp4", ".mov", ".mkv", ".webm", ".m4v", ".avi", ".3gp", ".mts"}, {".jpg", ".jpeg", ".png", ".webp", ".heic", ".avif"}, {".wav", ".mp3", ".m4a", ".aac", ".ogg", ".opus", ".flac"}
+FIGURA = {".glb", ".stl"}  # modelos en 3D: el del producto, o la pieza que se va a imprimir
 FPS = 30
 SR = 48_000
 # Medida y zona segura de cada formato: lo que no tapan los botones ni el texto de TikTok, Reels y Shorts
@@ -258,31 +259,37 @@ def carpeta(video: str) -> Path:
     raise Fallo(f"No existe el vídeo {codigo}. Mira los que hay con: vc estado")
 
 
-def clips(video: str) -> list[Path]:
+def clips(video: str, tipos: set | None = None) -> list[Path]:
     """Los archivos grabados para un vídeo: los de su carpeta `clips/` y los que estén en una carpeta común con su código en el nombre."""
     codigo, salen, deotro = codigo_de(video), {}, {}
     propia = carpeta(video) / "clips"
     origen = lee(propia.parent / "video.json", {}).get("clips_de")  # otra versión de un vídeo usa los clips del primero
     if origen and codigo_de(origen) != codigo:
         try:
-            deotro = {f.name: f for f in clips(origen)}
+            deotro = {f.name: f for f in clips(origen, tipos)}
         except Fallo:
             pass
     for base in (propia, *sitio().grabaciones):
         if not base.exists():
             continue
         for f in sorted(base.rglob("*")):
-            if f.suffix.lower() not in VIDEO | FOTO | AUDIO or f.name.startswith("."):
+            if f.suffix.lower() not in (tipos or VIDEO | FOTO | AUDIO) or f.name.startswith("."):
                 continue
             if base == propia or any(re.match(r"[vV]\s*0*\d+", x) and codigo_de(x) == codigo for x in f.relative_to(base).parts):
                 salen.setdefault(f.name, f)
     return sorted({**deotro, **salen}.values(), key=lambda f: f.name.lower())
 
 
+def figuras(video: str) -> list[Path]:
+    """Los modelos en 3D que se pueden usar en un vídeo: los suyos y los de la marca."""
+    suyas = clips(video, FIGURA)
+    return suyas + [f for f in sorted(sitio().marca.glob("*")) if f.suffix.lower() in FIGURA and f.name not in {x.name for x in suyas}]
+
+
 def busca(video: str, nombre: str) -> Path:
     """Un archivo del montaje: por nombre entre los clips, o por ruta desde la carpeta del vídeo, la del canal o la del programa."""
     hay = clips(video)
-    for f in hay:
+    for f in (*hay, *figuras(video)):
         if f.name == nombre or f.stem == nombre:
             return f
     for base in (carpeta(video), carpeta(video) / "clips", sitio().raiz, sitio().raiz / "marca", sitio().musica, APP):

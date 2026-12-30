@@ -1,7 +1,7 @@
 // La línea de tiempo. montaje.json es la verdad: lo que se toca aquí se escribe ahí, y lo que escribe la IA ahí sale aquí al momento.
 import { $, T, L, h, icono, boton, pide, sube, avisa, intenta, estado, seg, n1, dura, elige, campo, galeria, ventana, estiloDe, trabaja } from '/web/comun.js'
 import { catalogo, oye, sinIA } from '/web/asistente.js'
-import { eligePieza, eligeClip, eligeSonido, eligeIcono, sube1 } from '/web/elegir.js'
+import { eligePieza, eligeClip, eligeFigura, eligeSonido, eligeIcono, sube1 } from '/web/elegir.js'
 
 const FPS = 30, YO = Math.random().toString(36).slice(2)
 const copia = (x) => structuredClone(x), igual = (a, b) => JSON.stringify(a) === JSON.stringify(b)
@@ -424,6 +424,7 @@ export class Editor {
       if (t === 'b') return this.si(n, v ?? /\(sí\)/.test(ayuda), (y) => pon({ [k]: y === /\(sí\)/.test(ayuda) ? null : y }))
       if (t === 'c') return campo(n, h('div.botones', h('input', { type: 'color', value: /^#[0-9a-f]{6}$/i.test(v) ? v : '#ffffff', style: { width: '54px', height: '40px', padding: '3px' }, onchange: (e) => pon({ [k]: e.target.value }) }), v && boton(T('El del estilo', "The style's"), () => pon({ [k]: null }), { clase: 'suave' })))
       if (t === 'i') return campo(n, boton(v ? nombrePieza(v) : T('Elegir icono', 'Pick an icon'), () => eligeIcono((i) => pon({ [k]: i })), { ic: v || 'formas' }))
+      if (k === 'modelo') return campo(n, boton(v ? limpia(v) : T('Elegir modelo', 'Pick a model'), () => eligeFigura(this, (x) => pon({ modelo: x.nombre, variante: null })), { ic: 'cubo' }))
       if (t === 'm') return campo(n, boton(v ? limpia(v) : T('Elegir imagen', 'Pick an image'), () => eligeClip(this, (cl) => pon({ [k]: cl.nombre }), null, true), { ic: 'portada' }))
       if (t === 'L') return this.filas(n, v || [], (y) => pon({ [k]: y }), def.ejemplo?.[k])
       return campo(n, h('input', { value: v === undefined ? '' : typeof v === 'string' ? v : JSON.stringify(v), title: dicho, onchange: (e) => { let y = e.target.value; try { y = JSON.parse(y) } catch { /* es texto */ } pon({ [k]: y === '' ? null : y }) } }))

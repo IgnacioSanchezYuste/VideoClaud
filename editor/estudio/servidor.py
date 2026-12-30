@@ -21,7 +21,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from nucleo import archivo, canal, comun, efectos, ejemplo, entrega, estilos, generos, guias, largo, marcaweb, montar, musica, redes, referencia, texto, version, voz
+from nucleo import archivo, canal, comun, efectos, ejemplo, entrega, estilos, generos, guias, largo, marcaweb, montar, musica, redes, referencia, texto, version, vistas, voz
 from nucleo.comun import APP, FORMATOS, Fallo, ajustes_ordenador, calla, carpeta, carpetas, clips, codigo_de, de_url, di, dos, escribe, extension, lector, lee, sitio, url
 
 from . import agente, piloto as mod_piloto, tablero
@@ -30,7 +30,7 @@ PRODUCTO = version.esta()
 CASERO = int(comun.PROPIO.get("puerto", 4848))
 PUERTO = int(os.environ.get("VC_PUERTO") or CASERO)
 WEB = Path(__file__).parent / "web"
-VALE = comun.VIDEO | comun.FOTO | comun.AUDIO
+VALE = comun.VIDEO | comun.FOTO | comun.AUDIO | comun.FIGURA
 for tipo, ext in (("text/javascript", ".js"), ("text/javascript", ".mjs"), ("font/woff2", ".woff2"), ("model/gltf-binary", ".glb"), ("image/webp", ".webp"), ("application/wasm", ".wasm"), ("image/svg+xml", ".svg")):
     mimetypes.add_type(tipo, ext)
 
@@ -40,6 +40,7 @@ class Estudio:
     def __init__(self):
         self.oyentes: list[queue.Queue] = []
         self.versiones = tablero.Versiones()
+        self.figura = threading.Lock()  # los modelos en 3D se dibujan de uno en uno
         self.cola = agente.Cola(self.avisa)
         self.piloto = mod_piloto.Piloto(self.cola)
         self.ayudante = tablero.Ayudante(self.avisa)
@@ -368,6 +369,14 @@ def _mini(p):
     return p.archivo(tablero.mini(tablero.ruta_clip(p.q["ruta"]), float(p.q["t"]) if p.q.get("t") else None, 840 if p.q.get("grande") else 280), True)
 
 
+@ruta("GET", "/api/figura/{v}")
+def _figura(p, v):
+    """Un modelo en 3D: su foto, o la hoja con todos los lados. La primera vez hay que dibujarla."""
+    with E_.figura:
+        s = vistas.hoja_figura(codigo_de(v), tablero.ruta_clip(p.q["ruta"]))
+    return p.archivo(s if p.q.get("grande") else s.with_suffix(".mini.jpg"), True)
+
+
 @ruta("GET", "/api/ligero")
 def _ligero(p):
     return p.archivo(tablero.ligero(tablero.ruta_clip(p.q["ruta"])), True)
@@ -684,7 +693,7 @@ def _clip(p, v):
     """Asignar un clip a un plano del guion, o quitarlo (va a la papelera, no se borra)."""
     c, d = codigo_de(v), p.d
     f = tablero.ruta_clip(d["ruta"])
-    if f not in [x.resolve() for x in clips(c)]:
+    if f not in [x.resolve() for x in (*clips(c), *comun.figuras(c))]:
         raise Fallo(dos("Ese clip no es de este vídeo", "That clip isn't from this video"))
     limpio = tablero.PLANO.sub("", f.name)
     destino = sitio().trabajo / "papelera" / f"{int(time.time())}-{c}" / f.name if d.get("quita") else f.with_name((f"p{int(d['plano'])}_" if d.get("plano") else "") + limpio)
@@ -820,7 +829,7 @@ class Peticion(BaseHTTPRequestHandler):
         """Escribe el archivo según llega: un vídeo de 4K no cabe en la memoria."""
         nombre = re.sub(r"[^\w.\- ()]", "_", Path(nombre.replace("\\", "/")).name).strip(". ")[-90:]
         if Path(nombre).suffix.lower() not in VALE:
-            raise Fallo(dos(f"«{nombre}» no es un vídeo, una foto ni un audio", f"“{nombre}” isn't a video, a photo or audio"))
+            raise Fallo(dos(f"«{nombre}» no es un vídeo, una foto, un audio ni un modelo 3D (.glb o .stl)", f"“{nombre}” isn't a video, a photo, audio or a 3D model (.glb or .stl)"))
         n = int(self.headers.get("Content-Length") or 0)
         d.mkdir(parents=True, exist_ok=True)
         if shutil.disk_usage(d).free < n + 500_000_000:

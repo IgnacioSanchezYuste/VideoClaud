@@ -156,6 +156,13 @@ En 3D y sincronizado: dice «la tapa» y la cámara va a la tapa.
 [{"escena": {"tipo": "producto3d", "modelo": "producto.glb", "gira": -30, "zoom": 1, "pasos": [{"en": 0.2, "gira": 20, "zoom": 1.1, "mueve": 1.6}, {"en": 2.2, "gira": 70, "sube": 18, "zoom": 1.7, "mira": [0, 0.6, 0], "mueve": 1.2}], "puntos": [{"t": "Tapa de acero", "sub": "No gotea", "donde": [0, 0.9, 0], "en": 3}]}, "dura": 5}]
 ```
 
+## Un color por golpe de música
+Mientras gira, una cortina recorre el producto y sale en otro color. Si el modelo trae los suyos (`vc material` los dice), pon su nombre: `"variante": "arena"`. Si no, píntalo tú: una parte por su nombre, o `todo`. Que cada cambio caiga en un pulso.
+
+```json planos
+[{"escena": {"tipo": "producto3d", "modelo": "producto.glb", "gira": -40, "vel": 14, "variante": {"todo": "#f2f0ea"}, "pasos": [{"en": 0.7, "gira": 20, "mueve": 1, "variante": {"todo": "#ff6a3d"}}, {"en": 2, "gira": 80, "zoom": 1.15, "mueve": 1, "variante": {"todo": "#5b7cff"}}]}, "dura": 3.6}]
+```
+
 ## La pantalla que se usa sola
 Una captura dentro de un móvil, con el dedo tocando y la cámara acercándose al botón. Mejor que grabar la pantalla entera.
 

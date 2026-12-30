@@ -1,5 +1,5 @@
 // Las ventanas para elegir: un gráfico, un clip (tuyo o libre), un sonido o un icono
-import { T, L, h, icono, boton, pide, sube, avisa, intenta, ventana, elige, suelta, soloDeImagen, seg } from '/web/comun.js'
+import { T, L, h, icono, boton, pide, sube, avisa, intenta, ventana, elige, suelta, soloDeImagen, seg, fotoFigura } from '/web/comun.js'
 import { oye } from '/web/asistente.js'
 
 const buscador = (marca, f) => h('input', { type: 'search', placeholder: marca, oninput: (e) => f(e.target.value.toLowerCase()) })
@@ -33,6 +33,14 @@ export function eligeClip(ed, usa, tapa, soloFoto = false) {
   }
   const libres = () => cuerpo.replaceChildren(buscaLibre(id, async (n) => { ed.d = await pide('video/' + id); const c = ed.d.clips.find((x) => x.nombre === n); c ? elegido(c) : mios() }, soloFoto ? 'foto' : 'video'))
   const d = ventana(soloFoto ? T('Elige una imagen', 'Pick an image') : T('Elige un clip', 'Pick a clip'), elige([['mios', T('Los de este vídeo', "This video's"), 'cine'], ['libres', T('Buscar imágenes libres', 'Search free footage'), 'lupa']], 'mios', (v) => (v === 'mios' ? mios() : libres())), cuerpo)
+  mios(); return d
+}
+
+/** Un modelo en 3D de los que tiene el vídeo, o uno nuevo */
+export function eligeFigura(ed, usa) {
+  const cuerpo = h('div.seccion'), d = ventana(T('Elige un modelo 3D', 'Pick a 3D model'), cuerpo)
+  const mios = () => cuerpo.replaceChildren(ed.d.figuras?.length ? h('div.clips-g', ed.d.figuras.map((x) => h('div.clip-g', h('button.mini', { type: 'button', onclick: () => { d.cierra(); usa(x) } }, fotoFigura(ed.id, x)), h('div', h('b', x.nombre))))) : h('p.suave-t', T('Este vídeo no tiene todavía.', 'This video has none yet.')),
+    suelta(T('Subir uno', 'Upload one'), async (fs) => { for (const f of fs) await intenta(() => sube({ video: ed.id, nombre: f.name }, f)); ed.d = await pide('video/' + ed.id); mios() }, { ic: 'sube', acepta: '.glb,.stl', sub: T('Un .glb (con sus colores) o un .stl de los de imprimir', 'A .glb (with its colours) or a printable .stl') }))
   mios(); return d
 }
 

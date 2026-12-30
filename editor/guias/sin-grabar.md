@@ -8,6 +8,8 @@ Voz de IA, escenas dibujadas, mapas, documentos, fotos libres y música compuest
 - Si la persona te ha pasado un texto o un enlace, esa es la historia. No la cambies por otra.
 - Lo que no puedas confirmar no se dice, o se dice que no se sabe.
 
+- Si ha dejado material suyo (`vc material`), es el protagonista: su producto, su foto, su modelo en 3D. Lo dibujado lo acompaña.
+
 ## 2. El texto
 Sigue `vc guia guion` y la forma que toque (`vc guia estructuras`). Para que una voz de IA suene bien:
 - Una idea por frase, y frases de 5 a 14 palabras. Alterna largas y muy cortas.

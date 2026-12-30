@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import io
+import json
+import struct
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -9,7 +11,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 from . import habla, medios, vision
-from .comun import APP, Fallo, clips, codigo_de, corre, di, escribe, huella, huella_archivo, lee, nombra, sitio
+from .comun import APP, Fallo, clips, codigo_de, corre, di, escribe, figuras, huella, huella_archivo, lee, nombra, sitio
 from .texto import transcribe
 
 VERSION = 2
@@ -143,11 +145,50 @@ def tira(p: Path, de: float, a: float, sale: Path, fotos: int = 10) -> Path:
     return sale
 
 
+def ficha_figura(p: Path) -> dict:
+    """Qué trae dentro un modelo en 3D: {variantes: [colores que se pueden pedir], materiales: [partes que se pueden pintar]}."""
+    if p.suffix.lower() != ".glb":
+        return {"variantes": [], "materiales": ["todo"]}
+    try:
+        with open(p, "rb") as f:
+            b = f.read(20)
+            g = json.loads(f.read(struct.unpack("<I", b[12:16])[0])) if b[:4] == b"glTF" else {}
+    except (OSError, ValueError, struct.error):
+        g = {}
+    return {"variantes": [v.get("name", "") for v in g.get("extensions", {}).get("KHR_materials_variants", {}).get("variants", [])], "materiales": list(dict.fromkeys(m["name"] for m in g.get("materials", []) if m.get("name")))}
+
+
+VUELTA = ((-90, 8, "gira -90"), (0, 8, "gira 0"), (90, 8, "gira 90"), (180, 8, "gira 180"), (0, 80, "sube 80"))
+
+
+def hoja_figura(video: str, p: Path) -> Path:
+    """El modelo por todos los lados y en todos sus colores: así se sabe qué gira hay que poner para enseñar cada cara."""
+    from . import montar
+    ficha = ficha_figura(p)
+    s = sitio().trabajo / "figuras" / f"{p.stem}_{huella(3, huella_archivo(p))}.jpg"
+    if s.exists():
+        return s
+    vistas = [({"gira": g, "sube": y}, que) for g, y, que in VUELTA] + [({"gira": 60, "sube": 14, "variante": v}, f"variante {v}") for v in ficha["variantes"][:7]]
+    m = {"_obra": "figuras", "formato": "1:1", "estilo": {"id": "escaparate", "paleta": "claro", "siempre": False}, "musica": False, "subtitulos": False, "efectos": False,
+         "planos": [{"escena": {"tipo": "producto3d", "modelo": p.name, "vel": 0, "ya": True, "calidad": 0.5, **v}, "dura": 0.5, "entra": "corte"} for v, _ in vistas]}
+    ims = [Image.open(x).convert("RGB") for x in montar.foto(video, [0.5 * k + 0.25 for k in range(len(vistas))], 540, m, donde="figura")]
+    n, cols = 300, min(5, len(ims))
+    hoja = Image.new("RGB", (cols * (n + 6), -(-len(ims) // cols) * (n + 34)), FONDO)
+    d = ImageDraw.Draw(hoja)
+    for i, (im, (_, que)) in enumerate(zip(ims, vistas)):
+        hoja.paste(im.resize((n, n)), (i % cols * (n + 6), i // cols * (n + 34) + 28))
+        d.text((i % cols * (n + 6) + 4, i // cols * (n + 34) + 3), que, font=letra(19), fill=VIVO)
+    s.parent.mkdir(parents=True, exist_ok=True)
+    ims[len(VUELTA) if ficha["variantes"] else 1].resize((360, 360)).save(s.with_suffix(".mini.jpg"), quality=86)
+    hoja.save(s, quality=88)
+    return s
+
+
 def material(video: str) -> Path | None:
     """El índice de lo que hay: material.md para leer y material*.png para mirar."""
     codigo = codigo_de(video)
-    hay = clips(codigo)
-    if not hay:
+    hay, en3d = clips(codigo), figuras(codigo)
+    if not hay and not en3d:
         di(f"{codigo}: todavía no hay clips.")
         return None
     obra = sitio().obra(codigo)
@@ -162,6 +203,13 @@ def material(video: str) -> Path | None:
         lineas += [f"**Grabados a la vez**: {', '.join(x['nombre'] for x in g['clips'])}. Corta por `{g['base']}`."
                    + (f" Donde mejor se oye es en `{g['micro']}`: pon `\"micro\": \"{g['micro']}\"` en el montaje y se oirá ese en todos los planos." if g["micro"] != g["base"] else "")
                    + (f" Para ver el mismo instante desde otra cámara: `\"tapa\": {{\"clip\": \"{otras[0]}\"}}`, sin `de`." if otras else ""), ""]
+    miralos = []
+    for f in en3d:
+        x = ficha_figura(f)
+        miralos.append(hoja_figura(codigo, f))
+        lineas += [f"## {f.name}", f"Modelo en 3D: se enseña con la pieza `producto3d` (`vc piezas producto3d`). Por todos los lados, en {nombra(miralos[-1])}."]
+        lineas += [f"- Colores que trae: {', '.join(x['variantes'])}. Se piden con `\"variante\": \"{x['variantes'][0]}\"`, y dentro de `pasos` cambia de uno a otro mientras gira."] if x["variantes"] else []
+        lineas += [f"- Partes que se pueden pintar: {', '.join(x['materiales'][:12])}. Con `\"variante\": {{\"{x['materiales'][0]}\": \"#color\"}}`.", ""] if x["materiales"] else [""]
     for f, a in zip(hay, analisis):
         lineas.append(f"## {f.name}")
         if medios.es_foto(f):
@@ -225,7 +273,7 @@ def material(video: str) -> Path | None:
         s = obra / f"material{'' if k == 0 else '_' + str(k // 8 + 1)}.png"
         hoja.save(s)
         hojas.append(s)
-    di(f"{len(hay)} archivos. Lee {nombra(obra / 'material.md')} y mira {', '.join(map(nombra, hojas)) or '(no hay imágenes)'}")
+    di(f"{len(hay) + len(en3d)} archivos. Lee {nombra(obra / 'material.md')} y mira {', '.join(map(nombra, hojas + miralos)) or '(no hay imágenes)'}")
     return obra / "material.md"
 
 

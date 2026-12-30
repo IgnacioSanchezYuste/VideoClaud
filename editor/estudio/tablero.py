@@ -16,7 +16,7 @@ from urllib.parse import quote
 import numpy as np
 
 from nucleo import canal, charla, entrega, habla, medios, montar, texto, toques, vistas
-from nucleo.comun import AUDIO, FORMATOS, Fallo, a_medias, acaba, calla, carpeta, carpetas, clips, codigo_de, de_url, di, dos, escribe, ffmpeg, huella, huella_archivo, lee, sitio, url
+from nucleo.comun import AUDIO, FIGURA, FORMATOS, Fallo, a_medias, acaba, calla, carpeta, carpetas, clips, codigo_de, de_url, di, dos, escribe, ffmpeg, figuras, huella, huella_archivo, lee, sitio, url
 
 pesado = threading.RLock()  # ffmpeg, la transcripción y las caras, de uno en uno
 PLANO = re.compile(r"p(\d+)_")
@@ -68,6 +68,11 @@ def ruta_clip(u: str) -> Path:
     return p
 
 
+def lista_figuras(c: str) -> list[dict]:
+    propia = (carpeta(c) / "clips").resolve()
+    return [{"nombre": f.name, "ruta": url(f), "mio": f.resolve().is_relative_to(propia), **vistas.ficha_figura(f)} for f in figuras(c)]
+
+
 def lista_clips(c: str) -> list[dict]:
     salen, propia = [], (carpeta(c) / "clips").resolve()
     creditos = lee(carpeta(c) / "clips/creditos.json", {})
@@ -116,6 +121,8 @@ class Ayudante:
         threading.Thread(target=self._trabaja, daemon=True).start()
 
     def pon(self, c: str, f: Path) -> None:
+        if f.suffix.lower() in FIGURA:  # un modelo en 3D no se oye ni se corta
+            return
         k = huella_archivo(f)
         if k not in self.vistos:
             self.vistos.add(k)
@@ -408,7 +415,7 @@ def video(c: str, versiones: Versiones) -> dict:
         r["vale"] = r.get("de") == (huella(m) if m else None)
         for x in [*r.get("mal", []), *r.get("ojo", [])]:
             x["que"] = x.get(dos("es", "en")) or x["que"]
-    return {**canal.ficha(c), "carpeta": d.name, "estado": canal.estado(c), "guion": canal.guion(c), "propuestas": lee(d / "propuestas.json", []), "clips": lista_clips(c), "juntos": charla.resumen(c, False), "montaje": m, "version": huella(m) if m else None,
+    return {**canal.ficha(c), "carpeta": d.name, "estado": canal.estado(c), "guion": canal.guion(c), "propuestas": lee(d / "propuestas.json", []), "clips": lista_clips(c), "figuras": lista_figuras(c), "juntos": charla.resumen(c, False), "montaje": m, "version": huella(m) if m else None,
             "versiones": [{k: v[k] for k in ("n", "id", "cuando", "quien", "cambios")} for v in l[-30:]], "textos": entrega.textos(c), "notas": lee(d / "notas.json", []), "redes": lee(s.raiz / "datos/publicados.json", {}).get(c, {}).get("redes", {}),
             "final": web(final), "otros": [{"nombre": n, "url": web(final.with_name(n))} for n in otros], "portada": web(final.with_name("portada.jpg")), "carrusel": {**{k: x for k, x in lee(d / "carrusel.json", {}).items() if k in ("formato", "texto")}, "laminas": [web(p) for p in sorted((final.parent / "carrusel").glob("*.jpg"))]}, "revision": r, "al_dia": entrega.al_dia(c), "hermanos": [f["id"] for x in carpetas() for f in [canal.ficha(x.name)] if f.get("version_de") == c]}
 
