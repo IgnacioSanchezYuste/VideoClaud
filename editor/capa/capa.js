@@ -123,6 +123,7 @@ window.preparar = async (datos, video) => {
   }
 
   // ---- Los planos que hay que componer aquí: con marco, con transición, con la persona tocada o dibujados enteros
+  const final = datos.fotogramas / fps
   const planos = datos.planos.map((p) => ({ ...p, m: marco(p.marco, ctx), dom_: (i) => p.dom.some(([a, b]) => i >= a && i < b) }))
   const claro = /\bclaro\b/.test(estilo.clase), dePapel = claro && !/\bvivo\b/.test(estilo.clase) // los que ya son de papel no cambian de letra encima de otro papel
   const tonoFondo = (e) => e.tono ?? (e.tipo !== 'fondo' ? null : /^(papel|cuaderno)$/.test(e.fondo) && !dePapel ? 'papel' : e.fondo === 'foto' && claro ? 'oscuro' : null)
@@ -145,6 +146,7 @@ window.preparar = async (datos, video) => {
   const tonoDe = (e) => { if (e.tono || e.enPlano) return tonoFondo(e); const p = planoDe(e); return p?.clase === 'escena' ? tonoFondo(p.e) ?? porLuz(p.vivo?.luz) : sobreTelon(e, p) ? tonoFondo(telonDe(p)) : null }
   const monta = async (e, i, dentro) => {
     if (!tipos[e.tipo]) throw Error(`No existe la pieza «${e.tipo}». Hay: ${Object.keys(tipos).sort().join(', ')}`)
+    if (e.en + e.dura > final - 0.2 && !e.enPlano) { e.dura = final - e.en; e.queda ??= true } // lo que llega al final se queda puesto: si se borra en el último fotograma, al repetirse el vídeo parece un parpadeo
     e.ya ??= e.en <= 0.05 // lo que se ve al empezar el vídeo ya está puesto: el primer fotograma es la portada de casi todas las redes
     for (const k of ['color', 'color2', 'color3']) if (typeof e[k] === 'string') e[k] = ctx.color(e[k])
     let v, pegado
@@ -181,7 +183,7 @@ window.preparar = async (datos, video) => {
   for (const [i, p] of planos.entries()) {
     if (p.clase === 'escena') {
       p.nodo = crea('plano escena'); capaPlanos.append(p.nodo)
-      const e = { queda: !!planos[i + 1]?.entra, ...p.e, en: p.en, dura: p.nf / fps, enPlano: true } // si lo siguiente entra con una transición, esta escena aguanta puesta hasta que la tapa
+      const e = { queda: i === planos.length - 1 || !!planos[i + 1]?.entra, ...p.e, en: p.en, dura: p.nf / fps, enPlano: true } // si lo siguiente entra con una transición, esta escena aguanta puesta hasta que la tapa
       p.vivo = await monta(e, 'p' + i, p.nodo)
       if (!p.vivo.cubre) { // la pieza no llena la pantalla: detrás va el fondo del estilo
         p.fondo = await monta({ tipo: 'fondo', en: e.en, dura: e.dura, enPlano: true, ...(typeof e.fondo === 'string' ? { fondo: e.fondo } : e.fondo || {}), ...(e.tono ? { tono: e.tono } : {}), semilla: i * 5 }, 'p' + i, p.nodo)
@@ -322,10 +324,14 @@ window.preparar = async (datos, video) => {
     const altos = ls.map((ps) => ps.length ? [Math.min(...ps.flat().map((c) => c[1])), Math.max(...ps.flat().map((c) => c[3]))] : null)
     // Si se monta con los subtítulos, se bajan ellos cuando caben debajo; si no, cuesta
     const conLosSub = (as) => { const cae = as.filter((a) => a && a[1] > ys - 85 && a[0] < ys + 85).length, abajo = Math.max(...as.filter(Boolean).map((a) => a[1])); return ys === null || !cae ? [0] : abajo + 158 <= zona.abajo ? [0.12, abajo + 38] : [cae * 0.9] }
+    const renglon = altos.filter(Boolean).reduce((a, [y, z]) => a + z - y, 0) / Math.max(1, altos.filter(Boolean).length)
+    // Las letras altísimas (las estrechas de cartel) siguen siendo enormes al encogerlas: solo cuesta lo que baje de un buen tamaño
+    const sobra = datos.cuadricula ? 1 : Math.max(1, renglon / 170), encoge = (s) => Math.max(0, 1 - s * sobra) * ENCOGE + (sobra > 1 ? (1 - s) * 0.4 : 0)
+    const TALLAS = [1, 0.88, 0.76, 0.64, 0.54].filter((s) => s > 0.7 || renglon * s > 110)
     let mejor = null
-    for (const s of fijo ? [1] : [1, 0.88, 0.76, 0.64]) for (let y = fijo ? y0 : zona.arriba; y <= (fijo ? y0 : Math.min(H * 0.72, zona.abajo) - alto_ * s); y += 24) {
+    for (const s of fijo ? [1] : [...new Set([...TALLAS, 0.64])]) for (let y = fijo ? y0 : zona.arriba; y <= (fijo ? y0 : Math.min(H * 0.72, zona.abajo) - alto_ * s); y += 24) {
       const pon_ = (c) => [cx + (c[0] - cx) * s, y + (c[1] - y0) * s, cx + (c[2] - cx) * s, y + (c[3] - y0) * s], [pisa_, sub] = conLosSub(altos.map((a) => a && a.map((v) => y + (v - y0) * s)))
-      let coste = (1 - s) * ENCOGE + Math.abs(y - y0) / H * MUEVE + pisa_, juega = false, perdido = 0
+      let coste = encoge(s) + Math.abs(y - y0) / H * MUEVE + pisa_, juega = false, perdido = 0
       const sale = ls.map((ps, i) => {
         if (!ps.length) return false
         let van = 0, mal = false
@@ -344,9 +350,8 @@ window.preparar = async (datos, video) => {
     }
     // Partido por la cara: los primeros renglones detrás de la cabeza y los demás delante, en el pecho. Solo si son grandes para el hueco que
     // queda en medio y el corte tiene sentido: «una discusión en un [cara] puente» no hay quien lo lea de una vez
-    const renglon = altos.filter(Boolean).reduce((a, [y, z]) => a + z - y, 0) / Math.max(1, altos.filter(Boolean).length)
     const cuelga = (k) => ENLACE.test(renglones(v.n)[k - 1].textContent.trim().split(/\s+/).at(-1))
-    if (!fijo && cr) for (const s of [1, 0.88, 0.76]) for (let k = 1; k < ls.length; k++) {
+    if (!fijo && cr) for (const s of TALLAS) for (let k = 1; k < ls.length; k++) {
       if (!altos[k] || !altos.slice(0, k).some(Boolean)) continue
       const y2 = cr[3] + 18, corte = altos[k][0], finB = y2 + (Math.max(...altos.slice(k).filter(Boolean).map((a) => a[1])) - corte) * s
       const arriba = altos.slice(0, k).filter(Boolean), altoA = (Math.max(...arriba.map((a) => a[1])) - y0) * s
@@ -354,7 +359,7 @@ window.preparar = async (datos, video) => {
       for (let y = zona.arriba; y <= y2 - altoA; y += 16) {
         const pon_ = (c) => [cx + (c[0] - cx) * s, y + (c[1] - y0) * s, cx + (c[2] - cx) * s, y + (c[3] - y0) * s]
         const aire = (y2 - y - altoA) / (renglon * s)
-        let coste = 0.3 + (1 - s) * ENCOGE + (y2 - y - altoA) / H * 0.25 + Math.max(0, aire - 1.4) * 0.3 + (cuelga(k) ? 0.4 : 0), juega = false, mal = false
+        let coste = 0.3 + encoge(s) + (y2 - y - altoA) / H * 0.25 + Math.max(0, aire - 1.4) * 0.3 + (cuelga(k) ? 0.4 : 0), juega = false, mal = false
         for (const ps of ls.slice(0, k)) for (const l of ps) {
           const ks = l.map((c) => tapa(pon_(c))), t = ks.filter((k) => k > FALTA(l)).length / l.length + (l.length > 3 && ks[0] > FALTA(l) ? 0.12 : 0)
           juega ||= ks.some((k) => k > 0.12); mal ||= t > PIERDE(l); coste += t * 5
@@ -372,7 +377,7 @@ window.preparar = async (datos, video) => {
   for (const v of [...vivos]) {
     const q = v.e.detras && v.e.ocupa && v.e.texto ? busca(v) : null
     if (!q) continue
-    if (q.coste > TOPE && !Array.isArray(v.e.pos) && typeof v.e.pos !== 'number') { // detrás no luce: poca pared libre o demasiada cabeza. Va delante, y el bucle de abajo le busca sitio
+    if (q.coste > (q.salto ? Math.max(TOPE, 0.68) : TOPE) && !Array.isArray(v.e.pos) && typeof v.e.pos !== 'number') { // detrás no luce: poca pared libre o demasiada cabeza. Va delante, y el bucle de abajo le busca sitio
       const o = await monta({ ...v.e, detras: false }, +v.n.dataset.i, delante)
       if (mio !== turno) return false
       o.listo?.(); v.n.remove(); vivos[vivos.indexOf(v)] = o; continue
@@ -444,7 +449,7 @@ window.preparar = async (datos, video) => {
     // Si ni oscureciendo del todo llega (un dorado sobre un cielo gris), la letra se aclara lo justo sin dejar de ser de su color
     if (negro > 0.52) for (const { n, r, g, b, claro, meta, pide } of claras.length ? claras : ws) if (pide[0] > 0.52) n.style.color = `rgb(${aclara([r, g, b], [0.1, 0.2, 0.3].find((k) => (lumaDe(aclara([r, g, b], k)) + 0.05) / (lineal(claro * 0.48) + 0.05) >= meta) ?? 0.4)})`
     const a = Math.min(0.52, Math.max(negro, blanco)); if (a < 0.07) continue
-    const n = crea('capa'), corte = (x) => planos.some((p) => Math.abs(p.en - x) < 0.07) || x > datos.fotogramas / fps - 0.07, de = e.en < 0.05 || corte(e.en), a_ = corte(e.en + e.dura)
+    const n = crea('capa'), corte = (x) => planos.some((p) => Math.abs(p.en - x) < 0.07) || x > final - 0.07, de = e.en < 0.05 || corte(e.en), a_ = corte(e.en + e.dura)
     // Solo a la altura del título, y se va borrando: toda la imagen apagada parece un error. Si el título está arriba, llega hasta el borde. Con
     // el negro o el papel del estilo, que un gris neutro sobre un cielo parece suciedad
     n.style.color = negro >= blanco ? 'var(--negro, #000)' : 'var(--papel, #fff)'; detras.prepend(n)
@@ -565,7 +570,7 @@ window.preparar = async (datos, video) => {
     if (a < 0.07) continue
     const xs = malas.flatMap((t) => t.cs), [x0, y0, x1, y1] = [Math.min(...xs.map((c) => c[0])), Math.min(...xs.map((c) => c[1])), Math.max(...xs.map((c) => c[2])), Math.max(...xs.map((c) => c[3]))]
     const w = (x1 - x0) * 1.32 + 150, cy = (y0 + y1) / 2, techo = Math.max(0, ...(p.caras || []).map(([, y, z]) => (y + z * 0.5) * H).filter((y) => y < y0 + 10)) // que no apague una cara
-    const h = Math.max((y1 - y0) * 1.12 + 70, Math.min((y1 - y0) * 1.42 + 160, 2 * (cy - techo))), corte = (x) => planos.some((q) => Math.abs(q.en - x) < 0.07) || x > datos.fotogramas / fps - 0.07, de = e.en < 0.05 || corte(e.en), al = corte(e.en + e.dura)
+    const h = Math.max((y1 - y0) * 1.12 + 70, Math.min((y1 - y0) * 1.42 + 160, 2 * (cy - techo))), corte = (x) => planos.some((q) => Math.abs(q.en - x) < 0.07) || x > final - 0.07, de = e.en < 0.05 || corte(e.en), al = corte(e.en + e.dura)
     const n = crea('penumbra'), caja_ = [(x0 + x1 - w) / 2, (y0 + y1 - h) / 2, w, h].map((z) => Math.round(z)); v.n.before(n)
     n.style.cssText = `position:absolute;left:${caja_[0]}px;top:${caja_[1]}px;width:${caja_[2]}px;height:${caja_[3]}px;background:radial-gradient(closest-side,#000 0%,rgba(0,0,0,.93) 30%,rgba(0,0,0,.72) 52%,rgba(0,0,0,.4) 72%,rgba(0,0,0,.13) 88%,transparent 100%)`
     vivos.splice(vivos.indexOf(v), 0, { n, e: { tipo: 'velo', en: e.en, dura: e.dura, firma_: 'penumbra' + caja_ }, pinta(t) { const k = pon(a * Math.min(de ? 1 : N.lim(t / 0.3), al ? 1 : N.lim((e.dura - t) / 0.25)), 3); n.style.opacity = k; return k } })

@@ -1286,7 +1286,7 @@ def monta(video: str, rapido: bool = False, hasta: float | None = None, avance=l
             n += b - a
         def arbol(i, j):
             return f"{sitios[i][1]}" if j - i == 1 else f"if(lt(N,{sitios[(i + j) // 2][0]}),{arbol(i, (i + j) // 2)},{arbol((i + j) // 2, j)})"
-        ve = "+".join(f"between(n,{a},{b - 1})" for a, b in op)
+        ve = "+".join(f"between(t,{(a - 0.5) / FPS:.4f},{(b - 0.5) / FPS:.4f})" for a, b in op)  # por tiempo: contando fotogramas, algunos ffmpeg se adelantan y pierden los tres últimos
         extra = ["-f", "concat", "-safe", 0, "-i", lista]
         graf = (f"[3:v]settb=1/{FPS},setpts='{pts}+{arbol(0, len(sitios))}',scale=in_color_matrix=bt601:in_range=pc:out_color_matrix=bt709:out_range=tv:{fino},format=yuv420p[o];" + graf
                 + f"[q];[q][o]overlay=format=yuv420:eof_action=repeat:enable='{ve}'")
