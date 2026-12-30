@@ -109,8 +109,8 @@ def cuentas(con: str | None = None) -> dict[str, dict]:
         red = a.get("platform")
         if red not in REDES:
             continue
-        x = {"id": a["_id"], "usuario": a.get("username") or a.get("displayName") or "", "activa": a.get("isActive", True), "enlace": a.get("profileUrl")}
-        if red not in salen or x["usuario"].lower().lstrip("@") == mias.get(red, "").lower() != "":
+        x = {"id": a["_id"], "usuario": (a.get("username") or a.get("displayName") or "").lstrip("@"), "activa": a.get("isActive", True), "enlace": a.get("profileUrl")}
+        if red not in salen or x["usuario"].lower() == mias.get(red, "").lower().lstrip("@") != "":
             salen[red] = x
     return salen
 
@@ -169,7 +169,8 @@ def apunta(codigo: str, redes: dict, post: str | None = None) -> dict:
     todo = lee(publicados(), {})
     x = todo.setdefault(codigo, {"redes": {}})
     for r, d in redes.items():
-        x["redes"][r] = {**x["redes"].get(r, {}), **{k: v for k, v in d.items() if v}, **({"post": post} if post else {})}
+        antes = {k: v for k, v in x["redes"].get(r, {}).items() if k != "error" or d.get("estado") == "fallo"}  # si se ha vuelto a intentar, el fallo de antes ya no cuenta
+        x["redes"][r] = {**antes, **{k: v for k, v in d.items() if v}, **({"post": post} if post else {})}
     escribe(publicados(), todo)
     return x
 

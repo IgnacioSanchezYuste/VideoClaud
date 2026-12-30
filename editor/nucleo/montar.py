@@ -772,6 +772,10 @@ def compone(video: str, m: dict | None = None, formato: str | None = None) -> di
         e = _interior(situa(e, planos, total, ws), ws)
         if e["dura"] > 0:
             elementos.append(_archivos(e, codigo, usados, insertos, (e["en"], e["dura"])))
+    for a, p in zip(planos, planos[1:]):
+        x, y = a.get("escena") or {}, p.get("escena") or {}
+        if x.get("tipo") == y.get("tipo") == "producto3d" and x.get("modelo") == y.get("modelo"):
+            p["escena"] = {"ya": True, **y}  # el mismo producto desde otra cámara: ya está ahí, no vuelve a entrar
     for p, sig in zip(planos, [*planos[1:], {}]):
         if "escena" in p:
             valida(p["escena"], f"Plano {p['n']}", propias)

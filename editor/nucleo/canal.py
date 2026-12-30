@@ -14,7 +14,7 @@ import threading
 from pathlib import Path
 
 from . import comun, estilos
-from .comun import APP, FORMATOS, Fallo, carpeta, carpetas, clips, codigo_de, dos, escribe, figuras, huella, lee, limpia_nombre, mueve, nombra, sitio, usa
+from .comun import APP, FIGURA, FORMATOS, Fallo, carpeta, carpetas, clips, codigo_de, dos, escribe, figuras, huella, lee, limpia_nombre, mueve, nombra, sitio, usa
 
 _cerrojo = threading.RLock()
 REDES = {"tiktok": "TikTok", "instagram": "Instagram", "youtube": "YouTube", "facebook": "Facebook", "linkedin": "LinkedIn", "twitter": "X", "threads": "Threads", "pinterest": "Pinterest"}
@@ -257,7 +257,7 @@ def estado(video: str, publicado: dict | None = None) -> str:
         return "listo"
     if (d / "montaje.json").exists():
         return "montando"
-    if clips(c):
+    if clips(c) or clips(c, FIGURA):
         return "grabado"
     return "guion" if (d / "guion.json").exists() else "idea"
 

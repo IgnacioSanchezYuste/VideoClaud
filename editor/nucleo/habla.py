@@ -2,11 +2,12 @@
 from __future__ import annotations
 
 import difflib
+import math
 import re
 from pathlib import Path
 
 from . import medios
-from .comun import Fallo, aviso, busca, clips, codigo_de, dos
+from .comun import FIGURA, Fallo, aviso, busca, clips, codigo_de, dos
 from .comun import plana as llana
 from .texto import transcribe
 
@@ -321,6 +322,12 @@ def _cabe_detras(codigo: str, m: dict) -> bool:
 
 # Lo que se escribe para pedir un vídeo, no para ponerlo encima: «quiero que se vea…», «un vídeo sobre…»
 PIDE = re.compile(r"^(quiero|quisiera|querr[ií]a|necesito|me gustar[ií]a|haz(me|lo)?|h[aá]zme|que (sea|se|quede)|un(os)? v[ií]deos?|v[ií]deos? (de|sobre|para|del)|es (un|una|el|la)|i want|i need|i'd like|make|please|a video|videos? (of|about|for)|it'?s (a|an|the))\b", re.I)
+# «Quiero un vídeo para explicar cómo se hace el pan» → «Cómo se hace el pan»
+ENCARGOS = [re.compile(x, re.I) for x in (
+    r"^(quiero|quisiera|querr[ií]a|necesito|me gustar[ií]a|haz(me)?|es(?= (un|una|el|la|los|las) )|trata de|trata sobre|va de|va sobre|i want( to)?|i need( to)?|i'd like( to)?|please|it'?s( about|(?= (a|an|the) )))\s+",
+    r"^((hacer|make) )?((un|el|a|the) )?(v[ií]deos?|reels?|shorts?) (de|del|sobre|para|donde|about|of|for|to|where)\s+",
+    r"^(presentar|ense[ñn]ar|mostrar|explicar|contar|hablar de|hablar sobre|anunciar|promocionar|vender|dar a conocer|present|introduce|show|explain|tell|announce|promote|sell|talk about)\s+")]
+EMPIEZA = re.compile(r"^(el|la|los|las|lo que|un|una|unos|unas|mi|mis|tu|tus|nuestr[oa]s?|c[oó]mo|por qu[eé]|qu[eé]|cu[aá]ndo|d[oó]nde|cu[aá]nto|the|a|an|my|our|your|how|why|what|when|where)\b", re.I)
 RELLENO = re.compile(r"^((ok|okay|bueno|vale|entonces|pues|bien|ahora|mira|oye|a ver|hola|amigos|chicos|so|well|now|look|hey|hi|alright|right|guys)\b[\s,.:;]*)+", re.I)
 
 
@@ -328,6 +335,14 @@ def _vale_de_titulo(t: str) -> bool:
     """Se lee de un vistazo y dice algo entero: ni una frase cortada, ni un párrafo, ni las instrucciones de quien pide el vídeo."""
     ps = t.split()
     return 1 <= len(ps) <= 10 and len(t) <= 54 and not re.search(r"(…|\.\.\.)$", t) and llana(ps[-1]) not in CUELGAN and not PIDE.match(t)
+
+
+def _sin_pedir(t: str) -> str:
+    """El título que hay dentro de lo que pide la persona. Si no hay ninguno, lo que ha escrito."""
+    q = t
+    for x in ENCARGOS:
+        q = x.sub("", q, count=1)
+    return q[:1].upper() + q[1:] if q != t and EMPIEZA.match(q) else t
 
 
 def titular_de(ws: list[dict]) -> str:
@@ -350,7 +365,7 @@ def _titulo(codigo: str, f: dict) -> str:
     """Lo que se lee en la primera imagen. «Vídeo nuevo», el nombre de un archivo o una frase a medias no le dicen nada a nadie: entonces, nada."""
     if g := (f["encargo"].get("gancho") or "").strip():
         return _dos_lineas(g)
-    t = f["titulo"].strip()
+    t = _sin_pedir(f["titulo"].strip())
     return _dos_lineas(t) if _vale_de_titulo(t) and llana(t) not in {llana(x) for x in ("Vídeo nuevo", "New video", codigo, *(c.stem for c in clips(codigo)))} else ""
 
 
@@ -369,6 +384,12 @@ def _lo_que_dura(m: dict, texto: str, dichas: list[dict]) -> dict:
     diciendo, no lleva debajo el subtítulo repitiéndolo."""
     ps = [llana(x) for x in texto.replace("*", " ").split()]
     falta, t, cortes, dicho = 0.7 + 0.3 * len(ps), 0.0, [], None
+    p0 = m["planos"][0]
+    if "pulsos" in p0:  # se lee entero y se va con el corte, aunque la música vaya deprisa
+        if "clip" not in p0:
+            p0["pulsos"] = max(p0["pulsos"], min(8, 2 * math.ceil(falta / 0.92)))
+        if falta <= p0["pulsos"] * 0.46:
+            return {}
     i = next((i for i in range(min(10, len(dichas) - len(ps) + 1)) if [llana(w["t"]) for w in dichas[i : i + len(ps)]] == ps), None) if len(ps) > 1 else None
     for p in m["planos"][:4]:
         if "clip" not in p or "a" not in p:
@@ -396,7 +417,8 @@ def _remata(codigo: str, m: dict, dichas: list[dict]) -> dict:
     else:
         p0 = m["planos"][0]
         detras = "clip" in p0 and bool(dichas) and _cabe_detras(codigo, m)
-        p0.setdefault("piezas", []).append({"tipo": "titular", "texto": texto, **_lo_que_dura(m, texto, dichas), **({"detras": True} if detras else {})})
+        lado = {"pos": "centro", "alinea": "izq", "ancho": 780} if (p0.get("escena") or {}).get("deja") == "izquierda" else {}
+        p0.setdefault("piezas", []).append({"tipo": "titular", "texto": texto, **lado, **_lo_que_dura(m, texto, dichas), **({"detras": True} if detras else {})})
     if como.get("fijas"):
         m["elementos"] = como["fijas"]
     if como.get("cierre") and not e.get("cta"):
@@ -432,7 +454,7 @@ def _a_la_vez(codigo: str, m: dict) -> dict:
 
 def montaje_de(video: str, ruta, ws: list[dict], estilo: str | None = None) -> dict:
     """El primer corte de un trozo de un vídeo largo: `ws` son las palabras que se quedan."""
-    from . import charla, vistas
+    from . import charla
     codigo = codigo_de(video)
     m, tope = _base(codigo, estilo, True)
     ts = [y for x in trozos(ws, medios.datos(ruta)["dura"]) for y in parte(x, ws, tope) if y["a"] - y["de"] > 0.22]
@@ -449,8 +471,8 @@ def primer_corte(video: str, estilo: str | None = None) -> dict:
     """Un montaje limpio y ya con estilo, sin IA: las tomas buenas, sin silencios, con cambios de encuadre, imágenes de recurso y subtítulos."""
     from . import canal, vistas
     codigo = codigo_de(video)
-    hay = clips(codigo)
-    if not hay:
+    hay, en3d = clips(codigo), clips(codigo, FIGURA)
+    if not hay and not en3d:
         raise Fallo("Todavía no hay clips con los que hacer un montaje")
     hablan, mudos, fotos = [], [], []
     for c in hay:
@@ -496,6 +518,7 @@ def primer_corte(video: str, estilo: str | None = None) -> dict:
                     q["tapa"] = {"imagen": c.name, "encuadre": {"zoom": [1.0, 1.05]}} if medios.es_foto(c) else {"clip": c.name, "de": (vistas.analiza(c).get("buenos") or [[0, 2]])[0][0]}
                     ultimo = en
             en += d
+        recurso += en3d
         if recurso:
             aviso(dos(f"Sin poner, porque no sé dónde van: {', '.join(c.name for c in recurso)}. Arrástralos a su sitio o pídeselo a la IA.", f"Left out, because I don't know where they belong: {', '.join(c.name for c in recurso)}. Drag them into place or ask the AI."))
     else:
@@ -506,9 +529,22 @@ def primer_corte(video: str, estilo: str | None = None) -> dict:
         for k, (c, b) in enumerate(elegidos[: max(4, round(meta / 1.1))]):
             n = [4, 2, 2, 4, 2, 2][k % 6]  # una foto se mueve un pelo; un clip ya se mueve solo
             m["planos"].append({"imagen": c.name, "pulsos": n, "encuadre": {"zoom": [1.0, 1.05] if k % 2 else [1.05, 1.0]}} if b is None else {"clip": c.name, "de": b[0], "pulsos": n, "audio": False})
+        if en3d:
+            m["planos"] = _giros(en3d[0], m["planos"], "izquierda" if m["formato"] == "16:9" else "arriba")
     if not m["planos"]:
         raise Fallo("En los clips no hay nada que se pueda montar solo")
     return _presenta(codigo, _remata(codigo, m, dichas))
+
+
+def _giros(f, otros: list[dict], deja: str) -> list[dict]:
+    """Un producto en 3D como en un anuncio: entero, desde arriba, por detrás (o en sus otros colores) y otra vez entero para acabar. Lo demás
+    que haya va en medio. La cámara, despacio, y en el primero queda sitio para el título."""
+    from . import vistas
+    plano = lambda n, **k: {"escena": {"tipo": "producto3d", "modelo": f.name, **k}, "pulsos": n}
+    vs = vistas.ficha_figura(f)["variantes"][:3]
+    medio = [plano(4, gira=55, sube=26, zoom=1.05, vel=-9, ya=True), plano(2 * len(vs), gira=-30, sube=10, vel=8, ya=True, pasos=[{"en": 0.25 + 0.75 * i, "variante": v} for i, v in enumerate(vs)]) if len(vs) > 1 else plano(4, gira=150, sube=8, vel=12, ya=True)]
+    k = -(-len(otros) // 2)
+    return [plano(4, gira=-42, sube=8, deja=deja, pasos=[{"en": 0.1, "gira": 18, "mueve": 2.0}]), *otros[:k], medio[0], *otros[k:], medio[1], plano(4, gira=-24, sube=8, zoom=0.92, vel=9, ya=True)]
 
 
 def _presenta(codigo: str, m: dict) -> dict:

@@ -1,4 +1,4 @@
-"""Clips como los que salen de un móvil: con temblor, con los fotogramas a destiempo y en una carpeta de nombre difícil.
+"""Clips como los que salen de un móvil: con temblor, con los fotogramas a destiempo y en una carpeta de nombre difícil. Y vídeos sin clips.
 Uso: moviles.py    (medio minuto; monta un vídeo corto en una carpeta de usar y tirar)"""
 import shutil
 import subprocess
@@ -9,8 +9,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import numpy as np  # noqa: E402
-from nucleo import camara, canal, comun, medios, montar, pulso  # noqa: E402
+from nucleo import camara, canal, comun, habla, medios, montar, pulso  # noqa: E402
 from nucleo.comun import APP, FPS, carpeta, corre, escribe, ffmpeg  # noqa: E402
+from PIL import Image  # noqa: E402
 
 BANCO = APP / "editor/banco/muestras"
 
@@ -93,6 +94,18 @@ def main() -> int:
             juntas = [x.result() for x in van]
             bien = len(app.result()) == 2 and all(x.exists() for x in app.result()) and otro.result().exists()
         di(bien and all(isinstance(x, Path) and x.read_bytes() == y for x, y in zip(juntas, solas)), f"la IA y la app miran a la vez sin pisarse{next((': ' + x for x in juntas if isinstance(x, str)), '')}")
+        # Sin haber grabado nada, solo con el producto en 3D: sale un vídeo entero y el título no lo pisa
+        for forma in ("9:16", "16:9"):
+            q = canal.nuevo("Botella de acero", encargo={"formato": forma})
+            shutil.copy(BANCO / "botella.glb", carpeta(q) / "clips")
+            m, vistas = habla.primer_corte(q), []
+            for x in (m, m | {"planos": [{k: y for k, y in p.items() if k != "piezas"} for p in m["planos"]]}):
+                escribe(carpeta(q) / "montaje.json", x)
+                vistas.append(np.asarray(Image.open(montar.foto(q, [1.4])[0]).convert("RGB")).astype(float))
+            letra = np.abs(vistas[0] - vistas[1]).sum(2) > 90
+            debajo = vistas[1][letra]
+            pisa = float((np.abs(debajo - np.median(debajo, 0)).sum(1) > 60).mean())
+            di(len(m["planos"]) == 4 and letra.mean() > 0.01 and pisa < 0.02, f"solo con un modelo en 3D sale un vídeo, y en {forma} el título no pisa el producto ({pisa:.1%})")
         return mal
     finally:
         shutil.rmtree(base, ignore_errors=True)

@@ -82,9 +82,12 @@ export default {
     g.position.copy(C).multiplyScalar(-1); eje.add(g); eje.scale.setScalar(k); const raiz = new THREE.Group(); raiz.add(eje); s.add(raiz); if (e.tumba) eje.rotation.set(...e.tumba.map((x) => (x * Math.PI) / 180))
     const clave = new THREE.DirectionalLight('#ffffff', claro ? 1.6 : 2.2); clave.position.set(-3, 5, 4); s.add(clave); const borde = new THREE.DirectionalLight(V['--acento'], claro ? 0.6 : 2); borde.position.set(4, 2, -4); s.add(borde)
     const su = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: sombraSuelo(), transparent: true, depthWrite: false, opacity: claro ? 0.62 : 0.9 })); su.rotation.x = -Math.PI / 2; const an = Math.hypot(T.x, T.z) * k; su.scale.set(an * 1.5, an * 1.15, 1); su.position.y = (-T.y * k) / 2 - 0.02; if (e.suelo !== false) s.add(su)
-    // Para que quepa entero a lo ancho y a lo alto, gire como gire
-    const radio = Math.hypot(T.x, T.z) * k * 0.5, tan = Math.tan((12 * Math.PI) / 180), lejos = Math.max(radio / (tan * cam.aspect), (T.y * k * 0.5) / tan) * 1.12 + radio * 0.35
-    const base = { gira: e.gira ?? -28, sube: e.sube ?? 12, zoom: e.zoom ?? 1, mira: e.mira3d || [0, 0, 0], en: 0 }, ps = [base, ...(e.pasos || [])], vel = e.vel ?? (e.pasos ? 4 : 26), alto = e.alto ?? (ctx.movil ? 0.03 : 0)
+    // Para que quepa entero a lo ancho y a lo alto, gire como gire. Con `deja`, en lo que queda libre al lado del título
+    const radio = Math.hypot(T.x, T.z) * k * 0.5, tan = Math.tan((12 * Math.PI) / 180), [dx, dy, an_, al_] = { arriba: [0, -0.12, 1, 0.5], abajo: [0, 0.14, 1, 0.5], izquierda: [-0.21, 0, 0.5, 1], derecha: [0.21, 0, 0.5, 1] }[e.deja] ?? [0, ctx.movil ? 0.03 : 0, 1, 1]
+    const base = { gira: e.gira ?? -28, sube: e.sube ?? 12, zoom: e.zoom ?? 1, mira: e.mira3d || [0, 0, 0], en: 0 }, ps = [base, ...(e.pasos || [])], vel = e.vel ?? (e.pasos ? 4 : 26), alto = e.alto ?? dy
+    // Visto desde arriba, el fondo del producto también ocupa a lo alto: manda la cámara más alta del plano
+    const al = T.y * k * 0.5, desde = (b) => ((al * Math.cos(b) + radio * Math.sin(b)) / (tan * al_) + radio * Math.cos(b) - al * Math.sin(b)) * 1.06
+    const lejos = Math.max((radio / (tan * cam.aspect * an_)) * 1.12 + radio * 0.35, ...ps.map((p) => desde((Math.abs(p.sube ?? base.sube) * Math.PI) / 180)))
     // Los colores cambian con una cortina que recorre el producto mientras gira
     const ropa = [{ en: -9, v: e.variante }, ...(e.pasos || []).filter((p) => p.variante !== undefined).map((p) => ({ en: p.en + Math.max(0, (p.mueve ?? 0.9) - 0.65) / 2, v: p.variante }))], viste = await vestidor(gltf, g, ropa.map((x) => x.v)), ancho = Math.hypot(T.x, T.y, T.z) * k * 0.5
     const dibuja = (t) => {
@@ -108,7 +111,7 @@ export default {
       pinta(t) {
         const fi = ctx.fin(t, { ...e, queda: e.enPlano || e.queda }), x = parada(ps, t, ['gira', 'sube', 'zoom', 'mira']), en = e.ya ? 1 : ctx.entra(t, 0, 0.6), a = ((x.gira + vel * t + (1 - Math.min(1, en)) * -110) * Math.PI) / 180, b = (x.sube * Math.PI) / 180, d = lejos / x.zoom
         raiz.position.y = (e.flota ? Math.sin(t * 1.6) * 0.035 + 0.12 : 0) + (1 - en) * -0.25; raiz.rotation.y = a
-        const m = new THREE.Vector3(...x.mira).applyAxisAngle(new THREE.Vector3(0, 1, 0), a); cam.position.set(0, Math.sin(b) * d, Math.cos(b) * d).add(m); cam.lookAt(m); cam.setViewOffset(R.w, R.h, 0, R.h * alto, R.w, R.h); cam.updateMatrixWorld(); const color = dibuja(t)
+        const m = new THREE.Vector3(...x.mira).applyAxisAngle(new THREE.Vector3(0, 1, 0), a); cam.position.set(0, Math.sin(b) * d, Math.cos(b) * d).add(m); cam.lookAt(m); cam.setViewOffset(R.w, R.h, R.w * dx, R.h * alto, R.w, R.h); cam.updateMatrixWorld(); const color = dibuja(t)
         c.style.opacity = Math.min(fi, lim(en * 2.5))
         for (const { q, p, v } of lapas) { // las etiquetas siguen al punto del modelo
           const w = eje.localToWorld(v.clone()).project(cam), kk = ctx.entra(t - (p.en ?? 0.6)), sal = p.hasta !== undefined ? 1 - rampa(t, p.hasta - 0.2, p.hasta) : 1

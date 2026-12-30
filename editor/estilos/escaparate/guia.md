@@ -10,7 +10,7 @@ Una presentación mundial de tu producto: luz de estudio, tres dimensiones y muc
     {"escena": {"tipo": "producto3d", "modelo": "botella.glb", "gira": -50, "sube": 6, "zoom": 1.25, "pasos": [{"en": 0.1, "gira": -10, "sube": 8, "zoom": 0.95, "mueve": 1.9}]}, "dura": 2.4, "entra": "fuerte"},
     {"escena": {"tipo": "producto3d", "modelo": "botella.glb", "gira": 20, "sube": 14, "zoom": 1.45, "mira3d": [0, 0.35, 0], "vel": 5, "puntos": [{"t": "Un solo giro", "sub": "y no gotea", "donde": [0, 0.8, 0], "en": 0.3}]}, "dura": 2},
     {"escena": {"tipo": "bento", "celdas": [{"dato": "24 h", "t": "fría", "icono": "snowflake"}, {"dato": "12 h", "t": "caliente", "icono": "flame"}, {"dato": "0", "t": "plástico", "icono": "leaf", "w": 2}]}, "dura": 2, "entra": "normal"},
-    {"escena": {"tipo": "producto3d", "modelo": "botella.glb", "gira": 10, "sube": 6, "zoom": 0.62, "vel": 10, "alto": 0.16}, "dura": 2, "entra": "suave",
+    {"escena": {"tipo": "producto3d", "modelo": "botella.glb", "gira": 10, "sube": 6, "vel": 10, "deja": "abajo"}, "dura": 2, "entra": "suave",
      "piezas": [{"tipo": "precio", "ahora": 29, "moneda": "€", "en": 0.35, "pos": "abajo"}]}
   ],
   "musica": {"partes": [{"en": 0, "pasa": "suave"}, {"plano": 2, "pasa": "fuerte"}, {"plano": 5, "pasa": "media"}]},
@@ -33,6 +33,6 @@ Una presentación mundial de tu producto: luz de estudio, tres dimensiones y muc
 - Subtítulos encima del producto: aquí la voz cuenta poco y los textos ya están puestos.
 
 ## Sus trucos
-`producto3d` con `pasos` y `puntos` sincronizados con la voz, y `variante` para que cambie de color mientras gira · `variantes` para los colores si solo hay fotos · `especificaciones` para el final · `detalle` sobre una foto grande · `antes_despues` si lo que vende es el cambio.
+`producto3d` con `pasos` y `puntos` sincronizados con la voz, `variante` para que cambie de color mientras gira y `deja` para que se aparte si hay un título (`arriba`, `abajo`, `izquierda` o `derecha`) · `variantes` para los colores si solo hay fotos · `especificaciones` para el final · `detalle` sobre una foto grande · `antes_despues` si lo que vende es el cambio.
 
 Paletas: `claro` para casi todo; `grafito` para tecnología y noche; `arena` para cosmética y casa; `titanio` para lo industrial.
