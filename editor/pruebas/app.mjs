@@ -16,6 +16,7 @@ const ok = (n, b, x = '') => { if (!b) mal++; console.log(`${b ? '✓' : '✗'} 
 const s = spawn(py, ['editor/vc.py', 'app', '--callado', '--puerto', String(PUERTO)], { cwd: APP, env: { ...process.env, VC_CASA: path.join(TMP, 'casa'), VC_TALLER: TALLER, VC_SIN_PILOTO: '1', VC_CLAUDE: 'no', VC_MODELOS: process.env.VC_MODELOS || path.join(process.env.VC_CASA || path.join(os.homedir(), '.videoclaud'), 'modelos') } })
 s.stdout.on('data', (d) => (salida += d)); s.stderr.on('data', (d) => (salida += d))
 const api = async (r, d) => { const x = await fetch(U + 'api/' + r, d ? { method: 'POST', headers: { 'X-VC': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(d) } : {}); return x.json() }
+const dicho = async () => (await api('todo')).charla.filter((x) => x.quien === 'fallo').slice(-3).map((x) => x.texto).join(' | ').slice(-900) // lo que la app ha dicho que ha ido mal
 let b
 try {
   for (let i = 0; ; i++) { try { await fetch(U); break } catch { if (i > 80) throw Error('no abre'); await new Promise((r) => setTimeout(r, 500)) } }
@@ -100,7 +101,7 @@ try {
   if (!deprisa) {
     await p.locator('.acciones button', { hasText: 'Hacer el vídeo' }).click()
     let v; const t = Date.now(); do { await quieto(2000); v = await api('video/V001') } while (!(v.al_dia && v.revision && v.final) && Date.now() - t < 900000 && (await api('todo')).cola.trabajos.length)
-    ok('el vídeo final', v.al_dia && v.final, `${Math.round((Date.now() - t) / 1000)} s, nota ${v.revision?.nota}${v.revision?.mal?.length ? ' · ' + v.revision.mal.map((x) => x.que).join(' · ') : ''}`)
+    ok('el vídeo final', v.al_dia && v.final, `${Math.round((Date.now() - t) / 1000)} s, nota ${v.revision?.nota}${v.revision?.mal?.length ? ' · ' + v.revision.mal.map((x) => x.que).join(' · ') : ''}${v.al_dia ? '' : ' · ' + await dicho()}`)
     await ve('#/video/V001/publicar'); await p.waitForSelector('.nota-g'); await quieto(2500); await foto('publicar')
     ok('con su portada y sus subtítulos', v.portada && (await (await fetch(U + 'api/subtitulos/V001')).text()).includes('-->'))
     await p.locator('.red input[type=url]').first().fill('https://www.tiktok.com/@prueba/video/1'); await p.locator('.red button').first().click(); await quieto(900)
@@ -139,7 +140,7 @@ try {
     const r = spawnSync(py, [`editor/pruebas/${f}.py`], { cwd: APP, encoding: 'utf8', env: { ...process.env, VC_CASA: path.join(TMP, 'casa'), PYTHONIOENCODING: 'utf-8' } })
     ok(que, r.status === 0, (r.stdout || '').split('\n').filter((x) => x.startsWith('✗')).join(' | ') || (r.stderr || '').slice(-900))
   }
-} catch (e) { ok('la prueba llega al final', false, e.message.slice(0, 600) + '\n' + salida.slice(-1500)) } finally {
+} catch (e) { ok('la prueba llega al final', false, e.message.slice(0, 600) + '\n' + await dicho().catch(() => '') + '\n' + salida.slice(-1500)) } finally {
   await b?.close(); s.kill(); await new Promise((r) => setTimeout(r, 800)); try { fs.rmSync(TMP, { recursive: true, force: true, maxRetries: 5 }) } catch { /* Windows a veces lo tiene cogido */ }
 }
 console.log(mal ? `${mal} mal` : 'Todo bien')
