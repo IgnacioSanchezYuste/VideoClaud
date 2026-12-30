@@ -96,6 +96,8 @@ class Estudio:
                         videos.add(c)
                         if p.name == "montaje.json" and p.exists():
                             self.versiones.mira(c, "ia")
+                        if p.name == "publicacion.json" and p.exists():
+                            entrega.hoja_de_textos(c)
                         if p.suffix.lower() in VALE and p.exists() and s.publicar not in p.parents:
                             self.ayudante.pon(c, p)
                     if toca:
@@ -346,7 +348,10 @@ def _portadas(p, v):
     c = codigo_de(v)
     f = sitio().obra(c) / f"{c}.mp4"
     f = f if f.exists() else sitio().obra(c) / f"{c}_rapido.mp4"
-    return [{**x, "img": url(tablero.mini(f, x["t"]))} for x in entrega.mejores(c)]
+    try:
+        return [{**x, "img": url(tablero.mini(f, x["t"]))} for x in entrega.mejores(c)]
+    except FileNotFoundError:  # justo cuando se está haciendo de nuevo, o se ha liberado el espacio
+        return []
 
 
 @ruta("GET", "/api/candidatos/{v}")
@@ -739,7 +744,19 @@ def _pide(p):
         raise Fallo(dos("No sé hacer eso", "I don't know how to do that"))
     if dicho := d.get("dicho"):
         E_.cola.dice("tú", dicho, video=v)
-    return {"id": E_.cola.pon(tipo, v, d.get("extra") or d.get("dicho") or "")["id"]}
+    return {"id": E_.cola.pon(tipo, v, d.get("extra") or d.get("dicho") or "", al_acabar=_rehace(v) if v and tipo == "pulir" else None)["id"]}
+
+
+def _rehace(v: str):
+    """Si el vídeo ya estaba hecho y la IA lo arregla, se vuelve a hacer solo: nadie tiene que acordarse de sacarlo otra vez."""
+    c, donde = codigo_de(v), sitio().canal
+    if not entrega.al_dia(c):
+        return None
+
+    def fin(bien: bool) -> None:
+        if bien and sitio().canal == donde and entrega.al_dia(c) is False and not any(t["video"] and codigo_de(t["video"]) == c for t in E_.cola.foto()["trabajos"]):
+            agente.orden_final(E_.cola, c)
+    return fin
 
 
 @ruta("POST", "/api/para")

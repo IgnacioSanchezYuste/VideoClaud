@@ -280,6 +280,14 @@ def texto_para(video: str, red: str) -> str:
     return t if "#" in t or not et else f"{t}\n\n{et}"
 
 
+def hoja_de_textos(video: str) -> None:
+    """El `texto.md` que va con el vídeo, al día con los textos de ahora."""
+    codigo = codigo_de(video)
+    p = sitio().publicar / carpeta(codigo).name
+    if p.is_dir() and (t := textos(codigo)):
+        (p / "texto.md").write_text(_hoja_de_textos(codigo, t), "utf-8")
+
+
 def _hoja_de_textos(codigo: str, t: dict) -> str:
     """Todo lo que hay que pegar al subirlo a mano, red por red."""
     s, suyas = [f"# {t.get('titulo') or canal.ficha(codigo)['titulo']}"], [k for k in canal.REDES if (t.get("redes") or {}).get(k) or canal.perfil()["redes"].get(k)]
@@ -312,7 +320,10 @@ def entrega(video: str, formatos: list[str] | None = None, avance=lambda x, que:
         raise Fallo(dos("No se entrega con fallos: ", "It can't be delivered with errors: ") + " · ".join(x["que"] for x in r["mal"]))
     p = s.publicar / d.name
     p.mkdir(parents=True, exist_ok=True)
-    otros = [f for f in dict.fromkeys(formatos if formatos is not None else m.get("variantes", [])) if f != m.get("formato", "9:16")]
+    pide = list(formatos if formatos is not None else m.get("variantes", []))
+    if al_dia(codigo) is False:  # el vídeo ha cambiado: los otros formatos que ya se habían sacado se quedarían viejos
+        pide += [f for f in FORMATOS if (p / f"{codigo}_{f.replace(':', 'x')}.mp4").exists()]
+    otros = [f for f in dict.fromkeys(pide) if f != m.get("formato", "9:16")]
     for k, f in enumerate(otros):
         v = montar.monta(codigo, formato=f, avance=lambda x, que, k=k: avance(0.65 + 0.25 * (k + x) / len(otros), que))
         shutil.copy(v, p / f"{codigo}_{f.replace(':', 'x')}.mp4")
@@ -321,8 +332,7 @@ def entrega(video: str, formatos: list[str] | None = None, avance=lambda x, que:
     shutil.copy(obra / f"{codigo}.mp4", p / f"{codigo}.mp4")
     if lee(obra / "linea.json").get("dicho"):
         shutil.copy(subtitulos(codigo), p / f"{codigo}.srt")
-    if t := textos(codigo):
-        (p / "texto.md").write_text(_hoja_de_textos(codigo, t), "utf-8")
+    hoja_de_textos(codigo)
     e = s.raiz / "datos/entregados.json"
     escribe(e, {**lee(e, {}), codigo: de})
     avance(1, "hecho")
