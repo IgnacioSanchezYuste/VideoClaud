@@ -31,6 +31,7 @@ PRODUCTO = version.esta()
 CASERO = int(comun.PROPIO.get("puerto", 4848))
 PUERTO = int(os.environ.get("VC_PUERTO") or CASERO)
 WEB = Path(__file__).parent / "web"
+VUELVE = comun.CASA / "vuelve.json"
 VALE = comun.VIDEO | comun.FOTO | comun.AUDIO | comun.FIGURA
 for tipo, ext in (("text/javascript", ".js"), ("text/javascript", ".mjs"), ("font/woff2", ".woff2"), ("model/gltf-binary", ".glb"), ("image/webp", ".webp"), ("application/wasm", ".wasm"), ("image/svg+xml", ".svg")):
     mimetypes.add_type(tipo, ext)
@@ -239,9 +240,10 @@ def _actualiza(p):
 
 def _reabre() -> None:
     p = version.esta()
+    escribe(VUELVE, {"en": time.time()})
     lanza, mas = APP / (p.get("lanza", p["nombre"]) + (".cmd" if os.name == "nt" else ".command")), ["--callado", *(["--puerto", str(PUERTO)] if PUERTO != CASERO else [])]
-    if os.name == "nt":
-        subprocess.Popen(f'start "" "{lanza}" {" ".join(mas)}', shell=True, cwd=APP)
+    if os.name == "nt":  # en su propia ventana, que se va sola cuando se cierra la app
+        subprocess.Popen(f'cmd /d /c ""{lanza}" {" ".join(mas)}"', cwd=APP, creationflags=subprocess.CREATE_NEW_CONSOLE)  # type: ignore[attr-defined]
     elif sys.platform == "darwin" and PUERTO == CASERO:
         subprocess.Popen(["open", str(lanza)])
     else:
@@ -810,6 +812,7 @@ def _apunta(p, v):
 class Peticion(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     server_version, sys_version = PRODUCTO["nombre"], ""
+    alguien = False  # ¿ha pedido algo ya alguna ventana?
 
     def log_message(self, *a):
         pass
@@ -929,6 +932,7 @@ class Peticion(BaseHTTPRequestHandler):
         self.quien = self.de_casa()
         if not self.quien:
             return self.manda({"error": "No"}, codigo=403)
+        Peticion.alguien = True
         u = urllib.parse.urlsplit(self.path)
         self.q = dict(urllib.parse.parse_qsl(u.query))
         self.intenta(lambda: self.lee_(urllib.parse.unquote(u.path), u.path))
@@ -1159,10 +1163,16 @@ def abre(callado: bool = False, puerto: int | None = None) -> None:
         for metodo, patron, f in getattr(e, "RUTAS", []):
             ruta(metodo, patron)(f)
     u = f"http://127.0.0.1:{PUERTO}/"
-
-    try:
-        s = _Callado(("127.0.0.1", PUERTO), Peticion)
-    except OSError:
+    vuelve = time.time() - lee(VUELVE, {}).get("en", 0) < 3600  # se acaba de actualizar: la ventana de antes sigue abierta, esperándola
+    VUELVE.unlink(missing_ok=True)
+    for i in range(40 if vuelve else 1):
+        try:
+            s = _Callado(("127.0.0.1", PUERTO), Peticion)
+            break
+        except OSError:
+            if vuelve:  # la de antes aún se está yendo
+                time.sleep(0.25)
+    else:
         di(dos("Ya está abierta.", "It's already open."))
         if not callado:
             abre_ventana(u)
@@ -1173,7 +1183,9 @@ def abre(callado: bool = False, puerto: int | None = None) -> None:
         threading.Thread(target=Seis(("::1", PUERTO), Peticion).serve_forever, daemon=True).start()
     except OSError:
         pass
-    if not callado:
+    if vuelve:
+        threading.Timer(8, lambda: Peticion.alguien or abre_ventana(u)).start()  # y si la han cerrado, otra
+    elif not callado:
         abre_ventana(u)  # lo que tarde el navegador en abrirse le sobra a esto para estar listo
     _sin_estorbar()
     E_ = Estudio()

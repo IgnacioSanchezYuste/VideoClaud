@@ -7,6 +7,9 @@ on:
       sistemas:
         description: Dónde
         default: '["windows-latest", "macos-latest", "ubuntu-latest"]'
+      que:
+        description: Qué (todo, o solo actualizar)
+        default: todo
 permissions:
   contents: read
 jobs:
@@ -31,11 +34,18 @@ jobs:
       - name: Abrir el navegador que dibuja
         timeout-minutes: 3
         run: node editor/capa/navegador.mjs
+      - name: Actualizar con el botón
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          py=.venv/bin/python; [ -x $py ] || py=.venv/Scripts/python.exe
+          $py editor/pruebas/actualiza.py
       - name: Usar la app como una persona # estas máquinas no tienen gráfica: van mucho más lentas que un ordenador normal
+        if: ${{ !cancelled() && inputs.que == 'todo' }}
         timeout-minutes: 35
         run: node editor/pruebas/app.mjs fotos
       - name: Clips de móvil y fotos libres
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && inputs.que == 'todo' }}
         timeout-minutes: 10
         shell: bash
         run: |

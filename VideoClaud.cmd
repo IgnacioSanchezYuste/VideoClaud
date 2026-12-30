@@ -7,5 +7,5 @@ if exist ".venv\listo.txt" fc /b ".venv\listo.txt" "editor\requisitos.txt" >nul 
 powershell -NoProfile -ExecutionPolicy Bypass -File "editor\instalar.ps1" %VC_INSTALAR%
 if errorlevel 1 (pause & exit /b 1)
 :abre
-call vc.cmd app %*
-if errorlevel 1 pause
+rem En una linea: al actualizarse, este archivo cambia mientras se usa / One line: an update replaces this file while it runs
+(call vc.cmd app %* & if errorlevel 1 pause) & exit /b
