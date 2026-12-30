@@ -34,6 +34,13 @@ jobs:
       - name: Usar la app como una persona # estas máquinas no tienen gráfica: van mucho más lentas que un ordenador normal
         timeout-minutes: 35
         run: node editor/pruebas/app.mjs fotos
+      - name: Clips de móvil y fotos libres
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          py=.venv/bin/python; [ -x $py ] || py=.venv/Scripts/python.exe
+          $py editor/pruebas/moviles.py && $py editor/pruebas/archivo.py
       - name: Abrirla con doble clic en Windows
         if: runner.os == 'Windows' && !cancelled()
         timeout-minutes: 3

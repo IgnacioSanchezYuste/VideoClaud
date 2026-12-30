@@ -16,7 +16,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from .comun import APP, CASA, FOTO, VIDEO, Fallo, ajustes_ordenador, carpeta, dos, escribe, ffmpeg, huella, lee, limpia_nombre, sitio
+from .comun import APP, CASA, FOTO, VIDEO, Fallo, ajustes_ordenador, carpeta, di, dos, escribe, ffmpeg, huella, lee, limpia_nombre, sitio
 
 # Wikimedia deja buscar más a los programas que dicen cómo escribirles: «contacto» en producto.json (una web o un correo)
 AGENTE = "video-studio/1 (" + (lee(APP / "editor/producto.json", {}).get("contacto") or "desktop video editor") + ")"
@@ -145,7 +145,7 @@ def _pixabay(que: str, tipo: str, forma: str | None, n: int) -> list[dict]:
 
 def busca(que: str, tipo: str = "foto", forma: str | None = None, n: int = 24, fuente: str | None = None, paciencia: float = 0) -> dict:
     """{resultados, fallos}: lo que hay, mezclado por fuentes para que no mande una sola. `paciencia`: los segundos que se puede esperar a una
-    web que pide un respiro; si no llega, sale lo de las otras y `espera` dice cuándo volver a preguntar."""
+    web que pide un respiro cuando las otras no traen bastante; si no llega, `espera` dice cuándo volver a preguntar."""
     if tipo not in ("foto", "video"):
         raise Fallo(dos("Se buscan fotos o vídeos: «foto» o «video»", "Search for photos or videos: “foto” or “video”"))
     if forma and forma not in ("vertical", "horizontal", "cuadrado"):
@@ -155,16 +155,21 @@ def busca(que: str, tipo: str = "foto", forma: str | None = None, n: int = 24, f
     usan = [f for f in ([fuente] if fuente else ["pexels", "commons", "openverse", "pixabay"]) if f in FUENTES and (f not in CON_CLAVE or clave(f))]
     if not usan:
         raise Fallo(dos(f"Para buscar en {FUENTES.get(fuente, fuente)} hace falta su clave gratuita: Ajustes → Claves", f"{FUENTES.get(fuente, fuente)} needs its free key: Settings → Keys"))
-    fallos, esperas, guarda = {}, [], CASA / "archivo"
+    fallos, esperas, guarda = {}, {}, CASA / "archivo"
 
-    def una(f):
+    def una(f, paciente=0.0):
         """Lo ya buscado no se vuelve a pedir en dos semanas, y si una web ha dicho que esperemos, se espera."""
-        mia, paciente = guarda / f"{huella(f, ' '.join(que.lower().split()), tipo, forma, n)}.json", paciencia
+        mia = guarda / f"{huella(f, ' '.join(que.lower().split()), tipo, forma, n)}.json"
         if (ya := lee(mia)) and time.time() - ya["cuando"] < 14 * 86400:
             return ya["hay"]
         if (falta := lee(guarda / f"espera_{f}.json", {}).get("hasta", 0) - time.time()) > max(paciente, 2):
-            fallos[FUENTES[f]], _ = str(Espera(falta)), esperas.append(falta)
+            fallos[FUENTES[f]], esperas[f] = str(Espera(falta)), falta
             return []
+        if falta > 0:
+            time.sleep(falta + 0.3)
+            paciente -= falta
+        fallos.pop(FUENTES[f], None)
+        esperas.pop(f, None)
         while True:
             try:
                 hay = {"openverse": _openverse, "commons": _commons, "pexels": _pexels, "pixabay": _pixabay}[f](que, tipo, forma, n)
@@ -174,7 +179,7 @@ def busca(que: str, tipo: str = "foto", forma: str | None = None, n: int = 24, f
                 escribe(guarda / f"espera_{f}.json", {"hasta": time.time() + e.s})
                 if e.s > paciente:
                     fallos[FUENTES[f]] = str(e)
-                    esperas.append(e.s)
+                    esperas[f] = e.s
                     return []
                 paciente -= e.s + 1
                 time.sleep(e.s + 0.3)
@@ -183,6 +188,10 @@ def busca(que: str, tipo: str = "foto", forma: str | None = None, n: int = 24, f
                 return []
     with ThreadPoolExecutor(4) as ex:
         listas = list(ex.map(una, usan))
+        if sum(map(len, listas)) < min(n, 8) and (pronto := [f for f in esperas if esperas[f] <= paciencia]):  # solo si hace falta: con lo de las otras suele haber de sobra
+            di(dos(f"{' y '.join(FUENTES[f] for f in pronto)}: pide un respiro. Espero {round(max(esperas[f] for f in pronto))} s y le vuelvo a preguntar.",
+                   f"{' and '.join(FUENTES[f] for f in pronto)} asked for a pause. Trying again in {round(max(esperas[f] for f in pronto))} s."))
+            listas += ex.map(lambda f: una(f, paciencia), pronto)
     salen, vistos = [], set()
     for x in (x for fila in range(max(map(len, listas), default=0)) for l in listas for x in l[fila : fila + 1]):
         quien = urllib.parse.unquote(str(x["url"]).split("?")[0]).rpartition("/")[2].lower()  # Openverse también enseña lo de Commons
@@ -192,7 +201,7 @@ def busca(que: str, tipo: str = "foto", forma: str | None = None, n: int = 24, f
     for x in salen:
         x["clave"] = huella(x["fuente"], x["id"], x["tipo"])
     escribe(sitio().trabajo / "archivo.json", {**lee(sitio().trabajo / "archivo.json", {}), **{x["clave"]: x for x in salen}})
-    return {"resultados": salen[: n * 2], "fallos": fallos, **({"espera": round(min(esperas)) + 1} if esperas and min(esperas) < 90 else {})}
+    return {"resultados": salen[: n * 2], "fallos": fallos, **({"espera": round(min(esperas.values())) + 1} if esperas and min(esperas.values()) < 90 else {})}
 
 
 def _abre(url: str, paciencia: float = 75):
