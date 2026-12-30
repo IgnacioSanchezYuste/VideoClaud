@@ -99,7 +99,7 @@ try {
   // ---- hacerlo
   if (!deprisa) {
     await p.locator('.acciones button', { hasText: 'Hacer el vídeo' }).click()
-    let v; const t = Date.now(); do { await quieto(2000); v = await api('video/V001') } while (!(v.al_dia && v.revision) && Date.now() - t < 900000 && (await api('todo')).cola.trabajos.length)
+    let v; const t = Date.now(); do { await quieto(2000); v = await api('video/V001') } while (!(v.al_dia && v.revision && v.final) && Date.now() - t < 900000 && (await api('todo')).cola.trabajos.length)
     ok('el vídeo final', v.al_dia && v.final, `${Math.round((Date.now() - t) / 1000)} s, nota ${v.revision?.nota}${v.revision?.mal?.length ? ' · ' + v.revision.mal.map((x) => x.que).join(' · ') : ''}`)
     await ve('#/video/V001/publicar'); await p.waitForSelector('.nota-g'); await quieto(2500); await foto('publicar')
     ok('con su portada y sus subtítulos', v.portada && (await (await fetch(U + 'api/subtitulos/V001')).text()).includes('-->'))

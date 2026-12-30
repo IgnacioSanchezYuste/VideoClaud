@@ -277,7 +277,16 @@ window.preparar = async (datos, video) => {
   const junta = (cs) => [Math.min(...cs.map((c) => c[0])), Math.min(...cs.map((c) => c[1])), Math.max(...cs.map((c) => c[2])), Math.max(...cs.map((c) => c[3]))]
   const destaca = (t, luzs) => Math.min(...luzs.map(([o, k]) => Math.max((t + 0.05) / (k + 0.05), (o + 0.05) / (t + 0.05)))) // el contraste de una letra con lo que hay detrás de cada palabra: el peor
   const conSombra = (c, luzs) => destaca(lumaDe(c), luzs) * (lumaDe(c) > 0.3 ? 1.6 : 1) // una letra clara, además, lleva una sombra suave
-  const gris = (c) => Math.max(...c) - Math.min(...c) <= 48, pide = (n) => (parseInt(getComputedStyle(n).fontWeight) >= 600 ? 1.9 : 3.6) // una letra fina pide más
+  const gris = (c) => Math.max(...c) - Math.min(...c) <= 48, pide = (n) => (fina(n) ? 3.6 : 1.9) // una letra fina pide más
+  const tinta_ = {}, fina = (n) => { // cuánta tinta lleva la letra: el grosor que dice la tipografía engaña (hay negritas de palo fino y gordas de peso 400)
+    const f = getComputedStyle(n), letra = `${f.fontStyle} ${f.fontWeight} 100px ${f.fontFamily}`, T = f.textTransform === 'uppercase' ? 'HOMBRE' : 'nombre', k = T + letra
+    if (tinta_[k] === undefined) {
+      const c = new OffscreenCanvas(460, 170).getContext('2d'); c.font = letra
+      const m = c.measureText(T); c.fillText(T, 10, 120); let s = 0; const d = c.getImageData(0, 0, 460, 170).data; for (let i = 3; i < d.length; i += 4) s += d[i] / 255
+      tinta_[k] = s / (m.width * (m.actualBoundingBoxAscent + m.actualBoundingBoxDescent))
+    }
+    return tinta_[k] < 0.36
+  }
   const contorno = (n) => { const f = getComputedStyle(n); return parseFloat(f.webkitTextStrokeWidth) > parseFloat(f.fontSize) * 0.04 } // con su propio contorno se lee en cualquier sitio
   const rotula = (ws, letra) => { // unas palabras, cada una sobre su color: entre dos seguidas el fondo no se corta
     const juntas = (a, b) => a && b && a.n.parentElement === b.n.parentElement
@@ -409,7 +418,7 @@ window.preparar = async (datos, video) => {
       const ves = palabrasDe(l).map((p) => p.flatMap(([a, b, c, d]) => { const i = Math.floor((a + c) / 2 / W * COLS), s = []; if (i >= 0 && i < COLS) for (let j = Math.max(0, Math.floor(b / H * filas)); j <= Math.min(filas - 1, Math.floor((d - 1) / H * filas)); j++) if (!tapada || +e.ocupa[j * COLS + i] < 5) s.push(e.claro[j * COLS + i] / 9); return s }).sort((a, b) => a - b)).filter((s) => s.length)
       if (!ves.length) continue
       // Lo peor de cada palabra: media palabra sobre un tejado no se arregla con el cielo de la otra media
-      const oscuro = Math.min(...ves.map((s) => s[Math.floor(s.length * 0.15)])), claro = Math.max(0.01, ...ves.map((s) => s[Math.floor(s.length * 0.85)])), meta = parseInt(f.fontWeight) >= 600 ? 2.8 : 3.6 // una letra fina pide más contraste
+      const oscuro = Math.min(...ves.map((s) => s[Math.floor(s.length * 0.15)])), claro = Math.max(0.01, ...ves.map((s) => s[Math.floor(s.length * 0.85)])), meta = fina(l) ? 3.6 : 2.8
       for (const n of suyas(l).filter((n) => !con(n) && !contorno(n))) {
         const [r, g, b] = getComputedStyle(n).color.match(/[\d.]+/g).map(Number), t = 0.2126 * lineal(r / 255) + 0.7152 * lineal(g / 255) + 0.0722 * lineal(b / 255)
         // Cuánto hay que oscurecer lo de detrás para que se lea como letra clara, o cuánto aclararlo para que se lea como letra oscura
@@ -433,7 +442,7 @@ window.preparar = async (datos, video) => {
       rotula(otras, letra)
     }
     // Si ni oscureciendo del todo llega (un dorado sobre un cielo gris), la letra se aclara lo justo sin dejar de ser de su color
-    if (negro > 0.52) for (const { n, r, g, b, claro, meta, pide } of claras.length ? claras : ws) if (pide[0] > 0.52) for (let k = 0.1; k < 1; k += 0.1) { const c = aclara([r, g, b], k); if ((lumaDe(c) + 0.05) / (lineal(claro * 0.48) + 0.05) >= meta) { n.style.color = `rgb(${c})`; break } }
+    if (negro > 0.52) for (const { n, r, g, b, claro, meta, pide } of claras.length ? claras : ws) if (pide[0] > 0.52) n.style.color = `rgb(${aclara([r, g, b], [0.1, 0.2, 0.3].find((k) => (lumaDe(aclara([r, g, b], k)) + 0.05) / (lineal(claro * 0.48) + 0.05) >= meta) ?? 0.4)})`
     const a = Math.min(0.52, Math.max(negro, blanco)); if (a < 0.07) continue
     const n = crea('capa'), corte = (x) => planos.some((p) => Math.abs(p.en - x) < 0.07) || x > datos.fotogramas / fps - 0.07, de = e.en < 0.05 || corte(e.en), a_ = corte(e.en + e.dura)
     // Solo a la altura del título, y se va borrando: toda la imagen apagada parece un error. Si el título está arriba, llega hasta el borde. Con
