@@ -324,10 +324,10 @@ def _mayor(m: np.ndarray) -> float:
 
 def capas(ruta: Path, t: float | None = None) -> dict | None:
     """Una foto, o un fotograma quieto de un clip, en dos capas: lo que destaca, recortado, y el fondo con el hueco relleno. Al moverlas a
-    distinta velocidad parece que hay profundidad. → {fondo, figura, ancla, centro, claro}, o nada si no destaca nada. `claro`: es una sola
-    figura bien recortada, así que se puede usar sin mirarla."""
+    distinta velocidad parece que hay profundidad. → {fondo, figura, ancla, centro, caja, una, claro}, o nada si no destaca nada. `una`:
+    es una sola figura bien recortada. `claro`: y además es una foto, no una captura ni un dibujo; se le puede dar relieve sin mirarla."""
     ruta = medios.derecha(ruta)
-    base = sitio().trabajo / "vistas" / f"capas_{ruta.stem}_{huella(3, huella_archivo(ruta), *([] if t is None else [round(t, 3)]))}"
+    base = sitio().trabajo / "vistas" / f"capas_{ruta.stem}_{huella(4, huella_archivo(ruta), *([] if t is None else [round(t, 3)]))}"
     fin, fondo, figura = (Path(f"{base}{x}") for x in (".json", "_fondo.jpg", "_figura.png"))
     with _cerrojo, solo_uno(fin):  # de una en una: cada recorte ocupa un buen trozo de memoria
         if (d := lee(fin)) is None or d["vale"] and not (fondo.exists() and figura.exists()):
@@ -352,8 +352,8 @@ def capas(ruta: Path, t: float | None = None) -> dict | None:
                 ys, xs = np.nonzero(m)
                 izq, der, arr, aba = (float(np.percentile(xs, 1)) / 256, (float(np.percentile(xs, 99)) + 1) / 256, float(np.percentile(ys, 1)) / 256, (float(np.percentile(ys, 99)) + 1) / 256)
                 # crece desde los pies, casi; si la foto se los corta, desde el pecho
-                d |= {"ancla": [round((izq + der) / 2, 3), round(arr + (aba - arr) * (0.4 if aba > 0.97 else 0.75), 3)], "centro": [round((izq + der) / 2, 3), round((arr + aba) / 2, 3)], "arriba": round(arr, 3),
-                      "claro": dudas < 0.25 and 0.03 < cubre < 0.72 and lisa < 0.3 and _mayor(np.asarray(a.resize((128, 128))) > 128) > 0.85}
+                d |= {"ancla": [round((izq + der) / 2, 3), round(arr + (aba - arr) * (0.4 if aba > 0.97 else 0.75), 3)], "centro": [round((izq + der) / 2, 3), round((arr + aba) / 2, 3)], "arriba": round(arr, 3), "caja": [round(izq, 3), round(arr, 3), round(der, 3), round(aba, 3)],
+                      "una": (una := dudas < 0.25 and 0.03 < cubre < 0.72 and _mayor(np.asarray(a.resize((128, 128))) > 128) > 0.85), "claro": una and lisa < 0.3}
                 k = min(1, 1000 / max(im.size))
                 w, h = max(4, round(im.width * k)), max(4, round(im.height * k))
                 hueco = a.resize((w, h), Image.BILINEAR).filter(ImageFilter.MaxFilter(2 * max(2, round(min(w, h) * 0.011)) + 1)).filter(ImageFilter.GaussianBlur(2))

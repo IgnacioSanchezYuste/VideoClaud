@@ -1,17 +1,19 @@
 {
  "nombre": "VideoClaud",
- "version": "1.1.1",
+ "version": "1.1.2",
  "repo": "IgnacioSanchezYuste/VideoClaud",
  "novedades": {
   "es": [
-   "En las fotos las personas salen enteras: ya no se corta ninguna cara",
+   "En las fotos las personas salen enteras y la letra no tapa el producto",
+      "El carrusel sale solo: tus fotos, tus datos y lo que pides al final",
    "El final dice lo que tú quieras, grande y sin tapar el producto",
    "Vídeos que se entienden a la primera: menos zoom y menos efectos",
    "Portadas con el título por detrás de la cabeza",
    "De un vídeo largo salen varios cortos"
   ],
   "en": [
-   "People in photos are framed whole: no more cut-off faces",
+   "People in photos are framed whole and text stays off the product",
+      "Carousels make themselves: your photos, your facts and your ask",
    "The ending says what you want, big and clear of the product",
    "Videos that make sense right away: less zoom, fewer effects",
    "Covers with the title behind the head",

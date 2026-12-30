@@ -469,7 +469,8 @@ window.preparar = async (datos, video) => {
     const q = cajaDe(v.d), alto_ = q[3] - q[1]; if (alto_ < 4 || (q[2] - q[0]) * alto_ > W * H * 0.5) continue
     const rato = (x) => (Math.min(x.en + x.nf / fps, e.en + e.dura) - Math.max(x.en, e.en)) / e.dura, pesa = [] // una cara que solo coincide un momento con el texto pesa menos
     const caras = planos.filter((x) => x.en < e.en + e.dura - 0.25 && x.en + x.nf / fps > e.en + 0.25).flatMap((x) => (x.caras || []).map(([x_, y, h]) => { pesa.push(3 * Math.min(1, 0.35 + 1.3 * rato(x))); return [x_ * W - h * H * 0.42, (y - h * 0.62) * H, x_ * W + h * H * 0.42, (y + h * 0.58) * H] }))
-    const quita = caras.map((c, i) => [c, pesa[i]]), ys = conSub(e) ? ySub(p) : null, suyos = planos.filter((x) => x.en < e.en + e.dura - 0.1 && x.en + x.nf / fps > e.en + 0.1)
+    const cosas = planos.filter((x) => x.cosa && rato(x) > 0.2).map((x) => [x.cosa.map((z, i) => z * (i % 2 ? H : W) + [-20, -44, 20, 30][i]), 1.3 * Math.min(1, 0.35 + rato(x))]) // ni encima ni pegado al producto de una foto
+    const quita = [...caras.map((c, i) => [c, pesa[i]]), ...cosas], ys = conSub(e) ? ySub(p) : null, suyos = planos.filter((x) => x.en < e.en + e.dura - 0.1 && x.en + x.nf / fps > e.en + 0.1)
     /** [lo que cuesta, adónde bajan los subtítulos] con el texto de `a` a `b` */
     const conSubs = (a, b) => {
       if (ys === null || b < ys - 70 || a > ys + 210) return [0]
@@ -551,28 +552,36 @@ window.preparar = async (datos, video) => {
     for (let x = w.nextNode(); x; x = w.nextNode()) {
       let n = x.parentElement; const f = getComputedStyle(n), cuerpo = parseFloat(f.fontSize)
       if (!x.data.trim() || n instanceof SVGElement || f.visibility === 'hidden' || f.display === 'none' || parseFloat(f.webkitTextStrokeWidth) > cuerpo * 0.04 || f.backgroundClip === 'text' || f.webkitTextFillColor !== f.color) continue
-      let q = n, propio = false
-      for (; q && q !== v.n.parentElement; q = q.parentElement) { const g = getComputedStyle(q), a = g.backgroundColor.match(/[\d.]+(?=\)$)/); if (g.backgroundImage !== 'none' || (g.backgroundColor.startsWith('rgb(') || +a > 0.3)) { propio = true; break } }
+      let q = n, propio = false, [v0, v1] = [0, H] // lo que asoma: de una rueda de cifras se ve una, y las demás están ahí escondidas
+      for (; q && q !== v.n.parentElement; q = q.parentElement) {
+        const g = getComputedStyle(q), a = g.backgroundColor.match(/[\d.]+(?=\)$)/); if (g.backgroundImage !== 'none' || (g.backgroundColor.startsWith('rgb(') || +a > 0.3)) { propio = true; break }
+        if (g.overflowY !== 'visible') { const c = q.getBoundingClientRect(); v0 = Math.max(v0, c.top * W / ancho); v1 = Math.min(v1, c.bottom * W / ancho) }
+      }
       if (propio) continue
       while (n !== v.n && getComputedStyle(n.parentElement).color === f.color) n = n.parentElement
       const r = document.createRange(); r.selectNodeContents(x)
-      const cs = [...r.getClientRects()].map((c) => [c.left, c.top, c.right, c.bottom].map((z) => z * W / ancho)).filter((c) => c[2] - c[0] > 2 && c[3] - c[1] > 2)
+      const cs = [...r.getClientRects()].map((c) => [c.left, c.top, c.right, c.bottom].map((z) => z * W / ancho)).map(([a, b, c, d]) => [a, Math.max(b, v0), c, Math.min(d, v1)]).filter((c) => c[2] - c[0] > 2 && c[3] - c[1] > 2)
       if (!cs.length) continue
-      const y = salen.get(n) || { n, c: enRgb(f.color), cs: [], cuerpo: 0 }; y.cs.push(...cs); y.cuerpo = Math.max(y.cuerpo, cs[0][3] - cs[0][1]); salen.set(n, y)
+      const y = salen.get(n) || { n, c: enRgb(f.color), cs: [], cuerpo: 0, ps: new Set() }; y.cs.push(...cs); y.ps.add(x.parentElement); y.cuerpo = Math.max(y.cuerpo, cs[0][3] - cs[0][1]); salen.set(n, y)
     }
     return [...salen.values()]
   }
   for (const v of [...vivos]) {
     const e = v.e, filas = (e.claro || '').length / COLS, p = planoDe(e)
+    // Cómo está de claro lo que hay detrás de unas letras, casilla a casilla: de media, o en su momento más oscuro
+    const detrasDe = (cs, luz_) => cs.flatMap(([a, b, c, d]) => { const s = []; for (let j = Math.max(0, Math.floor(b / H * filas)); j <= Math.min(filas - 1, Math.floor((d - 1) / H * filas)); j++) for (let i = Math.max(0, Math.floor(a / W * COLS)); i <= Math.min(COLS - 1, Math.floor((c - 1) / W * COLS)); i++) s.push(+luz_[j * COLS + i] / 9); return s }).sort((a, b) => a - b)
     if (e.detras || !filas || !v.d || e.pista || v.n.classList.contains('en-escena') || p?.clase !== 'toma' || p.m.tipo !== 'lleno' || p.persona?.fondo) continue
     const ts = tramosDe(v).map((t) => {
-      const ve = t.cs.flatMap(([a, b, c, d]) => { const s = []; for (let j = Math.max(0, Math.floor(b / H * filas)); j <= Math.min(filas - 1, Math.floor((d - 1) / H * filas)); j++) for (let i = Math.max(0, Math.floor(a / W * COLS)); i <= Math.min(COLS - 1, Math.floor((c - 1) / W * COLS)); i++) s.push(+e.claro[j * COLS + i] / 9); return s }).sort((a, b) => a - b)
+      const ve = detrasDe(t.cs, e.claro)
       return ve.length ? { ...t, alta: ve[Math.floor(ve.length * 0.88)], baja: ve[Math.floor(ve.length * 0.12)], pide: t.cuerpo > 130 ? 2.3 : t.cuerpo > 70 ? 2.8 : 3.5 } : null
     }).filter(Boolean)
     if (!ts.length) continue
     const vale = (t, c, a) => { const l = lumaDe(c), hi = lineal(t.alta * (1 - a)); return (l + 0.05) / (hi + 0.05) >= t.pide }
     const oscura = (t) => { const l = lumaDe(t.c); return (lineal(t.baja) + 0.05) / (l + 0.05) >= t.pide } // letra oscura sobre algo claro: ya se lee
-    const malas = ts.filter((t) => !vale(t, t.c, 0) && !oscura(t)); if (!malas.length) continue
+    const malas = ts.filter((t) => !vale(t, t.c, 0) && !oscura(t))
+    const sobreClaro = e.oscuro && ts.every((t) => { const b = detrasDe(t.cs, e.oscuro); return b[Math.floor(b.length * 0.1)] > 0.55 })
+    const sinSombra = () => { for (const n of [v.d, ...v.d.querySelectorAll('*')]) { if (getComputedStyle(n).textShadow !== 'none') n.style.textShadow = 'none'; if (n.classList.contains('cifra') && n.style.filter) n.style.filter = n.style.filter.replace(/drop-shadow\((?:[^()]|\([^()]*\))*\)/g, '').trim() } } // las cifras la llevan en un filtro
+    if (!malas.length) { if (sobreClaro && ts.every((t) => lumaDe(t.c) < 0.3)) sinSombra(); continue } // la sombra es para la letra clara: bajo una oscura, sobre algo claro, parece suciedad
     const PASOS = [0, 0.12, 0.24, 0.36, 0.48, 0.6, 0.72, 0.84, 1]
     let a = 0
     for (const t of malas) { // lo que menos se note: un poco de luz en la letra, un poco menos detrás
@@ -580,8 +589,17 @@ window.preparar = async (datos, video) => {
       for (const s of [0, 0.1, 0.2, 0.3, 0.4, 0.5]) for (const k of PASOS) if (vale(t, aclara(t.c, k), s)) { const n = s * 1.1 + k * 0.8; if (n < mejor[0]) mejor = [n, s]; break }
       a = Math.max(a, mejor[1])
     }
+    // Sobre algo claro de verdad (una pared blanca, un producto sobre blanco, el cielo) no se ensucia la imagen: la letra blanca va en negro,
+    // y la de color, sobre su color
+    if (a >= 0.17 && sobreClaro) {
+      sinSombra()
+      for (const t of malas) if (gris(t.c)) for (const n of [t.n, ...t.ps]) n.style.color = '#0b0c0e'
+      for (const letra of ['#0b0c0e', '#fff']) rotula(malas.filter((t) => !gris(t.c) && lumaDe(t.c) > 0.3 === (letra !== '#fff')).map((t) => ({ n: t.n, r: t.c[0], g: t.c[1], b: t.c[2] })), letra)
+      v.sitio = (v.sitio || '') + '~negra'
+      continue
+    }
     let f = ''
-    for (const t of malas) { const k = PASOS.find((k) => vale(t, aclara(t.c, k), a)) ?? 1; if (k) { const c = aclara(t.c, k); t.n.style.color = `rgb(${c})`; f += `${c};` } }
+    for (const t of malas) { const k = PASOS.find((k) => vale(t, aclara(t.c, k), a)) ?? 1; if (k) { const c = aclara(t.c, k); for (const n of [t.n, ...t.ps]) n.style.color = `rgb(${c})`; f += `${c};` } }
     v.sitio = (v.sitio || '') + (f && `~${f}`)
     if (a < 0.07) continue
     const xs = malas.flatMap((t) => t.cs), [x0, y0, x1, y1] = [Math.min(...xs.map((c) => c[0])), Math.min(...xs.map((c) => c[1])), Math.max(...xs.map((c) => c[2])), Math.max(...xs.map((c) => c[3]))]
@@ -632,8 +650,8 @@ window.preparar = async (datos, video) => {
   const TEXTO = '.pa, .le, .linea, .sub .w, .tx, .cta, .url, .dice, .cifra, .que'
   const rango = document.createRange(), regla = N.lienzo(8, 8).getContext('2d'), huecos = new Map()
   /** Lo que sobra por arriba y por abajo entre la caja de la letra y su tinta: hay fuentes con un tercio de aire. */
-  const hueco = (x) => {
-    const s = getComputedStyle(x), txt = s.textTransform === 'uppercase' ? x.textContent.toUpperCase() : x.textContent, k = `${s.fontStyle} ${s.fontWeight} 100px ${s.fontFamily}`
+  const hueco = (x, dice) => {
+    const s = getComputedStyle(x), txt = s.textTransform === 'uppercase' ? dice.toUpperCase() : dice, k = `${s.fontStyle} ${s.fontWeight} 100px ${s.fontFamily}`
     if (!huecos.has(k + txt)) { regla.font = k; const m = regla.measureText(txt), h = m.fontBoundingBoxAscent + m.fontBoundingBoxDescent || 1; huecos.set(k + txt, [Math.max(0, m.fontBoundingBoxAscent - m.actualBoundingBoxAscent) / h, Math.max(0, m.fontBoundingBoxDescent - m.actualBoundingBoxDescent) / h]) }
     return huecos.get(k + txt)
   }
@@ -653,12 +671,17 @@ window.preparar = async (datos, video) => {
   const mide = (nombre, n, detras) => {
     for (const x of n.querySelectorAll?.(TEXTO) || []) {
       if (getComputedStyle(x).opacity <= 0.2) continue
-      rango.selectNodeContents(x) // en un número con ruedas cuentan la caja, no las cifras que asoman
-      const [ha, hb] = x.querySelector('.rd') ? [0, 0] : hueco(x)
-      for (const r of x.querySelector('.rd') ? x.getClientRects() : rango.getClientRects()) {
+      const trozos = []
+      if (x.querySelector('.rd')) for (const r of x.getClientRects()) trozos.push([r, 0, 0]) // en un número con ruedas cuentan la caja, no las cifras que asoman
+      else for (const w = document.createTreeWalker(x, NodeFilter.SHOW_TEXT); w.nextNode();) { // cada trozo con su propia letra: la tilde de la segunda línea no cuenta en la primera
+        const y = w.currentNode.parentElement; if (y.closest(TEXTO) !== x || !w.currentNode.data.trim()) continue
+        rango.selectNodeContents(w.currentNode); const [ha, hb] = hueco(y, w.currentNode.data)
+        for (const r of rango.getClientRects()) trozos.push([r, ha, hb])
+      }
+      for (const [r, ha, hb] of trozos) {
         const c = { left: r.left, right: r.right, width: r.width, top: r.top + r.height * ha, bottom: r.bottom - r.height * hb }
         const cu = datos.cuadricula // en una portada manda lo que enseña la cuadrícula del perfil, no los botones
-        if (cu ? c.left < cu[0] * esc || c.top < cu[1] * esc || c.right > cu[2] * esc || c.bottom > cu[3] * esc : c.width > 1 && ((!detras && (c.left < (zona.izq - (W > H ? 48 : 22)) * esc || c.right > (W > H ? zona.der + 48 : c.bottom > H * 0.46 * esc ? Math.max(zona.der, 972) : W - 48) * esc + 3)) || c.top < zona.arriba * esc - 14 || c.bottom > zona.abajo * esc + 14)) window.fuera[nombre] = [c.left, c.top, c.right, c.bottom].map((v) => Math.round(v / esc))
+        if (cu ? c.left < cu[0] * esc || c.top < cu[1] * esc || c.right > cu[2] * esc || c.bottom > cu[3] * esc : c.width > 1 && ((!detras && (c.left < (zona.izq - (W > H ? 48 : 22)) * esc || c.right > (W > H ? zona.der + 48 : H < W * 1.5 ? W - 34 : c.bottom > H * 0.46 * esc ? Math.max(zona.der, 972) : W - 48) * esc + 3)) || c.top < zona.arriba * esc - 14 || c.bottom > zona.abajo * esc + 14)) window.fuera[nombre] = [c.left, c.top, c.right, c.bottom].map((v) => Math.round(v / esc))
       }
     }
   }

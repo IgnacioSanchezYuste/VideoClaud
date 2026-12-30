@@ -75,6 +75,17 @@ export function parte(n, por = 'palabra') {
     }
   }
   anda(n)
+  // La coma de detrás de algo resaltado (o el paréntesis de delante) no se queda sola en otro renglón
+  const pega = (l) => { const j = crea('junto', '', 'span'); l.find((y) => y.parentElement).before(j); j.append(...l) }
+  for (const x of n.querySelectorAll('em, i, s')) {
+    const es = (y) => (y?.classList?.contains('pa') ? [y] : []), antes = es(x.previousSibling), luego = es(x.nextSibling), suyas = [...x.children].filter((y) => es(y).length)
+    if (!suyas.length || antes.length + luego.length === 0) continue
+    if (suyas.length === 1) { pega([...antes, x, ...luego]); continue }
+    if (!x.isConnected || getComputedStyle(x).backgroundImage !== 'none') continue // un subrayado de varias palabras no se parte
+    const sola = (u) => { const q = x.cloneNode(false); q.append(u); return q }
+    if (antes.length) pega([...antes, sola(suyas[0])])
+    if (luego.length) { const u = sola(suyas.at(-1)); x.after(u); pega([u, ...luego]) }
+  }
   return salen
 }
 /** La letra más grande con la que el nodo cabe en ancho × alto. */

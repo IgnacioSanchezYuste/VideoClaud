@@ -62,8 +62,8 @@ export function cartel(d, texto, w, { max = 330, min = 44, alto = 1000, come = 0
 
 const titular = (e, ctx) => {
   const { n, d, w, h } = ctx.caja(e, 'titular' + (e.detras ? ' detras' : ''), { pos: e.detras ? 'arriba' : 'arriba', alinea: ctx.estilo.vars['--alinea'] || 'centro' })
-  const an = e.detras ? ctx.W * 0.94 : w
-  if (e.detras) Object.assign(n.style, { left: ctx.W * 0.03 + 'px', width: an + 'px', alignItems: 'center', textAlign: 'center' })
+  const an = e.detras ? ctx.W * 0.91 : w // con lo que crece mientras se ve, ni al final toca los bordes
+  if (e.detras) Object.assign(n.style, { left: ctx.W * 0.045 + 'px', width: an + 'px', alignItems: 'center', textAlign: 'center' })
   let encima
   if (e.sobre) { encima = crea('antetitulo tx', rico(e.sobre)); d.append(encima) }
   const cuerpo = crea('cuerpo'); d.append(cuerpo)

@@ -865,6 +865,8 @@ def _compuestos(c: dict) -> None:
         if p["cara"] and not per and _lleno(p.get("marco")) and any(e.get("detras") and e.get("texto") and e["en"] < p["fin"] - 0.3 and e["en"] + e["dura"] > p["en"] + 0.3 for e in c["elementos"]):
             _con_techo(p, F["ancho"], F["alto"], 0.4 if c["m"].get("_portada") else 0.33)  # en una portada, que se ve en pequeño, manda la letra
         p["caras"] = _caras(p, F["ancho"], F["alto"])
+        if any(e["tipo"] in SUELTAS and not e.get("detras") and e["en"] < p["fin"] and e["en"] + e["dura"] > p["en"] for e in c["elementos"]) and (cosa := _cosa(p, F["ancho"], F["alto"])):
+            p["cosa"] = cosa
         if not p["cara"] and p["caras"] and not p.get("abajo"):
             p["cara"] = max(p["caras"], key=lambda c: c[2])
     for e in c["elementos"]:
@@ -972,6 +974,23 @@ def _aparta(p: dict, W: int, H: int) -> float:
         return mal / len(veces) + abs(s) * 0.6
     s = min((x for x in np.arange(-0.3, 0.301, 0.02) if libre[0] <= x <= libre[1]), key=coste, default=0.0)
     return round(float(s), 2) if coste(s) < coste(0) - 0.1 else 0.0
+
+
+def _cosa(p: dict, W: int, H: int) -> list | None:
+    """En una foto sin gente, lo que ocupa en la pantalla lo que destaca (un producto, un plato): [izq, arriba, der, abajo], de 0 a 1. Es
+    donde no van las letras."""
+    if "imagen" not in p or p.get("caras") or p.get("abajo") or not _lleno(p.get("marco")) or _suelta(p) or p["encuadre"].get("modo") == "encajar":
+        return None
+    try:
+        c = vision.capas(p["ruta"])
+    except (Fallo, OSError):
+        return None
+    if not c or not c["una"]:
+        return None
+    a, b, x, y = c["caja"]
+    pasa, i = _lente(p, W, H)[0], np.array([0, 0, p["nf"] - 1, p["nf"] - 1])
+    q = pasa(i, np.array([a, x] * 2), np.array([b, y] * 2), np.zeros(4))
+    return [round(float(v), 3) for v in np.clip([q[:, 0].min(), q[:, 1].min(), q[:, 0].max(), q[:, 1].max()], 0, 1)]
 
 
 def _con_techo(p: dict, W: int, H: int, hasta: float = 0.33) -> None:
@@ -1133,7 +1152,7 @@ def datos_capa(c: dict, W: int, H: int) -> dict:
 
     propios, ext = _propios(c["dir"]), getattr(extension(), "MODULOS", [])
     planos = [{"n": p["n"], "f0": p["f0"], "nf": p["nf"], "en": p["en"], "clase": p["clase"], "dom": p["dom"], "marco": p.get("marco"), "persona": p.get("persona"), "cara": p.get("cara"),
-               **({"caras": p["caras"]} if p.get("caras") else {}), **({"sub": subs[p["n"]]} if p["n"] in subs else {}), **({"costura": p["costura"]} if p.get("costura") else {}), **({"entra": p["entra"]} if p.get("entra") else {}), **({"e": p["escena_"]} if p["clase"] == "escena" else {}), "h": firma(p.get("escena_"), "") if p["clase"] == "escena" else clave(p, W, H, p["sigue"]) + firma(p.get("marco"))} for p in c["planos"]]
+               **({k: p[k] for k in ("caras", "cosa") if p.get(k)}), **({"sub": subs[p["n"]]} if p["n"] in subs else {}), **({"costura": p["costura"]} if p.get("costura") else {}), **({"entra": p["entra"]} if p.get("entra") else {}), **({"e": p["escena_"]} if p["clase"] == "escena" else {}), "h": firma(p.get("escena_"), "") if p["clase"] == "escena" else clave(p, W, H, p["sigue"]) + firma(p.get("marco"))} for p in c["planos"]]
     est = {k: v for k, v in c["estilo"].items() if k in ("id", "clase", "vars", "mov", "hojas", "modulos")}
     sobra = max(0, round((F["alto"] - F["ancho"] * 4 / 3) / 2))  # en el perfil, las portadas verticales se ven en 3:4
     return {"ancho": W, "alto": H, "W": F["ancho"], "H": F["alto"], "zona": z, **({"cuadricula": [30, sobra + 30, F["ancho"] - 30, F["alto"] - sobra - 30]} if c["m"].get("_portada") else {}), "fps": FPS, "fotogramas": round(c["total"] * FPS), "hilos": vision.hilos(), "idioma": c["m"].get("idioma", c["marca"].get("idioma", "es")),
@@ -1211,10 +1230,14 @@ SUELTAS = {"titular", "gancho", "palabra", "dato", "cita", "fecha", "nombre", "t
 
 
 @lru_cache(512)
-def _rejilla(video: Path, de: float, dura: float, filas: int, fps: int = 6) -> np.ndarray:
+def _rejilla(video: Path, de: float, dura: float, filas: int, fps: int = 6, menos: bool = False) -> np.ndarray:
+    """La luz media de cada casilla mientras dura; con `menos`, la de su peor momento."""
     crudo = corre(["ffmpeg", "-v", "error", "-ss", de, "-t", dura, "-i", video, "-vf", f"fps={fps},scale={REJA}:{filas}:flags=area:in_range=tv:out_range=pc,format=gray", "-f", "rawvideo", "-"]).stdout
     x = np.frombuffer(crudo, np.uint8)
-    return x[: len(x) // (REJA * filas) * REJA * filas].reshape(-1, filas, REJA).mean(0) / 255 if len(x) >= REJA * filas else np.zeros((filas, REJA))
+    if len(x) < REJA * filas:
+        return np.zeros((filas, REJA))
+    x = x[: len(x) // (REJA * filas) * REJA * filas].reshape(-1, filas, REJA)
+    return (np.percentile(x, 12, axis=0) if menos else x.mean(0)) / 255
 
 
 @lru_cache(256)
@@ -1247,15 +1270,16 @@ def _ocupacion(c: dict, mask: dict[int, Path], trozos: list) -> None:
     filas = round(REJA * F["alto"] / F["ancho"])
 
     def mira(e):
-        tapa, luz, dura = 0.0, 0.0, 0.0
+        tapa, luz, dura, baja = 0.0, 0.0, 0.0, np.ones((filas, REJA))
         for p, (s, _) in zip(c["planos"], trozos) if e.get("detras") or e["tipo"] in SUELTAS else ():
             a, b = max(e["en"] + 0.2, p["en"]), min(e["en"] + e["dura"] - 0.1, p["en"] + p["nf"] / FPS)
             if b - a > 0.1 and (p["n"] in mask if e.get("detras") else p["clase"] == "toma" and _lleno(p.get("marco"))):
                 de, d = round(a - p["en"], 2), round(b - a, 2)
                 tapa, luz, dura = tapa + (_rejilla(mask[p["n"]], de, d, filas) * d if e.get("detras") else 0), luz + _rejilla(s, de, d, filas, 6 if e.get("detras") else 2) * d, dura + d
+                baja = baja if e.get("detras") else np.minimum(baja, _rejilla(s, de, d, filas, 2, True))
         if dura:
             en_letras = lambda x: "".join(map(str, np.clip(x / dura * 9.99, 0, 9).astype(int).flatten()))
-            e.update({"claro": en_letras(luz)}, **({"ocupa": en_letras(tapa)} if e.get("detras") else {}))
+            e.update({"claro": en_letras(luz)}, **({"ocupa": en_letras(tapa)} if e.get("detras") else {"oscuro": en_letras(baja * dura)}))
     with ThreadPoolExecutor(3) as ex:
         list(ex.map(mira, c["elementos"]))
     _luz_subs(c, trozos)

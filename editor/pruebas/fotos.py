@@ -1,6 +1,7 @@
 """Las fotos de cualquier cámara llegan del derecho y con sus colores, y lo que destaca en ellas se separa del fondo: con «relieve» crece más
-que él. Al recortar una foto para el móvil, nadie se queda con la cara cortada por el borde. También comprueba que las piezas que recortan,
-oyen y abren las fotos del iPhone están instaladas y conviven.
+que él. Al recortar una foto para el móvil, nadie se queda con la cara cortada por el borde. La letra no tapa el producto ni ensucia una foto
+clara, y de un vídeo de fotos sale un carrusel de fotos. También comprueba que las piezas que recortan, oyen y abren las fotos del iPhone
+están instaladas y conviven.
 
     python3 editor/pruebas/fotos.py [imagen que se guarda]
 """
@@ -17,7 +18,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from PIL import Image, ImageDraw, ImageFilter, ImageOps  # noqa: E402
 
-from nucleo import comun, medios, montar, vision  # noqa: E402
+from nucleo import canal, carrusel, comun, medios, montar, vision  # noqa: E402
 
 # La misma pelota, en HEIC y a 128 × 128
 HEIC = """
@@ -88,6 +89,40 @@ def caras_enteras(v: Path) -> list[tuple[bool, str]]:
     return sale
 
 
+def letra_limpia(v: Path) -> list[tuple[bool, str]]:
+    """Un número y una frase en una foto clara de producto: ni encima de él, ni con una mancha gris detrás para que se lea la letra blanca."""
+    im = Image.new("RGB", (900, 900), (222, 214, 198))
+    ImageDraw.Draw(im).rectangle([0, 600, 900, 900], fill=(176, 150, 120))
+    ImageDraw.Draw(im).rounded_rectangle([330, 340, 570, 700], 40, fill=(180, 40, 38))
+    im.save(v / "producto.jpg", quality=95)
+    base = {"formato": "9:16", "estilo": "escaparate", "idioma": "es", "musica": False, "subtitulos": False}
+    piezas = [{"tipo": "dato", "valor": 12, "texto": "horas caliente"}, {"tipo": "texto", "texto": "Hecha a mano en *Granada*, una a una"}]
+    planos = [{"imagen": "producto.jpg", "dura": 2, "piezas": [e]} for e in piezas]
+    con, sin = ([np.asarray(Image.open(f).convert("RGB"), float) for f in montar.foto("V001", [1.5, 3.5], 540, {**base, "planos": ps})]
+                for ps in (planos, [{k: x for k, x in p.items() if k != "piezas"} for p in planos]))
+    sale = []
+    for e, a, b in zip(piezas, con, sin):
+        cambia, rojo = np.abs(a - b).max(2), (b[..., 0] > 110) & (b[..., 1] < 80)
+        letra, sucio = (cambia > 60).mean(), ((cambia > 5) & (cambia < 45)).mean()
+        sale.append((letra > 0.003 and (cambia[rojo] > 40).mean() < 0.01 and sucio < 0.6 * letra + 0.004, f"«{e['tipo']}» en una foto clara: letra {letra:.1%}, encima del producto {(cambia[rojo] > 40).mean():.1%}, sucio alrededor {sucio:.1%}"))
+    return sale
+
+
+def carrusel_de_fotos() -> tuple[bool, str]:
+    """Cuatro fotos con un título al principio: cuatro láminas, cada una con la suya, y sin el «REC» del vídeo casero."""
+    codigo = canal.nuevo("Cuatro fotos", encargo={"formato": "9:16", "cta": "Guárdalo"})
+    d = comun.carpeta(codigo)
+    (d / "clips").mkdir(exist_ok=True)
+    for k, tono in enumerate(((60, 90, 140), (150, 90, 50), (50, 120, 80), (110, 60, 120))):
+        Image.new("RGB", (900, 1200), tono).save(d / f"clips/{k}.jpg", quality=92)
+    comun.escribe(d / "montaje.json", {"id": codigo, "titulo": "Cuatro fotos", "formato": "9:16", "estilo": "diario", "idioma": "es", "musica": False, "subtitulos": False,
+                                       "planos": [{"imagen": f"{k}.jpg", "dura": 1.5, **({"piezas": [{"tipo": "titular", "texto": "Un día\n*en Granada*"}]} if not k else {})} for k in range(4)]})
+    xs = [np.asarray(Image.open(f).convert("RGB"), float) for f in carrusel.haz(codigo)]
+    tonos = [tuple(int(z) for z in x[620:640, 40:60].mean((0, 1))) for x in xs]
+    liso = all(np.ptp(x[20:75].mean(2)) < 14 for x in xs[1:-1])  # arriba, donde iría el «REC»
+    return len(xs) == 4 and all(max(abs(a - b) for a, b in zip(p, q)) > 12 for i, p in enumerate(tonos) for q in tonos[:i]) and liso, f"de cuatro fotos salen {len(xs)} láminas, cada una con la suya {tonos}{'' if liso else ' (y con algo encima)'}"
+
+
 def main() -> int:
     t0, mal, d = time.time(), [], Path(tempfile.mkdtemp(prefix="vc_fotos_"))
     di = lambda ok, que: (print(("✓ " if ok else "✗ ") + que), ok or mal.append(que))  # noqa: E731
@@ -122,7 +157,7 @@ def main() -> int:
         fs = [Image.open(f).convert("RGB").resize((540, 540)) for f in montar.foto("V001", [0.02, 1.45, 1.52, 2.95], 540, m)]
         sin, con = (ancho_rojo(fs[i + 1]) / ancho_rojo(fs[i]) for i in (0, 2))
         di(1.08 < sin < 1.16 and con > sin + 0.06, f"con relieve la pelota crece más que el fondo: {sin:.2f} sin él, {con:.2f} con él")
-        for ok, que in caras_enteras(v):
+        for ok, que in (*caras_enteras(v), *letra_limpia(v), carrusel_de_fotos()):
             di(ok, que)
         if len(sys.argv) > 1:
             h = Image.new("RGB", (540 * 4, 540))

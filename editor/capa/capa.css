@@ -18,6 +18,6 @@ html, body { background: transparent; overflow: hidden }
 .cuadro.telefono { box-shadow: 0 0 0 16px #17181b, 0 0 0 19px #4a4d55, 0 60px 120px rgba(0,0,0,.5) }
 em { font-style: normal; color: var(--acento) }
 .pa, .le { display: inline-block; will-change: transform }
-.pa { white-space: nowrap }
+.pa, .junto { white-space: nowrap }
 b { font-weight: inherit }
 .pegado { pointer-events: none } .pegado > .el { pointer-events: auto }
