@@ -124,8 +124,8 @@ try {
   ok('no enseña lo que no toca', !deja.length, deja.join(' '))
 
   // ---- los colores que entran son los que salen
-  const c = spawnSync(py, ['editor/pruebas/colores.py'], { cwd: APP, encoding: 'utf8', env: { ...process.env, VC_CASA: path.join(TMP, 'casa') } }), malos = (c.stdout || '').split('\n').filter((x) => x.startsWith('✗'))
-  ok('los colores salen como entran', c.status === 0, malos.join(' | ') || (c.stderr || '').slice(-600))
+  const tinte = spawnSync(py, ['editor/pruebas/colores.py'], { cwd: APP, encoding: 'utf8', env: { ...process.env, VC_CASA: path.join(TMP, 'casa') } }), malos = (tinte.stdout || '').split('\n').filter((x) => x.startsWith('✗'))
+  ok('los colores salen como entran', tinte.status === 0, malos.join(' | ') || (tinte.stderr || '').slice(-600))
 } catch (e) { ok('la prueba llega al final', false, e.message.slice(0, 600) + '\n' + salida.slice(-1500)) } finally {
   await b?.close(); s.kill(); await new Promise((r) => setTimeout(r, 800)); try { fs.rmSync(TMP, { recursive: true, force: true, maxRetries: 5 }) } catch { /* Windows a veces lo tiene cogido */ }
 }
