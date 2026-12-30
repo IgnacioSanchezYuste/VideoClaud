@@ -223,7 +223,7 @@ function curva(r, video) {
   const n = r.curva || []; if (n.length < 3) return ''
   const W = 600, H = 86, x = (i) => (i / (n.length - 1)) * W, y = (v) => H - 6 - Math.min(1, v) * (H - 16), pts = n.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`)
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', `0 0 ${W} ${H}`); s.setAttribute('preserveAspectRatio', 'none'); s.setAttribute('class', 'curva'); s.style.cursor = 'pointer'
-  s.innerHTML = `<polygon points="0,${H} ${pts.join(' ')} ${W},${H}" fill="#d9ff2b" fill-opacity=".14"/><polyline points="${pts.join(' ')}" fill="none" stroke="#d9ff2b" stroke-width="2" vector-effect="non-scaling-stroke"/><line y1="0" y2="${H}" stroke="#fff" stroke-width="1" vector-effect="non-scaling-stroke"/>`
+  s.innerHTML = `<polygon points="0,${H} ${pts.join(' ')} ${W},${H}" style="fill:var(--acento);fill-opacity:.14"/><polyline points="${pts.join(' ')}" fill="none" style="stroke:var(--acento)" stroke-width="2" vector-effect="non-scaling-stroke"/><line y1="0" y2="${H}" stroke="#fff" stroke-width="1" vector-effect="non-scaling-stroke"/>`
   const l = s.lastChild; video.addEventListener('timeupdate', () => { const k = (video.currentTime / r.dura) * W; l.setAttribute('x1', k); l.setAttribute('x2', k) })
   s.onclick = (e) => { const b = s.getBoundingClientRect(); video.currentTime = ((e.clientX - b.left) / b.width) * r.dura; video.play() }
   return h('div', h('small', T('Cuánto hay que mirar en cada momento. Lo bueno es que suba y baje. Pulsa para verlo.', 'How much there is to look at in each moment. Ups and downs are good. Click to watch.')), s)
