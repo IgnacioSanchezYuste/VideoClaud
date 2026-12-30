@@ -497,7 +497,7 @@ window.preparar = async (datos, video) => {
       const [ha, hb] = x.querySelector('.rd') ? [0, 0] : hueco(x)
       for (const r of x.querySelector('.rd') ? x.getClientRects() : rango.getClientRects()) {
         const c = { left: r.left, right: r.right, width: r.width, top: r.top + r.height * ha, bottom: r.bottom - r.height * hb }
-        if (c.width > 1 && ((!detras && (c.left < zona.izq * esc - 14 || c.right > (W > H || c.bottom > H * 0.46 * esc ? Math.max(zona.der, W > H ? 0 : 972) : W - 48) * esc + 3)) || c.top < zona.arriba * esc - 3 || c.bottom > zona.abajo * esc + 3)) window.fuera[nombre] = [c.left, c.top, c.right, c.bottom].map((v) => Math.round(v / esc))
+        if (c.width > 1 && ((!detras && (c.left < (zona.izq - (W > H ? 48 : 14)) * esc || c.right > (W > H ? zona.der + 48 : c.bottom > H * 0.46 * esc ? Math.max(zona.der, 972) : W - 48) * esc + 3)) || c.top < zona.arriba * esc - 3 || c.bottom > zona.abajo * esc + 3)) window.fuera[nombre] = [c.left, c.top, c.right, c.bottom].map((v) => Math.round(v / esc))
       }
     }
   }

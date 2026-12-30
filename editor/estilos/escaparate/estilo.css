@@ -6,3 +6,4 @@
 .estilo-escaparate .sub { font: 650 60px/1.2 Geist; letter-spacing: -.035em } .estilo-escaparate .sub .clave { color: inherit; font-weight: 800 }
 .estilo-escaparate .tj { background: linear-gradient(160deg, #fff, color-mix(in srgb, var(--fondo) 42%, #fff)); box-shadow: inset 0 0 0 2px rgba(255,255,255,.85), var(--pz-sombra) }
 .estilo-escaparate.oscuro .tj { background: linear-gradient(158deg, #343842, #1a1c22 58%); box-shadow: inset 0 2px 0 rgba(255,255,255,.16), inset 0 0 0 2px rgba(255,255,255,.055), var(--pz-sombra) }
+.estilo-escaparate .celda.tono { background: linear-gradient(160deg, color-mix(in srgb, var(--fondo) 86%, #fff), var(--fondo) 70%); box-shadow: var(--pz-sombra) }

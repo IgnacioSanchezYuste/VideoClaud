@@ -175,9 +175,9 @@ export default {
   },
   /** Número enorme con su frase: para listas de «3 errores». */
   numeral(e, ctx) {
-    const { n, d, w } = ctx.caja(e, 'numeral', { pos: 'arriba', alinea: 'izq', html: `<div class="num"><span>${limpio(e.numero)}</span></div><div class="cuerpo"><div class="linea">${rico(e.texto)}</div></div>` })
+    const { n, d } = ctx.caja(e, 'numeral', { pos: 'arriba', alinea: 'izq', html: `<div class="num"><span>${limpio(e.numero)}</span></div><div class="cuerpo"><div class="linea">${rico(e.texto)}</div></div>` })
     let ws = []
-    return { n, d, texto: true, listo() { ajusta(d.lastChild, w - d.firstChild.offsetWidth - 40, ctx.H * 0.2, e.tam ?? 96, 36); ws = parte(d.lastChild) }, pinta(t) { const f = ctx.fin(t, e), k = e.ya ? 1 : ctx.entra(t); d.firstChild.firstChild.style.transform = `translateY(${pon((1 - k) * 110, 1)}%)`; d.style.opacity = f; return revela(ws, t, ctx, { retraso: 0.1, ya: e.ya, modo: e.entrada }) + pon(k) + pon(f) } }
+    return { n, d, texto: true, listo() { const c = d.lastChild; ajusta(c, c.clientWidth, ctx.H * 0.2, e.tam ?? 96 * ctx.grande(e), 36); ws = parte(c) }, pinta(t) { const f = ctx.fin(t, e), k = e.ya ? 1 : ctx.entra(t); d.firstChild.firstChild.style.transform = `translateY(${pon((1 - k) * 110, 1)}%)`; d.style.opacity = f; return revela(ws, t, ctx, { retraso: 0.1, ya: e.ya, modo: e.entrada }) + pon(k) + pon(f) } }
   },
   cuenta_atras(e, ctx) {
     const { n, d } = ctx.caja(e, 'cuenta', { pos: 'centro', html: '<span class="tx"></span>' }), s = d.firstChild, de = e.desde ?? 3

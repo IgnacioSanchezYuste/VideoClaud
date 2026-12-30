@@ -799,7 +799,7 @@ def _altura_subs(c: dict, y: float) -> tuple[float, dict]:
     """Los subtítulos no tapan caras. Se busca la altura más cercana a la del estilo que las deje libres a todas, para que no anden
     saltando de un sitio a otro; si no la hay, se mueven solo en los planos que haga falta."""
     F = FORMATOS[c["formato"]]
-    H, z, alto, lado = F["alto"], F["zona"], 170 if F["alto"] > F["ancho"] else 130, 0.5 if F["alto"] > F["ancho"] else 0.26
+    H, z, alto, lado = F["alto"], zona_libre(c), 170 if F["alto"] > F["ancho"] else 130, 0.5 if F["alto"] > F["ancho"] else 0.26
     con = [p for p in c["planos"] if p.get("caras") and any(g["en"] < p["fin"] and g["fin"] > p["en"] for g in c["grupos"])]
     tapa = lambda p, v: any(abs(x - 0.5) < lado and v < (cy + h * 0.62) * H and v + alto > (cy - h * 0.5) * H for x, cy, h in p["caras"])
     if not any(tapa(p, y) for p in con):
@@ -821,16 +821,26 @@ def _pega(e: dict, planos: list[dict], W: int, H: int) -> None:
     e["pista"] = [[round(p["en"] + i / FPS - en, 3), *(round(float(x), 4) for x in q[i])] for i in sorted({*range(0, p["nf"], 3), p["nf"] - 1})]
 
 
+def zona_libre(c: dict) -> dict:
+    """La zona segura del formato, sin lo que tapen las bandas negras del estilo (el mismo alto que en `estilos/cine/piezas.js`)."""
+    F = FORMATOS[c["formato"]]
+    z, H, W = F["zona"], F["alto"], F["ancho"]
+    if not (b := next((e for e in c["elementos"] if e["tipo"] == "bandas"), None)):
+        return z
+    alto = b.get("alto") or round(H * 0.062 if H >= W else (H - W / 2.35) / 2)
+    return {**z, "arriba": max(z["arriba"], alto + 20), "abajo": min(z["abajo"], H - alto - 20)}
+
+
 def datos_capa(c: dict, W: int, H: int) -> dict:
     """Lo que necesita la página para pintar todo lo que no es vídeo en bruto."""
-    F, s = FORMATOS[c["formato"]], c["estilo"]["subtitulos"]
+    F, s, z = FORMATOS[c["formato"]], c["estilo"]["subtitulos"], zona_libre(c)
     cfg = c["m"].get("subtitulos")
     cfg = {**s, **(cfg if isinstance(cfg, dict) else {})}
     y = cfg.get("y", s.get("y"))
     if cfg.get("modo") == "franja" and s.get("modo") != "franja" and "y" not in (c["m"]["subtitulos"] if isinstance(c["m"].get("subtitulos"), dict) else {}) and isinstance(y, (int, float)):
         y = max(y, 1310)  # abajo, donde se busca una frase entera
     if not isinstance(y, (int, float)) or F["alto"] != 1920:
-        y = F["zona"]["arriba"] + (F["zona"]["abajo"] - F["zona"]["arriba"]) * {"arriba": 0.03, "centro": 0.42, "abajo": 0.84 if F["alto"] < 1920 else 0.76}.get(y if isinstance(y, str) else "abajo", 0.8)
+        y = z["arriba"] + (z["abajo"] - z["arriba"]) * {"arriba": 0.03, "centro": 0.42, "abajo": 0.84 if F["alto"] < 1920 else 0.76}.get(y if isinstance(y, str) else "abajo", 0.8)
     y, subs = (y, {}) if isinstance(cfg.get("y"), (int, float)) and isinstance(c["m"].get("subtitulos"), dict) and "y" in c["m"]["subtitulos"] else _altura_subs(c, y)
 
     def firma(e, extra=""):
@@ -842,7 +852,7 @@ def datos_capa(c: dict, W: int, H: int) -> dict:
     planos = [{"n": p["n"], "f0": p["f0"], "nf": p["nf"], "en": p["en"], "clase": p["clase"], "dom": p["dom"], "marco": p.get("marco"), "persona": p.get("persona"), "cara": p.get("cara"),
                **({"caras": p["caras"]} if p.get("caras") else {}), **({"sub": subs[p["n"]]} if p["n"] in subs else {}), **({"entra": p["entra"]} if p.get("entra") else {}), **({"e": p["escena_"]} if p["clase"] == "escena" else {}), "h": firma(p.get("escena_"), "") if p["clase"] == "escena" else clave(p, W, H, p["sigue"]) + firma(p.get("marco"))} for p in c["planos"]]
     est = {k: v for k, v in c["estilo"].items() if k in ("id", "clase", "vars", "mov", "hojas", "modulos")}
-    return {"ancho": W, "alto": H, "W": F["ancho"], "H": F["alto"], "zona": F["zona"], "fps": FPS, "fotogramas": round(c["total"] * FPS), "hilos": vision.hilos(), "idioma": c["m"].get("idioma", c["marca"].get("idioma", "es")),
+    return {"ancho": W, "alto": H, "W": F["ancho"], "H": F["alto"], "zona": z, "fps": FPS, "fotogramas": round(c["total"] * FPS), "hilos": vision.hilos(), "idioma": c["m"].get("idioma", c["marca"].get("idioma", "es")),
             "estilo": est, "marca": _archivos({k: v for k, v in c["marca"].items() if k in ("nombre", "usuario", "web", "logo", "color", "color2")}, c["codigo"], []), "modulos": [*ext, *map(url, propios)], "capas": capas(c),
             "mascara": [t for p in c["planos"] for t in p["masc"]], "planos": planos, "insertos": [{k: x[k] for k in ("k", "f0", "nf", "url") if k in x} for x in c["insertos"]],
             "usa_base": _usa_base(c), "elementos": [dict(e, firma_=firma(e)) for e in c["elementos"]],

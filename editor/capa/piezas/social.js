@@ -43,8 +43,8 @@ export default {
   /** Una pregunta con sus porcentajes. */
   encuesta(e, ctx) {
     const { n, d } = ctx.caja(e, 'encuesta', { pos: 'centro', alinea: 'izq', ancho: 940 }), os = e.opciones.map((x) => (typeof x === 'string' ? { t: x } : x)), max = Math.max(...os.map((x) => x.v ?? 0)); d.classList.add('tj')
-    d.innerHTML = `<div class="titulo_">${rico(e.pregunta || e.texto)}</div>` + os.map((x) => `<div class="o_${x.v === max && max ? ' si' : ''}"><span class="tx">${rico(x.t)}</span><b class="tx"></b><i><span>${rico(x.t)}</span><b></b></i></div>`).join(''); const fs = [...d.querySelectorAll('.o_')], en = e.revela ?? Math.min(1.1, e.dura * 0.35)
-    return { n, d, texto: true, pinta(t) { const k = max ? curva.sale5((t - en) / 0.9) : 0; return ctx.aparece(d, e, t, { desde: 0.9, sube: 60 }) + fs.map((f, i) => { const a = ctx.entra(t - 0.12 - i * 0.08); f.style.opacity = lim(a * 2); const v = os[i].v ?? 0, tx = k > 0 ? Math.round(v * k) + '%' : ''; f.lastChild.style.clipPath = `inset(0 ${pon(100 - k * v, 2)}% 0 0)`; f.children[1].textContent = f.lastChild.lastChild.textContent = tx; return pon(a) }).join() + pon(k, 3) } }
+    d.innerHTML = `<div class="titulo_">${rico(e.pregunta || e.texto)}</div>` + os.map((x) => `<div class="o_${x.v === max && max ? ' si' : ''}"><div class="p_"><span class="tx">${rico(x.t)}</span><i><span>${rico(x.t)}</span></i></div>${max ? '<b class="tx"></b>' : ''}</div>`).join(''); const fs = [...d.querySelectorAll('.o_')], en = e.revela ?? Math.min(1.1, e.dura * 0.35)
+    return { n, d, texto: true, pinta(t) { const k = max ? curva.sale5((t - en) / 0.9) : 0; return ctx.aparece(d, e, t, { desde: 0.9, sube: 60 }) + fs.map((f, i) => { const a = ctx.entra(t - 0.12 - i * 0.08); f.style.opacity = lim(a * 2); const v = os[i].v ?? 0, tx = k > 0 ? Math.round(v * k) + '%' : ''; f.firstChild.lastChild.style.clipPath = `inset(0 ${pon(100 - k * v, 2)}% 0 0)`; if (max) f.lastChild.textContent = tx; return pon(a) }).join() + pon(k, 3) } }
   },
   /** Los seguidores (o lo que sea) subiendo. */
   perfil(e, ctx) {
