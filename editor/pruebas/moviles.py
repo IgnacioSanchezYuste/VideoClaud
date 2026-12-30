@@ -71,12 +71,15 @@ def main() -> int:
         di(s.max() < 14 and np.median(s) > 1, f"un clip con los fotogramas a destiempo va seguido, sin parones ni saltos: de {s.min():.1f} a {s.max():.1f}")
         # Un título por detrás de la persona que entra a mitad de plano: su silueta junta un trozo negro y otro recortado, y al lado hay una foto
         ffmpeg("-ss", 1, "-i", BANCO / "puente.mp4", "-frames:v", 1, "-vf", f"scale={medios.EN_JPG}", en / "foto.jpg")
+        shutil.copy(BANCO / "cohete.mp4", en)  # va a 24 y dura 3,5 s: se acaba antes que la transición
         corto = {"clip": "tiembla.mp4", "de": 0.2, "a": 2.2, "audio": False}
-        montar.foto(v, [0.3, 1.5], 540, comun.lee(en / "montaje.json") | {"planos": [corto, {"imagen": "foto.jpg", "dura": 1}], "elementos": [{"tipo": "titular", "texto": "Detrás", "detras": True, "en": 1.2, "dura": 0.6}]})
+        montar.foto(v, [0.3, 1.5], 540, comun.lee(en / "montaje.json") | {"planos": [corto, {"imagen": "foto.jpg", "dura": 1}, {"clip": "cohete.mp4", "de": 2.4, "a": 3.4, "velocidad": 0.9, "audio": False}, {"imagen": "foto.jpg", "dura": 1, "entra": {"tipo": "fundido", "dura": 0.7}}], "elementos": [{"tipo": "titular", "texto": "Detrás", "detras": True, "en": 1.2, "dura": 0.6}]})
         obra, que = comun.sitio().obra(v), "pix_fmt,width,height,color_range,color_space,color_primaries,color_transfer,chroma_location"
         clases = {x: {l.strip(",") for l in corre(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", f"frame={que}", "-of", "csv=p=0", x]).stdout.decode().split()} for x in (*(obra / "cache").glob("*.mp4"), *obra.glob("base*.mp4"))}
         raros = [x.name for x, y in clases.items() if len(y) > 1]
         di(any(x.name[0] == "m" for x in clases) and not raros, "cada archivo a medio hacer lleva un solo tipo de fotograma" + (f": no {', '.join(raros)}" if raros else ""))  # si no, los ffmpeg nuevos pierden la cuenta
+        vienen = {x.name: sum(1 for l in corre(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "packet=pts", "-of", "csv=p=0", x]).stdout.split() if l) for x in (obra / "cache").glob("r_*.mp4")}
+        di(vienen and set(vienen.values()) == {21}, f"a la imagen que se va no le falta nada aunque su clip se acabe antes: {sorted(vienen.values())} de 21 fotogramas")
         return mal
     finally:
         shutil.rmtree(base, ignore_errors=True)

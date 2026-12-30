@@ -16,7 +16,7 @@ from .comun import APP, FORMATOS, FPS, Fallo, a_medias, acaba, aviso, busca, car
 from .comun import plana as _plana
 from .texto import transcribe
 
-VERSION = 16  # súbela si cambia cómo se hacen los planos: invalida la caché
+VERSION = 17  # súbela si cambia cómo se hacen los planos: invalida la caché
 GRANDES = {"titular", "gancho", "palabra", "cita", "capitulo", "numeral", "dato", "precio", "cierre", "cuenta_atras"}  # piezas que mandan en la pantalla mientras salen
 MODOS_SUB = ("palabras", "salta", "bloque", "caja", "linea", "maquina", "franja")
 FONDOS = ("gris", "desenfoque", "oscuro", "color", "fuera")  # qué se hace con lo que hay detrás de la persona
@@ -293,7 +293,8 @@ def _entrada(ruta: Path, p: dict, W: int, H: int, enc: dict, nf: int) -> str:
             pasos.append(f"tpad=start_mode=clone:start_duration={falta / v:.4f}")  # la imagen empieza después que el sonido: se espera a que llegue
         lenta = v
     # A cámara lenta no hay fotogramas para todos: se funden los de al lado, que repetirlos da tirones
-    pasos.append(f"framerate=fps={FPS}:interp_start=0:interp_end=255:scene=100" if d["fps"] * lenta < 0.8 * FPS else f"fps={FPS}")
+    # Con `framerate` solo, si el clip se acaba en mitad de una transición, los fotogramas de relleno salen con la hora cambiada y el ffmpeg nuevo los tira
+    pasos.append(f"framerate=fps={FPS}:interp_start=0:interp_end=255:scene=100,fps={FPS}" if d["fps"] * lenta < 0.8 * FPS else f"fps={FPS}")
     return ",".join([*pasos, _ventana(ruta, p, W, H, enc, nf)])
 
 
