@@ -8,7 +8,13 @@ export class Cuadros {
   async trae(i, que) {
     await Promise.all(que.map(async (q) => {
       if (this.mapa[q]?.i === i) return
-      const r = await fetch(`/_f/${q}/${pad(i)}.jpg`)
+      let r
+      for (let k = 0; k < 6; k++) { // en Windows, el antivirus puede tenerlo cogido un momento
+        r = await fetch(`/_f/${q}/${pad(i)}.jpg`)
+        if (r.status !== 503) break
+        await new Promise((ya) => setTimeout(ya, 50 << k))
+      }
+      if (!r.ok && q !== 'mascara') throw Error(`Falta el fotograma ${i} (${q})`) // mejor parar que un hueco en el vídeo. Sin silueta sí se puede: es que no hay nadie
       this.mapa[q]?.im?.close()
       this.mapa[q] = r.ok ? { i, im: await createImageBitmap(await r.blob()) } : null
     }))

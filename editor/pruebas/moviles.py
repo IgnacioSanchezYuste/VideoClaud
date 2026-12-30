@@ -4,6 +4,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -73,13 +74,25 @@ def main() -> int:
         ffmpeg("-ss", 1, "-i", BANCO / "puente.mp4", "-frames:v", 1, "-vf", f"scale={medios.EN_JPG}", en / "foto.jpg")
         shutil.copy(BANCO / "cohete.mp4", en)  # va a 24 y dura 3,5 s: se acaba antes que la transición
         corto = {"clip": "tiembla.mp4", "de": 0.2, "a": 2.2, "audio": False}
-        montar.foto(v, [0.3, 1.5], 540, comun.lee(en / "montaje.json") | {"planos": [corto, {"imagen": "foto.jpg", "dura": 1}, {"clip": "cohete.mp4", "de": 2.4, "a": 3.4, "velocidad": 0.9, "audio": False}, {"imagen": "foto.jpg", "dura": 1, "entra": {"tipo": "fundido", "dura": 0.7}}], "elementos": [{"tipo": "titular", "texto": "Detrás", "detras": True, "en": 1.2, "dura": 0.6}]})
+        escribe(en / "montaje.json", comun.lee(en / "montaje.json") | {"planos": [corto, {"imagen": "foto.jpg", "dura": 1}, {"clip": "cohete.mp4", "de": 2.4, "a": 3.4, "velocidad": 0.9, "audio": False}, {"imagen": "foto.jpg", "dura": 1, "entra": {"tipo": "fundido", "dura": 0.7}}], "elementos": [{"tipo": "titular", "texto": "Detrás", "detras": True, "en": 1.2, "dura": 0.6}]})
+        montar.monta(v, rapido=True)
         obra, que = comun.sitio().obra(v), "pix_fmt,width,height,color_range,color_space,color_primaries,color_transfer,chroma_location"
         clases = {x: {l.strip(",") for l in corre(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", f"frame={que}", "-of", "csv=p=0", x]).stdout.decode().split()} for x in (*(obra / "cache").glob("*.mp4"), *obra.glob("base*.mp4"))}
         raros = [x.name for x, y in clases.items() if len(y) > 1]
         di(any(x.name[0] == "m" for x in clases) and not raros, "cada archivo a medio hacer lleva un solo tipo de fotograma" + (f": no {', '.join(raros)}" if raros else ""))  # si no, los ffmpeg nuevos pierden la cuenta
         vienen = {x.name: sum(1 for l in corre(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "packet=pts", "-of", "csv=p=0", x]).stdout.split() if l) for x in (obra / "cache").glob("r_*.mp4")}
         di(vienen and set(vienen.values()) == {21}, f"a la imagen que se va no le falta nada aunque su clip se acabe antes: {sorted(vienen.values())} de 21 fotogramas")
+        # La IA pide fotos de varios sitios mientras la app pide las suyas y se monta el vídeo
+        def mira(ts):
+            r = subprocess.run([sys.executable, APP / "editor/vc.py", "--taller", d, "--canal", "moviles", "foto", v, *map(str, ts)], capture_output=True, encoding="utf-8")
+            return comun.sitio().raiz / r.stdout.rpartition(": ")[2].strip() if not r.returncode else r.stderr[-300:]
+        pide = [[0.3, 1.5], [2.2, 2.8], [3.2, 4.1]]
+        solas = [Path(mira(ts)).read_bytes() for ts in pide]
+        with ThreadPoolExecutor(5) as ex:
+            van, app, otro = [ex.submit(mira, ts) for ts in pide], ex.submit(montar.foto, v, [0.5, 3.8], donde="dibujos_"), ex.submit(montar.monta, v, True)
+            juntas = [x.result() for x in van]
+            bien = len(app.result()) == 2 and all(x.exists() for x in app.result()) and otro.result().exists()
+        di(bien and all(isinstance(x, Path) and x.read_bytes() == y for x, y in zip(juntas, solas)), f"la IA y la app miran a la vez sin pisarse{next((': ' + x for x in juntas if isinstance(x, str)), '')}")
         return mal
     finally:
         shutil.rmtree(base, ignore_errors=True)

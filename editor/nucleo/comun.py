@@ -265,8 +265,12 @@ def solo_uno(s: Path):
         f, h = sitio().trabajo / "esperas" / k, None
         try:
             f.parent.mkdir(parents=True, exist_ok=True)
-            h, fin = open(f, "a+b"), time.time() + 1200
-            while not _coge(h) and time.time() < fin:
+            h, t = open(f, "a+b"), time.time()
+            dice = t + 3
+            while not _coge(h) and time.time() < t + 1200:
+                if time.time() > dice:
+                    di(dos("Esto ya se está haciendo en otro sitio: espero a que acabe.", "This is already being done elsewhere: waiting for it to finish."))
+                    dice = t + 9999
                 time.sleep(0.1)
         except OSError:
             pass  # un disco que no sabe hacer turnos: se hace sin ellos

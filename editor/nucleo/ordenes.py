@@ -89,22 +89,24 @@ def mal_escrito(video: str) -> list[str]:
         return []
 
 
-def fotos(video: str, tiempos: list[float], ancho: int = 270) -> Path:
-    """Unos cuantos instantes ya montados, juntos en una imagen."""
+def fotos(video: str, tiempos: list[float], ancho: int = 0) -> Path:
+    """Unos cuantos instantes ya montados, juntos en una imagen. Cuantos menos, más grandes."""
     from PIL import Image, ImageDraw
     from . import montar
     from .vistas import letra
     fs = montar.foto(video, tiempos)
     ims = [Image.open(f).convert("RGB") for f in fs]
-    w, h = ancho, round(ancho * ims[0].height / ims[0].width)
-    cols = min(len(ims), 6 if h >= w else 3)
+    tumbado = ims[0].width > ims[0].height
+    w = ancho or ((780, 510, 510) if tumbado else (540, 360, 270))[(len(ims) > 2) + (len(ims) > 4)]
+    h = round(w * ims[0].height / ims[0].width)
+    cols = min(len(ims), 3 if tumbado else 6)
     hoja = Image.new("RGB", (cols * (w + 6), -(-len(ims) // cols) * (h + 30)), "#141416")
     d = ImageDraw.Draw(hoja)
     for i, (im, f) in enumerate(zip(ims, fs)):
         x, y = i % cols * (w + 6), i // cols * (h + 30)
         hoja.paste(im.resize((w, h), Image.LANCZOS), (x, y + 26))
         d.text((x + 3, y + 2), f"{float(f.stem):.2f}", font=letra(18), fill="#FF7A45")
-    s = sitio().obra(codigo_de(video)) / "fotos.jpg"
+    s = fs[0].parent.with_suffix(".jpg")
     hoja.save(s, quality=90)
     di(f"Míralas: {nombra(s)}")
     return s

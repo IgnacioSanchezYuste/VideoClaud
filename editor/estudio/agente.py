@@ -114,7 +114,7 @@ ORDENES = {
 }
 ARCHIVOS = [(r"montaje\.json", "el montaje", "the edit"), (r"guion\.json", "el guion", "the script"), (r"publicacion\.json", "los textos para publicar", "the captions"), (r"carrusel", "el carrusel", "the carousel"), (r"propuestas\.json", "las propuestas", "the directions"), (r"ideas\.json", "las ideas", "the ideas"), (r"notas\.json", "tus notas", "your notes"),
             (r"material\.md", "lo que se dice en los clips", "what's said in the clips"), (r"revision_cortes", "los cortes, uno a uno", "every cut, one by one"), (r"revision_planos", "un fotograma de cada plano", "a frame of every shot"), (r"material\w*\.png", "los fotogramas de los clips", "the frames of the clips"),
-            (r"ver_.*\.png", "un trozo de cerca", "a close-up"), (r"fotos\.jpg|/fotos/", "cómo queda", "how it looks"), (r"portada", "la portada", "the cover"), (r"escenas/", "una animación a medida", "a custom animation"), (r"gustos\.md", "lo que te gusta", "what you like"), (r"aprendido\.md", "lo que hemos aprendido", "what we've learnt"),
+            (r"ver_.*\.png", "un trozo de cerca", "a close-up"), (r"/fotos/", "cómo queda", "how it looks"), (r"portada", "la portada", "the cover"), (r"escenas/", "una animación a medida", "a custom animation"), (r"gustos\.md", "lo que te gusta", "what you like"), (r"aprendido\.md", "lo que hemos aprendido", "what we've learnt"),
             (r"nicho\.md", "lo que sabe de tu tema", "what it knows about your topic"), (r"metricas\.csv|ahora\.json", "los números", "the numbers"), (r"estilo\.json|estilo\.css|estilos/", "un estilo", "a style"), (r"CLAUDE\.md|AGENTS\.md|SKILL\.md", "sus instrucciones", "its instructions")]
 
 

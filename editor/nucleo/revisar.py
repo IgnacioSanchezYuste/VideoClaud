@@ -9,7 +9,7 @@ import numpy as np
 
 from . import canal, claridad, espectador, estilos, habla, medios, montar, sonido
 from .comun import FORMATOS, Fallo, abrevia, carpeta, codigo_de, corre, di, dos, escribe, lee, nombra, sello, sitio, vale
-from .montar import dudosas
+from .montar import PARTEN, dudosas
 from .vistas import hoja_revision
 
 RAPIDAS = {"rotulo", "marca_agua", "barra", "fondo", "flecha", "foco", "icono", "pegatina", "logo", "marca", "confeti", "estallido"}
@@ -217,6 +217,9 @@ def revisa(video: str, rapido: bool = False, fuera: bool | None = None, avance=l
     if len(tipos) >= 5 and max(tipos.count(x) for x in set(tipos)) / len(tipos) > 0.62 or seguidas and len(tipos) >= 4:
         q = max(set(tipos), key=tipos.count)
         quizas(f"casi todo son piezas «{q}»: varía, que parece una plantilla", f"almost every graphic is a “{q}”: mix it up, it looks like a template")
+    for a, b in zip(planos, planos[1:]):
+        if (b.get("entra") or {}).get("tipo") in PARTEN and a.get("caras") and b.get("caras"):
+            quizas(f"«{b['entra']['tipo']}» parte la cara de los dos planos: ahí se entiende mejor un corte o un fundido", f"“{b['entra']['tipo']}” slices the faces in both shots: a cut or a fade reads better there", b["en"])
     entradas = [p["entra"]["tipo"] for p in planos if p.get("entra")]
     if len(planos) > 7 and len(entradas) > len(planos) * 0.6:
         quizas(f"{len(entradas)} transiciones en {len(planos)} planos: las buenas se notan cuando son pocas", f"{len(entradas)} transitions in {len(planos)} shots: good ones stand out when there are few")

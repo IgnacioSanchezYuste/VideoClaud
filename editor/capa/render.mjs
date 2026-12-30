@@ -17,7 +17,7 @@ let fotos = 0, latido = Date.now(), hechos = 0, dicho = 0
 // Si el navegador se queda colgado, mejor decirlo que esperar para siempre
 setInterval(() => { if (Date.now() - latido > 120_000) console.error('El navegador que dibuja no contesta. Cierra programas y prueba otra vez.'), process.exit(1) }, 5000).unref()
 const s = await sirve({ '/_f/': o.cuadros || salida, ...o.mapa }, o.resto)
-const enlaza = (de, a) => { try { fs.linkSync(de, a) } catch { fs.copyFileSync(de, a) } }
+const enlaza = (de, a) => { try { fs.linkSync(de, a) } catch { fs.rmSync(a, { force: true }); fs.copyFileSync(de, a) } } // sin borrar antes, se escribiría encima de otro dibujo guardado: son el mismo archivo
 // Los tramos se reparten en trozos pequeños: así ningún trabajador se queda con lo difícil
 const trozos = []
 for (let i = 0; i < lista.length; i += 15) trozos.push(lista.slice(i, i + 15))
@@ -43,8 +43,9 @@ async function trabajador() {
     const opaco = f[0] === '#', g = path.join(almacen, crypto.createHash('sha1').update(o.sal + f).digest('hex') + (opaco ? '.jpg' : '.png'))
     if (opaco) opacos.push(i)
     if (!fs.existsSync(g)) {
-      const r = await c.send('Page.captureScreenshot', { ...(opaco ? { format: 'jpeg', quality: 92 } : { format: 'png' }), optimizeForSpeed: true, captureBeyondViewport: false }), tmp = g + '.' + i
-      fs.writeFileSync(tmp, Buffer.from(r.data, 'base64')); fs.renameSync(tmp, g); fotos++
+      const r = await c.send('Page.captureScreenshot', { ...(opaco ? { format: 'jpeg', quality: 92 } : { format: 'png' }), optimizeForSpeed: true, captureBeyondViewport: false }), tmp = `${g}.${process.pid}-${i}`
+      fs.writeFileSync(tmp, Buffer.from(r.data, 'base64')); fotos++
+      try { fs.renameSync(tmp, g) } catch (e) { fs.rmSync(tmp, { force: true }); if (!fs.existsSync(g)) throw e } // otro ha hecho el mismo a la vez
     } else fs.utimesSync(g, new Date(), new Date())
     enlaza(g, nombre(i, opaco))
     if (++hechos - dicho >= lista.length / 50) { dicho = hechos; try { fs.writeFileSync(process.argv[2] + '.avance', (hechos / lista.length).toFixed(3)) } catch { /* es solo para la barra */ } }

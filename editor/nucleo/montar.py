@@ -3,8 +3,11 @@ from __future__ import annotations
 
 import difflib
 import json
+import os
 import re
 import shutil
+import threading
+import time
 from concurrent.futures import ThreadPoolExecutor, wait
 from functools import lru_cache
 from pathlib import Path
@@ -26,6 +29,7 @@ CLAVES = {"id", "titulo", "estilo", "formato", "planos", "elementos", "voces", "
 # Lo que dura cada transición, en segundos
 TRANSICIONES = {"fundido": 0.5, "negro": 0.6, "blanco": 0.4, "desenfoque": 0.45, "latigo": 0.36, "zoom": 0.45, "golpe": 0.4, "empuja": 0.45, "lamina": 0.55, "papel": 0.6, "brocha": 0.6, "tinta": 0.7,
                 "circulo": 0.5, "bloques": 0.4, "persiana": 0.5, "diagonal": 0.45, "glitch": 0.34, "luz": 0.7, "parpadeo": 0.24, "carrusel": 0.5}
+PARTEN = {"brocha", "tinta", "persiana", "bloques"}  # hacen trozos la imagen: de una persona a otra dejan caras partidas
 ARCHIVOS = {"archivo", "imagen", "foto", "logo", "modelo", "imagenes", "fotos", "logos", "avatar"}  # claves de una pieza que son archivos
 USAN_BASE = {"lupa"}  # piezas que enseñan el propio vídeo
 
@@ -742,13 +746,14 @@ def compone(video: str, m: dict | None = None, formato: str | None = None) -> di
         if "imagen" in p or p.get("congela"):
             _foto(p, est, FORMATOS[fmt])
         if t := p.pop("entra", None):
-            t = {"tipo": t} if isinstance(t, str) else dict(t) if isinstance(t, dict) else {"tipo": est["transicion"].get("normal", "fundido")}
-            t["tipo"] = est["transicion"].get(t["tipo"], t["tipo"])  # «normal», «fuerte» y «suave» son las del estilo
+            t = {"tipo": t} if isinstance(t, str) else dict(t) if isinstance(t, dict) else {}
+            elige = "tipo" not in t or t["tipo"] in est["transicion"]  # «normal», «fuerte» y «suave» son las del estilo
+            t["tipo"] = est["transicion"].get(t.get("tipo", "normal"), t.get("tipo", "fundido"))
             if t["tipo"] not in TRANSICIONES and t["tipo"] != "corte":
                 raise Fallo(f"Plano {p['n']}: no existe la transición «{t['tipo']}». Hay: {', '.join(TRANSICIONES)}")
             de = planos[i - 1].get("persona") if i else None  # de una persona recortada se sale a corte: al irse ya no hay a quién recortar
             if i and t["tipo"] != "corte" and (de.get("fondo") if isinstance(de, dict) else de) != "fuera":
-                p["entra"] = t | {"nf": min(max(2, round(t.pop("dura", TRANSICIONES[t["tipo"]]) * FPS)), p["nf"])}
+                p["entra"] = t | {"nf": min(max(2, round(t.pop("dura", TRANSICIONES[t["tipo"]]) * FPS)), p["nf"])} | ({"elige": True} if elige else {})
     total = planos[-1]["fin"]
     dichos = ext.dichos_de(codigo, m, planos, total) if hasattr(ext, "dichos_de") else []
     voces = mezcla.voces(codigo, m, planos, total)
@@ -845,6 +850,10 @@ def _compuestos(c: dict) -> None:
     for e in c["elementos"]:
         if e.get("sigue"):
             _pega(e, planos, F["ancho"], F["alto"])
+    for a, b in zip(planos, planos[1:]):
+        if (t := b.get("entra")) and t.pop("elige", False) and t["tipo"] in PARTEN and a.get("caras") and b.get("caras"):
+            suyas = (c["estilo"]["transicion"].get(x) for x in ("normal", "fuerte", "suave"))
+            b["entra"] = {"tipo": next((x for x in suyas if x and x not in PARTEN), "fundido"), "nf": t["nf"]}
     for a, b in zip(planos, [*planos[1:], None]):
         a["sigue"] = b["entra"]["nf"] if b and b.get("entra") and a["clase"] == "toma" else 0
 
@@ -1012,7 +1021,7 @@ def _caras(p: dict, W: int, H: int) -> list:
     las dos mitades. Es lo que no se puede tapar con letras."""
     if not _lleno(p.get("marco")) or "ruta" not in p or medios.es_foto(p["ruta"]) and _suelta(p):
         return []
-    if ab := p.get("abajo"):
+    if p.get("abajo"):
         return [[x, round((y + k) / 2, 3), round(h / 2, 3)] for k, q in enumerate(({**p, "abajo": None}, _de_abajo(p))) for x, y, h in _caras(q, W, H // 2)]
     if p.get("encuadre", {}).get("modo") == "encajar":
         return []
@@ -1253,6 +1262,11 @@ def _mascara_prima(p: dict, cache: Path, fino: bool) -> tuple[int, Path] | None:
 
 
 def monta(video: str, rapido: bool = False, hasta: float | None = None, avance=lambda x, que: None, formato: str | None = None) -> Path:
+    with solo_uno(sitio().obra(codigo_de(video)) / "montar"):  # dos a la vez del mismo vídeo se pisarían
+        return _monta(video, rapido, hasta, avance, formato)
+
+
+def _monta(video: str, rapido: bool, hasta: float | None, avance, formato: str | None) -> Path:
     # Primero lo rápido: si algo del JSON está mal, que falle antes de renderizar
     c = compone(video, formato=formato)
     codigo, planos, total, F = c["codigo"], c["planos"], c["total"], FORMATOS[c["formato"]]
@@ -1312,17 +1326,17 @@ def _sal(datos: dict) -> str:
 
 
 def pinta(c: dict, W: int, H: int, trozos: list, base: Path, avance=lambda x, que: None, solo: list[int] | None = None) -> tuple[Path, dict]:
-    """Dibuja la capa: un PNG por fotograma, transparente donde se ve el vídeo tal cual."""
+    """Dibuja la capa: un PNG por fotograma, transparente donde se ve el vídeo tal cual. Con `solo`, unos pocos y al lado de `base`."""
     obra, mask = c["obra"], _mascaras(c, trozos, c["m"].get("persona_fina", False))
     _ocupacion(c, mask, trozos)
     datos = datos_capa(c, W, H)
-    capa, almacen = obra / f"capa_{'suelta' if solo else W}", obra / f"dibujos_{W}"
+    capa, almacen = base.with_name("capa") if solo else obra / f"capa_{W}", obra / f"dibujos_{W}"
     ests = [huella_archivo(f) for f in c["estilo"]["archivos"]] + [huella_archivo(de) for u in datos["modulos"] if (de := _de(u))]
     sal = huella(_sal(datos), ests)
     marca = huella(sal, datos)
     if not solo and lee(capa / "hecha.json", {}).get("huella") == marca:
         return capa, lee(capa / "hecha.json")
-    cuadros = obra / f"cuadros_{'suelta' if solo else W}"
+    cuadros = base.with_name("cuadros") if solo else obra / f"cuadros_{W}"
     shutil.rmtree(cuadros, ignore_errors=True)
     en = (lambda a, b: [[i, i + 1] for i in solo if a <= i < b]) if solo else (lambda a, b: [[a, b]] if b > a else [])
     tareas = []
@@ -1383,20 +1397,26 @@ def mitad(F: dict) -> tuple[int, int]:
 
 
 def foto(video: str, tiempos: list[float], ancho: int = 540, m: dict | None = None, donde: str = "fotos") -> list[Path]:
-    """Fotogramas sueltos ya montados, sin renderizar el vídeo: para mirar cómo queda algo en unos segundos."""
+    """Fotogramas sueltos ya montados, sin renderizar el vídeo: para mirar cómo queda algo en unos segundos. Cada uno que pide tiene su
+    carpeta, porque la IA y la app miran a la vez; lo que devuelve dura hasta que ese mismo vuelva a pedir."""
     from PIL import Image
     c = compone(video, m)
     F = FORMATOS[c["formato"]]
     W, H = ancho, round(ancho * F["alto"] / F["ancho"] / 2) * 2
     if (W, H) not in ((F["ancho"], F["alto"]), mitad(F)):
         W, H = mitad(F)
-    obra = c["obra"]
     trozos = _planos(c, W, H)
-    base = _une([s for s, _ in trozos], obra / f"base_{W}.mp4")
+    d = c["obra"] / donde / f"{os.getpid()}-{threading.get_ident()}"
+    for x in d.parent.glob("*"):
+        try:
+            if x == d or time.time() - x.stat().st_mtime > 7200:
+                shutil.rmtree(x) if x.is_dir() else x.unlink()
+        except OSError:  # la está mirando otro
+            pass
+    d.mkdir(parents=True, exist_ok=True)
+    base = _une([s for s, _ in trozos], d / "base.mp4")
     fs = sorted({min(round(c["total"] * FPS) - 1, max(0, round(t * FPS))) for t in tiempos})
     capa, r = pinta(c, W, H, trozos, base, solo=fs)
-    d = obra / donde
-    shutil.rmtree(d, ignore_errors=True)
     vision.cuadros(base, [[f, f + 1] for f in fs], d)
     salen = []
     for f in fs:
@@ -1407,6 +1427,8 @@ def foto(video: str, tiempos: list[float], ancho: int = 540, m: dict | None = No
         im.convert("RGB").save(d / f"{f / FPS:07.2f}.jpg", quality=92)
         (d / f"{f:05d}.jpg").unlink()
         salen.append(d / f"{f / FPS:07.2f}.jpg")
+    shutil.rmtree(capa, ignore_errors=True)
+    base.unlink(missing_ok=True)
     for que in (*(() if m and m.get("_portada") else r["fuera"]), *r["avisos"]):  # en una portada no hay botones encima
         aviso(que if que in r["avisos"] else f"{que} se sale de la zona segura: {r['fuera'][que]}")
     return salen

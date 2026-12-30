@@ -36,7 +36,7 @@ export async function sirve(mapa = {}, resto = null) {
         const b = fs.readFileSync(f)
         r.writeHead(200, { 'content-type': TIPOS[path.extname(f).toLowerCase()] || 'application/octet-stream', 'cache-control': p === '/_f/' ? 'no-store' : 'max-age=600' })
         return r.end(b)
-      } catch { /* a la siguiente carpeta */ }
+      } catch (e) { if (['EBUSY', 'EPERM', 'EACCES', 'EMFILE'].includes(e.code)) return r.writeHead(503), r.end() } // está, pero ahora no se deja leer. Si no está, a la siguiente carpeta
     }
     r.writeHead(404), r.end()
   })

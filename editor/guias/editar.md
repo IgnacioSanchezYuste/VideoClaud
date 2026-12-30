@@ -38,7 +38,7 @@ Y entonces:
 - Lo que cuesta distinguir, se señala: una `flecha` a eso, una vez. Si hay que explicar qué es lo que se ve, sobra o necesita su cartel.
 - Primero el conjunto, luego el detalle. Si hablan dos, que se los vea a los dos (o a cada uno, con su nombre) antes de acercarte a nada.
 - Lo que se ve se adelanta un pelo a lo que se oye (`adelanta`): la imagen llega, la palabra la confirma.
-- El corte seco es lo normal. Las transiciones son para cambiar de sitio, de tiempo o de parte.
+- El corte seco es lo normal. Las transiciones son para cambiar de sitio, de tiempo o de parte. De una persona a otra, ninguna que haga trozos la imagen (brocha, tinta, persiana, bloques): salen caras partidas.
 
 ## 5. La cámara, quieta
 Moverse es subrayar. Si subrayas todo, no has subrayado nada, y encima marea.
