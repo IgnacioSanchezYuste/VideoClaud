@@ -257,6 +257,7 @@ window.preparar = async (datos, video) => {
     for (const v of suyos) { const f = Math.round(baja * v.e.ocupa.length / COLS); v.e.ocupa = '0'.repeat(f * COLS) + v.e.ocupa.slice(0, -f * COLS || undefined) }
   }
   const PIERDE = (l) => (l.length <= 7 ? 0 : 0.13) // en una palabra corta no puede faltar ni una letra; en una larga, una
+  const FALTA = (l) => (l.length <= 3 ? 0.18 : l.length <= 7 ? 0.28 : 0.4) // cuánto de una letra se puede tapar sin que haya que adivinarla
   const busca = (v) => {
     const m = v.e.ocupa, filas = m.length / COLS, cara = planoDe(v.e)?.cara, fijo = Array.isArray(v.e.pos) || typeof v.e.pos === 'number'
     const ls = renglones(v.n).map(palabrasDe), todas = ls.flat(2); if (!todas.length) return null
@@ -280,7 +281,7 @@ window.preparar = async (datos, video) => {
         if (!ps.length) return false
         let van = 0, mal = false
         for (const l of ps) { // se lee si a ninguna palabra le faltan letras
-          const ks = l.map((c) => tapa(pon_(c))), t = ks.filter((k) => k > (l.length <= 3 ? 0.28 : 0.5)).length / l.length + (l.length > 3 && ks[0] > 0.5 ? 0.12 : 0)
+          const ks = l.map((c) => tapa(pon_(c))), t = ks.filter((k) => k > FALTA(l)).length / l.length + (l.length > 3 && ks[0] > FALTA(l) ? 0.12 : 0)
           juega ||= ks.some((k) => k > 0.12)
           mal ||= t > PIERDE(l); van = Math.max(van, t)
         }
@@ -302,7 +303,7 @@ window.preparar = async (datos, video) => {
         const pon_ = (c) => [cx + (c[0] - cx) * s, y + (c[1] - y0) * s, cx + (c[2] - cx) * s, y + (c[3] - y0) * s]
         let coste = 0.3 + (1 - s) * 1.1 + (y2 - y - altoA) / H * 0.25, juega = false, mal = false
         for (const ps of ls.slice(0, k)) for (const l of ps) {
-          const ks = l.map((c) => tapa(pon_(c))), t = ks.filter((k) => k > (l.length <= 3 ? 0.28 : 0.5)).length / l.length + (l.length > 3 && ks[0] > 0.5 ? 0.12 : 0)
+          const ks = l.map((c) => tapa(pon_(c))), t = ks.filter((k) => k > FALTA(l)).length / l.length + (l.length > 3 && ks[0] > FALTA(l) ? 0.12 : 0)
           juega ||= ks.some((k) => k > 0.12); mal ||= t > PIERDE(l); coste += t * 0.5
         }
         if (mal) break
@@ -559,7 +560,7 @@ window.preparar = async (datos, video) => {
       const [ha, hb] = x.querySelector('.rd') ? [0, 0] : hueco(x)
       for (const r of x.querySelector('.rd') ? x.getClientRects() : rango.getClientRects()) {
         const c = { left: r.left, right: r.right, width: r.width, top: r.top + r.height * ha, bottom: r.bottom - r.height * hb }
-        if (c.width > 1 && ((!detras && (c.left < (zona.izq - (W > H ? 48 : 14)) * esc || c.right > (W > H ? zona.der + 48 : c.bottom > H * 0.46 * esc ? Math.max(zona.der, 972) : W - 48) * esc + 3)) || c.top < zona.arriba * esc - 14 || c.bottom > zona.abajo * esc + 14)) window.fuera[nombre] = [c.left, c.top, c.right, c.bottom].map((v) => Math.round(v / esc))
+        if (c.width > 1 && ((!detras && (c.left < (zona.izq - (W > H ? 48 : 22)) * esc || c.right > (W > H ? zona.der + 48 : c.bottom > H * 0.46 * esc ? Math.max(zona.der, 972) : W - 48) * esc + 3)) || c.top < zona.arriba * esc - 14 || c.bottom > zona.abajo * esc + 14)) window.fuera[nombre] = [c.left, c.top, c.right, c.bottom].map((v) => Math.round(v / esc))
       }
     }
   }

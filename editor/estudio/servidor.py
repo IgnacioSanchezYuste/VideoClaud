@@ -39,7 +39,7 @@ for tipo, ext in (("text/javascript", ".js"), ("text/javascript", ".mjs"), ("fon
 class Estudio:
     def __init__(self):
         self.oyentes: list[queue.Queue] = []
-        self.versiones = tablero.Versiones()
+        self.versiones = tablero.Versiones(self.version)
         self.figura = threading.Lock()  # los modelos en 3D se dibujan de uno en uno
         self.cola = agente.Cola(self.avisa)
         self.piloto = mod_piloto.Piloto(self.cola)
@@ -94,8 +94,8 @@ class Estudio:
                         if not c:
                             continue
                         videos.add(c)
-                        if p.name == "montaje.json" and p.exists() and (v := self.versiones.mira(c, "ia")):
-                            self.version(c, v)
+                        if p.name == "montaje.json" and p.exists():
+                            self.versiones.mira(c, "ia")
                         if p.suffix.lower() in VALE and p.exists() and s.publicar not in p.parents:
                             self.ayudante.pon(c, p)
                     if toca:

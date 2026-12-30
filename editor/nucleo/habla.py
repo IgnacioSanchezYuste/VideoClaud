@@ -12,6 +12,8 @@ from .texto import transcribe
 
 MULETILLAS = {"eh", "ehh", "ehm", "em", "emm", "mm", "mmm", "hm", "hmm", "uh", "uhh", "uhm", "um", "umm", "er", "erm", "euh", "ahm", "aeh"}
 DOBLES = {"muy", "no", "si", "ya", "tan", "mas", "very", "really", "so", "bye", "ja", "ha", "je", "hey", "que", "yes", "poco", "casi", "luego", "wow", "way", "much", "bla", "tic", "tac", "nunca", "siempre", "never", "had", "that"}
+CUELGAN = set("""y e o que de del a al el la los las un una unos unas con en por para pero porque como si cuando donde mi tu su mis tus sus es son este esta muy sin sobre entre hasta desde ni se
+ and or but the an to of in on at by for with from as if when because so my your his her their our its is are was were be im youre theyre thats theres very than""".split())  # con estas no acaba ninguna frase
 VACIAS = set("""a al algo ante antes asi aun aunque bien cada como con cosa cosas cual cuando de del desde donde dos el ella ellos en entonces era eran es esa ese eso esta estan estar este esto estos fue ha hace hacer hacia han has hasta hay la las le les lo los mas me mi
  mis mucho muy nada ni no nos o os otra otro para pero poco por porque pues que quien se sea ser si sin sobre solo son soy su sus tal tambien tan te tener tiene todo todos tu tus un una uno unos va vamos vas vez voy y ya yo about all also and any are as at be because been but by can could did do does
  for from get go going got had has have he her here him his how i if im in into is it its just know like make me more my not now of on one or our out really right she should so some than that thats the their them then there they thing things this to too up us very want was we were what when where which who why will with would you your youre""".split())
@@ -119,9 +121,25 @@ def tropiezos(ws: list[dict]) -> list[dict]:
     return sorted(salen, key=lambda x: x["i"])
 
 
+def a_medias_(ws: list[dict], dura: float) -> set[int]:
+    """Las palabras de una frase que el clip pilla empezada, o de la que se queda sin acabar porque se corta: no se entienden."""
+    fin = lambda k: ws[k]["t"][-1:] in ".!?…"  # noqa: E731
+    if len(ws) < 6:
+        return set()
+    sale: set[int] = set()
+    k = next((i for i in range(len(ws)) if fin(i)), len(ws))
+    if ws[0]["en"] < 0.5 and k < 4 and ws[0]["t"][:1].islower() and len(ws) - k > 4:
+        sale |= set(range(k + 1))
+    if dura - ws[-1]["fin"] < 0.6 and llana(ws[-1]["t"]) in CUELGAN and not fin(len(ws) - 1):
+        k = next((i for i in range(len(ws) - 2, -1, -1) if fin(i)), -1)
+        if 0 < len(ws) - 1 - k <= 10 and k >= 3:
+            sale |= set(range(k + 1, len(ws)))
+    return sale
+
+
 def trozos(ws: list[dict], dura: float, silencio: float = 0.35, aire: tuple[float, float] = (0.07, 0.13), quita=("muletilla", "tartamudeo", "repetida")) -> list[dict]:
     """Los tramos del clip que se quedan después de limpiar: {i, j, de, a, t, sigue}. `sigue`: va seguido del anterior, sin nada quitado en medio."""
-    fuera = {k for x in tropiezos(ws) if x["que"] in quita for k in range(x["i"], x["j"])}
+    fuera = {k for x in tropiezos(ws) if x["que"] in quita for k in range(x["i"], x["j"])} | a_medias_(ws, dura)
     g: list[list[int]] = []
     for i in range(len(ws)):
         if i in fuera:

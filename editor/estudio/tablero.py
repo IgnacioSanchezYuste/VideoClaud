@@ -108,7 +108,7 @@ def ligero(p: Path) -> Path:
             ffmpeg("-i", p, "-vn", "-c:a", "aac", "-b:a", "128k", tmp)
         else:
             ffmpeg("-i", p, "-vf", f"{','.join(medios.colores(p))},scale=w='if(gt(iw,ih),-2,480)':h='if(gt(iw,ih),480,-2)',format=yuv420p", "-r", 30, "-c:v", "libx264", "-preset", "veryfast", "-crf", 26, "-g", 15,
-                   "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv", "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", tmp)
+                   *medios.EN_HD, "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", tmp)
         acaba(tmp, s)
     return s
 
@@ -346,8 +346,8 @@ def junta(base, mio, suyo):
 class Versiones:
     """Cada cambio del montaje, con quién lo hizo. Sirve para deshacer lo de la IA y para juntar lo de los dos."""
 
-    def __init__(self):
-        self.cerrojo, self.memo = threading.RLock(), {}
+    def __init__(self, avisa=lambda c, v: None):
+        self.cerrojo, self.memo, self.avisa = threading.RLock(), {}, avisa  # `avisa`: a quién contarle lo que ha cambiado la IA, lo vea quien lo vea primero
 
     def _archivo(self, c: str) -> Path:
         return sitio().obra(c) / "versiones.json"
@@ -375,6 +375,8 @@ class Versiones:
             que = cambios(l[-1]["montaje"], m) if l else []
             v = {"n": (l[-1]["n"] + 1) if l else 1, "id": huella(m), "cuando": time.time(), "quien": quien if l else "inicio", "cambios": que[:60], "montaje": copy.deepcopy(m)}
             self._pon(c, [*l, v][-80:])
+            if quien == "ia":
+                self.avisa(c, v)
             return v
 
     def _guarda(self, c: str, m: dict, quien: str) -> dict:

@@ -16,7 +16,7 @@ from .comun import APP, FORMATOS, FPS, Fallo, a_medias, acaba, aviso, busca, car
 from .comun import plana as _plana
 from .texto import transcribe
 
-VERSION = 12  # súbela si cambia cómo se hacen los planos: invalida la caché
+VERSION = 13  # súbela si cambia cómo se hacen los planos: invalida la caché
 MODOS_SUB = ("palabras", "salta", "bloque", "caja", "linea", "maquina", "franja")
 FONDOS = ("gris", "desenfoque", "oscuro", "color", "fuera")  # qué se hace con lo que hay detrás de la persona
 CLAVES_PLANO = {"narra", "espera", "respira", "pulsos", "piezas", "clip", "imagen", "escena", "de", "a", "dura", "velocidad", "encuadre", "abajo", "audio", "voz", "quien", "subtitulos", "limpiar", "look", "estabilizar",
@@ -309,8 +309,7 @@ def plano(p: dict, W: int, H: int, cache: Path, sigue: int = 0) -> tuple[Path, P
     if s.exists() and (not r or r.exists()):
         return s, r
     todo = nf + sigue
-    codec = ["-r", FPS, *(["-g", 15, "-c:v", "libx264", "-preset", "ultrafast", "-crf", 16] if min(W, H) < 1080 else ["-c:v", "libx264", "-preset", "veryfast", "-crf", 14]), "-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709",
-             "-color_trc", "bt709", "-color_range", "tv", "-video_track_timescale", 30000]
+    codec = ["-r", FPS, *(["-g", 15, "-c:v", "libx264", "-preset", "ultrafast", "-crf", 16] if min(W, H) < 1080 else ["-c:v", "libx264", "-preset", "veryfast", "-crf", 14]), "-pix_fmt", "yuv420p", *medios.EN_HD, "-video_track_timescale", 30000]
     tmp, tmp2 = a_medias(s), a_medias(r) if r else None
     fin = f"tpad=stop_mode=clone:stop_duration={3 + sigue / FPS:.2f},trim=end_frame={todo},setsar=1,format=yuv420p,{medios.SON_709}"
     fin += f",split[z1][z2];[z1]trim=end_frame={nf}[v];[z2]trim=start_frame={nf},setpts=PTS-STARTPTS[w]" if sigue else "[v]"
@@ -1126,8 +1125,7 @@ def monta(video: str, rapido: bool = False, hasta: float | None = None, avance=l
                 + f"[q];[q][o]overlay=format=yuv420:eof_action=repeat:enable='{ve}'")
     graf += f"{f',noise=c0s={grano}:c0f=t+u' if grano else ''},format=yuv420p,{medios.SON_709}[v]"
     ffmpeg("-i", base, "-framerate", FPS, "-i", capa / "%05d.png", "-i", obra / "sonido.wav", *extra, "-filter_complex", graf, "-map", "[v]", "-map", "2:a", *(["-t", hasta] if hasta else []),
-           "-c:v", "libx264", "-preset", "veryfast" if rapido else "fast", "-crf", 24 if rapido else 17, "-maxrate", "16M", "-bufsize", "32M", "-profile:v", "high", "-colorspace", "bt709", "-color_primaries", "bt709",
-           "-color_trc", "bt709", "-color_range", "tv", "-g", 60, "-c:a", "aac", "-b:a", "256k", "-movflags", "+faststart", "-shortest", final)
+           "-c:v", "libx264", "-preset", "veryfast" if rapido else "fast", "-crf", 24 if rapido else 17, "-maxrate", "16M", "-bufsize", "32M", "-profile:v", "high", *medios.EN_HD, "-g", 60, "-c:a", "aac", "-b:a", "256k", "-movflags", "+faststart", "-shortest", final)
     escribe(obra / "linea.json", {"total": total, "formato": c["formato"], "planos": [{k: (str(v) if isinstance(v, Path) else v) for k, v in p.items() if k not in ("abajo", "escena_", "capas_", "oye")} for p in planos], "subtitulos": c["grupos"],
                                   "elementos": [{k: v for k, v in e.items() if k != "boca"} for e in c["elementos"]], "fuera": fuera, "avisos": avisos, "letra": r.get("letra", {}), "dicho": [{k: w[k] for k in ("t", "en", "fin", "raro", "suena", "mudo") if k in w} for w in c["ws"]], "de": sello(c["m"])})
     if not rapido and not hasta:
@@ -1296,8 +1294,7 @@ def vista(video: str, m: dict | None = None, ya: bool = False) -> dict:
         f = obra / f"x_{huella(huella_archivo(x['ruta']), x['de'], x['v'], x['nf'])}.mp4"
         if not f.exists():
             tmp = a_medias(f)
-            _inserto(dict(x, w=x["w"] // 4 * 2, h=x["h"] // 4 * 2), "flags=bicubic", "-c:v", "libx264", "-preset", "veryfast", "-crf", 22, "-g", 10, "-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
-                     "-color_range", "tv", "-movflags", "+faststart", tmp)
+            _inserto(dict(x, w=x["w"] // 4 * 2, h=x["h"] // 4 * 2), "flags=bicubic", "-c:v", "libx264", "-preset", "veryfast", "-crf", 22, "-g", 10, "-pix_fmt", "yuv420p", *medios.EN_HD, "-movflags", "+faststart", tmp)
             acaba(tmp, f)
         x["url"] = url(f)
     limpio = lambda x: {k: (v.name if isinstance(v, Path) else dict(v, ruta=v["ruta"].name) if k == "oye" else v) for k, v in x.items() if k not in ("abajo", "x", "palabras", "escena_", "capas_", "masc", "dom", "cara", "caras", "piezas")}
@@ -1329,7 +1326,7 @@ def _apila(c: dict, trozos: list, mask: dict, cs: list[str], W: int, H: int) -> 
                 graf = graf.replace("[1:v]", "[n1]", 1).replace("[1:v]", "[n2]", 1)
                 graf = "[1:v]split[n1][n2];" + graf
             ffmpeg(*ent, "-filter_complex", f"{graf}{''.join(pilas)}vstack={len(cs)},setsar=1,{medios.SON_709}[v]", "-map", "[v]", "-frames:v", nf, "-r", FPS, "-g", 15, "-c:v", "libx264", "-preset", "ultrafast", "-crf", 18, "-pix_fmt", "yuv420p",
-                   "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv", "-video_track_timescale", 30000, tmp)
+                   *medios.EN_HD, "-video_track_timescale", 30000, tmp)
             acaba(tmp, sale)
         return sale, None
     with ThreadPoolExecutor(4) as ex:

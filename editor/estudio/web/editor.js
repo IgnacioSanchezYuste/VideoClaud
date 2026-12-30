@@ -149,7 +149,7 @@ export class Editor {
   /** Una cosa detrás de otra, aunque el ordenador vaya lento: tres Ctrl+Z seguidos son tres pasos atrás. La última de la cola trae la vista. */
   enCola(f, ir) {
     this.pend = (this.pend || 0) + 1; this.nodo.classList.add('pensando')
-    const va = (this.cola = (this.cola || Promise.resolve()).then(f).then(() => { if (this.sel && !this.lee()) this.sel = null; return true }, (e) => { avisa(e.message, { mal: true }); this.manda_(); return false }))
+    const va = (this.cola = (this.cola || Promise.resolve()).then(f).then(() => { if (this.sel && !this.lee()) this.sel = null; this.flechas(); return true }, (e) => { avisa(e.message, { mal: true }); this.manda_(); return false }))
     return va.then(async (bien) => {
       try { if (this.cola === va && this.vivo) { await this.trae(); this.pintaLado(); if (bien && ir !== undefined) this.ir(ir) } } finally { if (!--this.pend) this.nodo.classList.remove('pensando') }
       return bien
@@ -175,6 +175,7 @@ export class Editor {
       this[a].push(era)
     })
   }
+  flechas() { this.bat.disabled = !this.atras.length; this.bal.disabled = !this.alante.length }
   deshaz() { return this.vuelve('atras', 'alante') }
   rehaz() { return this.vuelve('alante', 'atras') }
   /** La IA (u otra ventana) ha guardado el montaje */
@@ -260,7 +261,7 @@ export class Editor {
     this.nombres.replaceChildren(...nombres); this.tubo.replaceChildren(...filas, this.aguja, this.guia); this.tubo.style.width = ancho + 'px'
     const pideS = this.d.encargo?.duracion
     this.info.textContent = `${dura(v.total)} · ${v.planos.length} ${T('planos', 'shots')}${pideS && Math.abs(v.total - pideS) > pideS * 0.3 ? ` · ${T('querías', 'you wanted')} ≈ ${pideS} s` : ''}`
-    this.bat.disabled = !this.atras.length; this.bal.disabled = !this.alante.length
+    this.flechas()
   }
 
   // ------------------------------------------------------------ tocar la línea de tiempo

@@ -238,6 +238,7 @@ def material(video: str) -> Path | None:
         for x in habla.tropiezos(ws):
             if x["que"] == "repetida":
                 fuera |= {k: "toma repetida: la buena es la de después" for k in range(x["i"], x["j"])}
+        fuera |= {k: "a medias: el clip corta la frase y no se entiende" for k in habla.a_medias_(ws, a["dura"])}
         if len(fr) > 160:
             from . import largo
             lineas += [f"- Habla mucho rato ({len(fr)} frases). Está todo en `{nombra(largo.indice(codigo, f))}`."]
