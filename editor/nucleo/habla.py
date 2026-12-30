@@ -211,17 +211,33 @@ def limpieza(c: dict, silencio: float = 0.35, deja: float = 0.14) -> dict:
 
 
 # ---------------------------------------------------------------- el primer corte
+# Largas o cortas, rellenan la frase: no son lo importante de ella
+DE_PASO = set("""ahora claro bueno entonces luego despues ademas incluso siempre nunca quizas quiza tampoco todavia ayer hoy manana gente ejemplo verdad momento parte forma manera tipo puede pueden podemos puedo quiere quiero queremos digamos
+ sabes sabeis mira mirad vamos hacemos tenemos estamos estoy estaba estaban habia tengo tienen alguien algunos algunas cualquier mientras durante segun
+ actually basically maybe perhaps always never today yesterday tomorrow people example sure kind sort means gonna wanna guess think pretty little again already another every even being doing having around while during someone something anything everything whatever""".split())
+PRESENTAN = set("el la los las un una unos unas de del con sin mi tu su mis tus sus nuestro nuestra the a an of with my your his her our their".split())  # detrás suele ir la cosa de la que se habla
+CONJUGADA = re.compile(r"(mente|[aei]mos|aba[ns]?|ando|[iy]endo|(ar|ier)on|ly|ing)$")  # «usualmente», «manteníamos», «really»
+INFINITIVO = re.compile(r"[aei]r(se|me|te|nos|l[aeo]s?)?$")
+
+
+def _peso(ws: list[dict], k: int, veces: dict[str, int]) -> float:
+    w = llana(ws[k]["t"])
+    verbo = len(w) > 5 and (1.2 if CONJUGADA.search(w) else 0.8 if INFINITIVO.search(w) else 0)
+    suya = 0.8 * (k > 0 and verbo != 1.2 and llana(ws[k - 1]["t"]) in PRESENTAN) - 1.5 * (w in DE_PASO)
+    return (3 if re.search(r"\d", w) else 0) + min(10, len(w)) / 5 - veces[w] * 0.4 + suya - verbo
+
+
 def fuertes(ws: list[dict], cuantas: int = 12) -> list[str]:
-    """Las palabras que merece la pena destacar: cifras y las largas que no se repiten."""
+    """Las palabras que merece la pena destacar, como mucho una por frase: cifras y las cosas de las que se habla, no lo que las une."""
     veces: dict[str, int] = {}
     for w in ws:
         veces[llana(w["t"])] = veces.get(llana(w["t"]), 0) + 1
     salen = []
     for f in frases(ws):
-        v = [(3 if re.search(r"\d", w["t"]) else 0) + min(10, len(llana(w["t"]))) / 5 - veces[llana(w["t"])] * 0.4 for w in ws[f["i"] : f["j"]]]
+        v = [_peso(ws, k, veces) for k in range(f["i"], f["j"])]
         mejor = max(range(len(v)), key=v.__getitem__)
         w = llana(ws[f["i"] + mejor]["t"])
-        if len(w) > 4 and w not in VACIAS or w.isdigit():
+        if v[mejor] > 0.75 and (len(w) > 4 and w not in VACIAS or w.isdigit()):
             salen.append(w)
     return list(dict.fromkeys(salen))[:cuantas]
 
@@ -338,6 +354,34 @@ def _titulo(codigo: str, f: dict) -> str:
     return _dos_lineas(t) if _vale_de_titulo(t) and llana(t) not in {llana(x) for x in ("Vídeo nuevo", "New video", codigo, *(c.stem for c in clips(codigo)))} else ""
 
 
+def _respira(codigo: str, p: dict) -> None:
+    """Medio segundo de aire detrás de la última palabra, si el clip lo tiene: acabar encima de ella parece un fallo."""
+    c = next((x for x in clips(codigo) if x.name == p.get("clip")), None)
+    if c is None or medios.es_foto(c) or "a" not in p or "narra" in p:
+        return
+    sigue = next((w["en"] - 0.06 for w in (transcribe(c) if medios.datos(c)["audio"] else []) if w["en"] > p["a"] - 0.02), 1e9)
+    if (a := min(p["a"] + 0.5, sigue, medios.datos(c)["dura"] - 0.04)) > p["a"] + 0.08:
+        p["a"] = round(a, 3)
+
+
+def _lo_que_dura(m: dict, texto: str, dichas: list[dict]) -> dict:
+    """Cuánto está puesto el título: lo que se tarda en leerlo, y se va con un corte mejor que a mitad de un plano. Si es lo mismo que se está
+    diciendo, no lleva debajo el subtítulo repitiéndolo."""
+    ps = [llana(x) for x in texto.replace("*", " ").split()]
+    falta, t, cortes, dicho = 0.7 + 0.3 * len(ps), 0.0, [], None
+    i = next((i for i in range(min(10, len(dichas) - len(ps) + 1)) if [llana(w["t"]) for w in dichas[i : i + len(ps)]] == ps), None) if len(ps) > 1 else None
+    for p in m["planos"][:4]:
+        if "clip" not in p or "a" not in p:
+            break
+        if i is not None and dicho is None and p["de"] - 0.05 <= (fin := dichas[i + len(ps) - 1]["fin"]) <= p["a"] + 0.05:
+            dicho = t + (fin - p["de"]) / p.get("velocidad", 1)
+        t += (p["a"] - p["de"]) / p.get("velocidad", 1)
+        cortes.append(t)
+    falta = max(1.5, falta, dicho or 0)
+    dura = next((c for c in cortes if max(falta - 0.15, dicho or 0) <= c <= falta + 1.6), max(falta, min(2.2, t or 2.2)))
+    return {"dura": round(dura, 2)} | ({"sin_subtitulos": True} if dicho and dicho <= dura else {})
+
+
 def _remata(codigo: str, m: dict, dichas: list[dict]) -> dict:
     """El título del principio, lo que se pide al final y las palabras fuertes de los subtítulos."""
     from . import canal, serie
@@ -352,7 +396,7 @@ def _remata(codigo: str, m: dict, dichas: list[dict]) -> dict:
     else:
         p0 = m["planos"][0]
         detras = "clip" in p0 and bool(dichas) and _cabe_detras(codigo, m)
-        p0.setdefault("piezas", []).append({"tipo": "titular", "texto": texto, "dura": 2.2, **({"detras": True} if detras else {})})
+        p0.setdefault("piezas", []).append({"tipo": "titular", "texto": texto, **_lo_que_dura(m, texto, dichas), **({"detras": True} if detras else {})})
     if como.get("fijas"):
         m["elementos"] = como["fijas"]
     if como.get("cierre") and not e.get("cta"):
@@ -361,6 +405,7 @@ def _remata(codigo: str, m: dict, dichas: list[dict]) -> dict:
         m["planos"][-1].setdefault("piezas", []).append({"tipo": "suscribete", "texto": pide, "pos": "centro"} if len(pide) <= 24 else {"tipo": "rotulo", "texto": pide[:60]})
     if dichas:
         m["subtitulos"] = {**(m["subtitulos"] if isinstance(m.get("subtitulos"), dict) else {}), "resaltar": fuertes(dichas)} if m.get("subtitulos") is not False else False
+    _intenta(_respira, codigo, m["planos"][-1])
     _a_su_gusto(m, e)
     return m
 

@@ -393,12 +393,14 @@ window.preparar = async (datos, video) => {
   // toca (o al de `arriba`, `centro` o `abajo`) y, si no lo hay, se encoge un poco. Con los subtítulos deja aire; si es un título, bajan ellos
   const cajaDe = (n) => { const r = n.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map((v) => v * W / ancho) }
   const comun_ = (a, b) => Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]))
+  const callan = [] // [de, a, quién]: cuándo no salen los subtítulos
   for (const v of vivos) {
     const e = v.e, p = planoDe(e)
     if (!v.texto || !v.d || e.detras || typeof e.pos === 'number' || Array.isArray(e.pos) || e.pista || p?.clase !== 'toma' || p.m.tipo !== 'lleno' || p.persona?.fondo === 'fuera' || !v.n.classList.contains('caja')) continue
     const q = cajaDe(v.d), alto_ = q[3] - q[1]; if (alto_ < 4 || (q[2] - q[0]) * alto_ > W * H * 0.5) continue
-    const caras = planos.filter((x) => x.en < e.en + e.dura - 0.25 && x.en + x.nf / fps > e.en + 0.25).flatMap((x) => (x.caras || []).map(([x_, y, h]) => [x_ * W - h * H * 0.42, (y - h * 0.62) * H, x_ * W + h * H * 0.42, (y + h * 0.58) * H]))
-    const quita = caras.map((c) => [c, 3]), ys = conSub(e) ? ySub(p) : null, suyos = planos.filter((x) => x.en < e.en + e.dura - 0.1 && x.en + x.nf / fps > e.en + 0.1)
+    const rato = (x) => (Math.min(x.en + x.nf / fps, e.en + e.dura) - Math.max(x.en, e.en)) / e.dura, pesa = [] // una cara que solo coincide un momento con el texto pesa menos
+    const caras = planos.filter((x) => x.en < e.en + e.dura - 0.25 && x.en + x.nf / fps > e.en + 0.25).flatMap((x) => (x.caras || []).map(([x_, y, h]) => { pesa.push(3 * Math.min(1, 0.35 + 1.3 * rato(x))); return [x_ * W - h * H * 0.42, (y - h * 0.62) * H, x_ * W + h * H * 0.42, (y + h * 0.58) * H] }))
+    const quita = caras.map((c, i) => [c, pesa[i]]), ys = conSub(e) ? ySub(p) : null, suyos = planos.filter((x) => x.en < e.en + e.dura - 0.1 && x.en + x.nf / fps > e.en + 0.1)
     /** [lo que cuesta, adónde bajan los subtítulos] con el texto de `a` a `b` */
     const conSubs = (a, b) => {
       if (ys === null || b < ys - 70 || a > ys + 210) return [0]
@@ -407,7 +409,9 @@ window.preparar = async (datos, video) => {
     }
     for (const o of vivos) if (o !== v && o.texto && o.d && !o.e.detras && o.e.en < e.en + e.dura - 0.2 && o.e.en + o.e.dura > e.en + 0.2) quita.push([cajaDe(o.d), 1.5])
     const coste = (y, s) => { const w = (q[2] - q[0]) * s, cx = (q[0] + q[2]) / 2, r = [cx - w / 2, y, cx + w / 2, y + alto_ * s]; return quita.reduce((n, [c, k]) => n + k * Math.min(1, 3 * comun_(r, c) / Math.max(1, Math.min(w * alto_ * s, (c[2] - c[0]) * (c[3] - c[1])))), 0) }
-    const total = (y, s) => coste(y, s) + conSubs(y, y + alto_ * s)[0], baja = (y, s) => { const b = conSubs(y, y + alto_ * s)[1]; if (b) for (const x of suyos) x.sub = Math.round(b) }
+    const total = (y, s) => coste(y, s) + conSubs(y, y + alto_ * s)[0]
+    // Los subtítulos bajan si caben debajo. Si no cabe ninguno de los dos en otra parte, mientras se lee el texto no salen: dos letras una encima de otra no se leen
+    const baja = (y, s) => { const [n, b] = conSubs(y, y + alto_ * s); if (b) for (const x of suyos) x.sub = Math.round(b); else if (n > 0.8) callan.push([e.en, e.en + e.dura, `${e.tipo} «${N.llano(e.texto || e.dice || e.titulo || '').slice(0, 30)}»`]) }
     if (total(q[1], 1) < 0.12) { baja(q[1], 1); continue }
     let mejor = null
     for (const s of [1, 0.86, 0.74]) for (let y = zona.arriba; y <= zona.abajo - alto_ * s; y += 20) { const n = total(y, s) + Math.abs(y - q[1]) / H * 0.7 + (1 - s) * 1.2; if (!mejor || n < mejor.n - 1e-6) mejor = { n, y, s } }
@@ -546,6 +550,7 @@ window.preparar = async (datos, video) => {
   window.trae = (i) => (F.trae ? F.trae(i, window.necesita(i)) : null)
   window.fuera = {}; window.avisos = {}; window.letra = {}
   for (const [k, t] of Object.entries(sinLeer)) window.avisos[`la persona tapa ${k} y no se lee`] = t
+  for (const [t, , k] of callan) window.avisos[`${k} no deja sitio a los subtítulos y mientras sale no se ven`] = t
   const esc = ancho / W
   const caja = (n) => { const r = n.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map((v) => v / esc) }
   const TEXTO = '.pa, .le, .linea, .sub .w, .tx, .cta, .url, .dice, .cifra, .que'
@@ -626,8 +631,9 @@ window.preparar = async (datos, video) => {
     if (sub) {
       const y = ySub(p), enVideo = p.clase !== 'escena' && (p.m.tipo === 'lleno' ? true : y + 40 > p.m.y && y + 40 < p.m.y + p.m.h), l = p.clase === 'escena' ? p.vivo.luz : p.fondo?.luz
       sub.n.classList.remove('sobre-video', 'sobre-claro', 'sobre-oscuro'); sub.n.classList.add(enVideo ? 'sobre-video' : l > 0.42 ? 'sobre-claro' : 'sobre-oscuro'); sub.n.classList.toggle('sobre-todo', enVideo && p.persona?.fondo === 'fuera')
-      const f = sub.pinta(t, y, p.costura && y === p.costura ? H / 2 : 0)
-      if (f) { firmas.push('s' + (datos.subtitulos.grupos[parseInt(f)]?.palabras.map((w) => w.t + (w.clave ? '*' : '')).join(' ') || '') + (datos.subtitulos.grupos[parseInt(f)]?.quien ?? '') + f.slice(f.indexOf('.'))); mide('subtítulo', sub.n); cajaSub.push(caja(sub.n.firstChild)) }
+      const f = sub.pinta(t, y, p.costura && y === p.costura ? H / 2 : 0), g = f && datos.subtitulos.grupos[parseInt(f)], medio = g && (g.en + g.fin) / 2
+      const calla = f && callan.some(([a, b]) => (t >= a && t < b) || (medio >= a && medio <= b)); sub.n.style.visibility = calla ? 'hidden' : ''
+      if (f && !calla) { firmas.push('s' + (datos.subtitulos.grupos[parseInt(f)]?.palabras.map((w) => w.t + (w.clave ? '*' : '')).join(' ') || '') + (datos.subtitulos.grupos[parseInt(f)]?.quien ?? '') + f.slice(f.indexOf('.'))); mide('subtítulo', sub.n); cajaSub.push(caja(sub.n.firstChild)) }
     }
     if (p.vivo?.texto && !tr && t - p.en > Math.min(0.7, p.nf / fps / 2)) pequena(p.vivo.e.tipo, p.vivo.n)
     const puestas = []

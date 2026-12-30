@@ -207,7 +207,7 @@ def revisa(video: str, rapido: bool = False, fuera: bool | None = None, avance=l
         no(f"{que} cae donde las redes ponen sus botones", f"{que} falls where the apps put their buttons", caja=caja)
     for que, t in l.get("avisos", {}).items():
         ingles = re.sub(r"^la persona tapa (.+) y no se lee$", r"the person hides \1 and it can't be read", que)
-        quizas(que, ingles.replace("tapa la cara", "covers the face").replace("se monta con los subtítulos", "overlaps the subtitles").replace("se pisan", "overlap"), t)
+        quizas(que, ingles.replace("tapa la cara", "covers the face").replace("se monta con los subtítulos", "overlaps the subtitles").replace("se pisan", "overlap").replace("no deja sitio a los subtítulos y mientras sale no se ven", "leaves no room for the subtitles, so they're hidden while it's up"), t)
     for e in salen:
         t = " ".join(str(e.get(k) or "") for k in ("sobre", "texto", "sub", "titulo")).strip()
         if t and e["tipo"] != "documento" and len(t) / max(0.1, e["dura"]) > 26:
