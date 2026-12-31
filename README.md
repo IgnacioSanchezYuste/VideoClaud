@@ -29,6 +29,7 @@ Hace falta una cuenta de Claude (suscripción o clave de API): la IA que edita e
 - **De un directo o un pódcast, varios cortos**, con su gancho y su título. Los eliges de una lista y cada uno queda como un vídeo aparte, para retocarlo.
 - **Graba desde el ordenador o el móvil**, con el guion en pantalla. Y si los clips ya están en el móvil, los pasas con un código QR, sin cables ni aplicaciones.
 - **Series:** «otro como este» repite el estilo, el ritmo y el arranque de un vídeo tuyo con otra historia.
+- **En otro idioma:** con tu voz y subtítulos, o doblado con una voz de IA. Adapta las frases, los precios y las fechas; no traduce al pie de la letra.
 - **Se revisa solo** antes de darte nada: cortes, subtítulos, sonido, zonas tapadas por los botones de cada red. Y tapa con un pitido la palabra que marques.
 - **Entrega todo:** vertical, cuadrado y horizontal, portada, subtítulos, textos para cada red, un carrusel de fotos, el sonido en MP3 y una carpeta para seguir en Premiere, DaVinci o Final Cut.
 - **Publica y aprende**, si quieres: calendario, programación en tus redes, y las cifras convertidas en qué repetir.
@@ -81,6 +82,7 @@ You need a Claude account (subscription or API key): the AI that edits is the Cl
 - **One stream or podcast, several shorts**, each with its hook and title. Pick them from a list; each becomes its own video, ready to tweak.
 - **Record from your computer or phone**, with the script on screen. If the clips are already on your phone, send them over with a QR code: no cables, no apps.
 - **Series:** "another like this one" reuses the style, pace and opening of one of your videos with a new story.
+- **In another language:** your voice with captions, or dubbed with an AI voice. It adapts lines, prices and dates instead of translating word for word.
 - **Checks its own work** before handing it over: cuts, captions, sound, areas hidden by each network's buttons. It bleeps any word you mark, too.
 - **Delivers everything:** vertical, square and horizontal, cover, captions, texts for each network, a photo carousel, the audio as MP3 and a folder to carry on in Premiere, DaVinci or Final Cut.
 - **Publishes and learns**, if you want: a calendar, scheduling to your accounts, and numbers turned into what to repeat.

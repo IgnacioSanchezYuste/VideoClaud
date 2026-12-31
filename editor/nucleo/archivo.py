@@ -25,6 +25,10 @@ CON_CLAVE = {"pexels": "https://www.pexels.com/api/", "pixabay": "https://pixaba
 BASES = {"openverse": "https://api.openverse.org", "commons": "https://commons.wikimedia.org", "pexels": "https://api.pexels.com", "pixabay": "https://pixabay.com"}
 
 
+# Lo hecho con IA no es archivo: en un documental colaría como si hubiera pasado
+DE_IA = re.compile(r"openai|midjourney|dall[- ·]e\b|dalle ?[23]\b|stable.?diffusion|\bai[- ]generated|generated (by|with|using) (an? )?(ai|artificial)|generad[oa] (con|por) (ia|inteligencia)|hech[oa] con ia\b", re.I)
+
+
 def _base(f: str) -> str:
     return os.environ.get(f"VC_{f.upper()}") or BASES[f]
 
@@ -195,7 +199,7 @@ def busca(que: str, tipo: str = "foto", forma: str | None = None, n: int = 24, f
     salen, vistos = [], set()
     for x in (x for fila in range(max(map(len, listas), default=0)) for l in listas for x in l[fila : fila + 1]):
         quien = urllib.parse.unquote(str(x["url"]).split("?")[0]).rpartition("/")[2].lower()  # Openverse también enseña lo de Commons
-        if quien not in vistos:
+        if quien not in vistos and not DE_IA.search(f"{x['titulo']} {x['autor']}"):
             vistos.add(quien)
             salen.append(x)
     for x in salen:
