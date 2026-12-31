@@ -37,7 +37,8 @@ jobs:
         run: |
           curl -fsSL -o /tmp/py.pkg https://www.python.org/ftp/python/3.13.1/python-3.13.1-macos11.pkg && sudo installer -pkg /tmp/py.pkg -target / > /dev/null
           py=/Library/Frameworks/Python.framework/Versions/3.13/bin/python3.13; baja="import urllib.request; print(urllib.request.urlopen('https://pypi.org/simple/pip/').status)"
-          $py -c "$baja" 2>&1 | tail -n 1
+          sudo rm -rf /Library/Frameworks/Python.framework/Versions/3.13/etc/openssl # estas máquinas ya los traen puestos; en un Mac recién comprado no están
+          ! $py -c "$baja" 2> sin.txt && tail -n 1 sin.txt && grep -q CERTIFICATE sin.txt
           $py -c "import sys; sys.path.insert(0, 'editor'); import nucleo.comun; $baja"
       - name: Abrir el navegador que dibuja
         timeout-minutes: 3
