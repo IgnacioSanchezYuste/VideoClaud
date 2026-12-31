@@ -241,6 +241,55 @@ def sabe_recortar() -> bool:
         return False
 
 
+def _gente(im):
+    """Dónde hay personas en una foto, en gris y a su tamaño: menos fino que `_figura`, pero no se pierde con la ropa oscura."""
+    from PIL import Image
+    d, m = _tmp(), _tmp()
+    try:
+        im.resize((round(im.width * 540 / min(im.size)), round(im.height * 540 / min(im.size)))).save(d / "00000.jpg", quality=94)
+        modelo("selfie_multiclass_256x256.tflite")
+        _node("persona", {"carpeta": str(d), "salida": str(m), "modelo": "fino"})
+        return Image.open(m / "00000.jpg").convert("L")
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+        shutil.rmtree(m, ignore_errors=True)
+
+
+def _trozos(b, menos: float):
+    """De un dibujo en blanco y negro, los trozos seguidos que no son una mota."""
+    sale, visto = np.zeros_like(b), ~b
+    for y, x in zip(*np.nonzero(b)):
+        if visto[y, x]:
+            continue
+        visto[y, x], cola = True, [(y, x)]
+        for v, u in cola:
+            for j, i in ((v - 1, u), (v + 1, u), (v, u - 1), (v, u + 1)):
+                if 0 <= j < b.shape[0] and 0 <= i < b.shape[1] and not visto[j, i]:
+                    visto[j, i] = True
+                    cola.append((j, i))
+        if len(cola) >= menos:
+            sale[tuple(np.array(cola).T)] = True
+    return sale
+
+
+def _sin_dudas(im, m):
+    """Alguien de oscuro sobre un fondo oscuro sale medio transparente: donde la primera mirada duda, decide la que busca personas."""
+    from PIL import Image, ImageFilter
+    duda = (m > 0.06) & (m < 0.85)
+    if duda.sum() < 0.08 * (m >= 0.85).sum():  # solo dudan los bordes
+        return m
+    g = np.asarray(_gente(im).resize(m.shape[::-1], Image.BICUBIC), np.float32) / 255
+    if ((g > 0.5) & (m > 0.3)).sum() < 0.5 * max(1, (m > 0.3).sum()):  # lo que destaca no es una persona
+        return m
+    n = np.clip((np.maximum(m, g) - 0.35) / 0.2, 0, 1)
+    poco = lambda x: np.asarray(Image.fromarray((x * 255).astype(np.uint8)).resize((128, 128), Image.BOX)) > 100  # noqa: E731
+    trozos = _trozos(poco(duda & (m < 0.5) & (n > 0.5)), 0.008 * (m > 0.5).mean() * 128 * 128)  # un gorro o un hombro, sí; un resto suelto, no
+    cerca = np.asarray(Image.fromarray(((duda & (m >= 0.5)) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(10)), np.float32) / 255
+    entra = np.asarray(Image.fromarray((trozos * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(3)).resize(m.shape[::-1], Image.BICUBIC).filter(ImageFilter.GaussianBlur(6)), np.float32) / 255
+    cerca = np.clip(np.maximum((cerca - 0.15) / 0.3, entra * 1.6), 0, 1)
+    return m * (1 - cerca) + n * cerca
+
+
 def _figura(im):
     """Lo que destaca en una foto, en gris y del mismo tamaño: personas, productos y lo que llevan en la mano."""
     import onnxruntime as ort
@@ -249,7 +298,7 @@ def _figura(im):
     x = np.asarray(im.resize((1024, 1024), Image.LANCZOS), np.float32)
     x = ((x / max(1e-6, x.max()) - 0.5) / 1.0).transpose(2, 0, 1)[None]
     m = r.run(None, {r.get_inputs()[0].name: x})[0].squeeze()
-    m = (m - m.min()) / max(1e-6, m.max() - m.min())
+    m = _sin_dudas(im, (m - m.min()) / max(1e-6, m.max() - m.min()))
     a = Image.fromarray((m * 255).astype(np.uint8)).resize(im.size, Image.LANCZOS)
     # Se come medio píxel del borde: así no queda una línea del fondo
     return Image.fromarray(np.clip((np.asarray(a.filter(ImageFilter.GaussianBlur(0.8)), np.float32) - 40) * 1.28, 0, 255).astype(np.uint8))
@@ -258,7 +307,7 @@ def _figura(im):
 def silueta_parada(video: Path, t: float) -> Path | None:
     """La silueta de un fotograma suelto, en gris y con el tamaño del original. Al ser uno solo da tiempo a hacerla mucho mejor que en
     movimiento. Nada si lo que destaca en la imagen no es la persona."""
-    s = sitio().trabajo / "vistas" / f"parada_{video.stem}_{huella(1, huella_archivo(video), round(t, 3))}.png"
+    s = sitio().trabajo / "vistas" / f"parada_{video.stem}_{huella(2, huella_archivo(video), round(t, 3))}.png"
     if not s.exists():
         if not sabe_recortar():
             return None
@@ -270,15 +319,12 @@ def silueta_parada(video: Path, t: float) -> Path | None:
 
 def _parada(video: Path, t: float, s: Path) -> None:
     from PIL import Image
-    d, m = _tmp(), _tmp()
+    d = _tmp()
     try:
         ffmpeg(*medios.desde(video, t), "-i", video, "-frames:v", 1, "-vf", f"scale={medios.EN_JPG}", "-q:v", 2, d / "00000.jpg")
         im = Image.open(d / "00000.jpg").convert("RGB")
-        im.resize((round(im.width * 540 / min(im.size)), round(im.height * 540 / min(im.size)))).save(d / "00000.jpg", quality=94)
-        modelo("selfie_multiclass_256x256.tflite")
-        _node("persona", {"carpeta": str(d), "salida": str(m), "modelo": "fino"})
         a = _figura(im)
-        gente, figura = np.asarray(Image.open(m / "00000.jpg").convert("L").resize((256, 256))) > 100, np.asarray(a.resize((256, 256))) > 100
+        gente, figura = np.asarray(_gente(im).resize((256, 256))) > 100, np.asarray(a.resize((256, 256))) > 100
         s.parent.mkdir(parents=True, exist_ok=True)
         if (gente & figura).sum() < 0.6 * max(1, gente.sum()) or figura.sum() > 2.2 * max(1, gente.sum()):
             s.write_bytes(b"")
@@ -288,7 +334,6 @@ def _parada(video: Path, t: float, s: Path) -> None:
         acaba(tmp, s)
     finally:
         shutil.rmtree(d, ignore_errors=True)
-        shutil.rmtree(m, ignore_errors=True)
 
 
 def _rellena(x: np.ndarray, v: np.ndarray) -> np.ndarray:
@@ -327,7 +372,7 @@ def capas(ruta: Path, t: float | None = None) -> dict | None:
     distinta velocidad parece que hay profundidad. → {fondo, figura, ancla, centro, caja, una, claro}, o nada si no destaca nada. `una`:
     es una sola figura bien recortada. `claro`: y además es una foto, no una captura ni un dibujo; se le puede dar relieve sin mirarla."""
     ruta = medios.derecha(ruta)
-    base = sitio().trabajo / "vistas" / f"capas_{ruta.stem}_{huella(4, huella_archivo(ruta), *([] if t is None else [round(t, 3)]))}"
+    base = sitio().trabajo / "vistas" / f"capas_{ruta.stem}_{huella(5, huella_archivo(ruta), *([] if t is None else [round(t, 3)]))}"
     fin, fondo, figura = (Path(f"{base}{x}") for x in (".json", "_fondo.jpg", "_figura.png"))
     with _cerrojo, solo_uno(fin):  # de una en una: cada recorte ocupa un buen trozo de memoria
         if (d := lee(fin)) is None or d["vale"] and not (fondo.exists() and figura.exists()):
@@ -376,7 +421,7 @@ def capas(ruta: Path, t: float | None = None) -> dict | None:
 
 def recorte(ruta: Path) -> Path:
     """La foto sin fondo, en PNG. Sirve para productos, objetos y personas."""
-    s = sitio().trabajo / "vistas" / f"recorte_{ruta.stem}_{huella(2, huella_archivo(ruta))}.png"
+    s = sitio().trabajo / "vistas" / f"recorte_{ruta.stem}_{huella(3, huella_archivo(ruta))}.png"
     if s.exists():
         return s
     with solo_uno(s):

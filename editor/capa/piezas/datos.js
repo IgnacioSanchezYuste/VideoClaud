@@ -242,8 +242,8 @@ export default {
     if (!e.columnas && de > 5) for (let c = 3, m = 9; c <= Math.max(12, Math.sqrt(de * 3)); c++) { const r = Math.ceil(de / c), k = Math.abs(Math.log((c / r) / ((W / H) * alto))) + (r * c > de ? 0.5 + (0.5 * (r * c - de)) / c : 0); if (k < m) { m = k; col = c } }
     const an = Math.min(W / col, H / Math.ceil(de / col) / (alto + 0.08)) * 0.93
     const p = e.forma === 'punto' ? '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="currentColor"/></svg>' : '<svg viewBox="0 0 24 34" fill="currentColor"><circle cx="12" cy="6" r="5"/><path d="M12 12.5c-5 0-8 2.6-8 7v6c0 1.5 1 2.5 2.4 2.5H7l.6 4.4c.1.9.8 1.6 1.7 1.6h5.4c.9 0 1.6-.7 1.7-1.6L17 28h.6c1.400 0 2.400-1 2.400-2.500v-6c0-4.400-3-7-8-7z"/></svg>'
-    d.innerHTML = `<div class="g" style="grid-template-columns:repeat(${col},auto);gap:${pon(an * 0.15, 1)}px ${pon(an * 0.075, 1)}px">${`<div class="u" style="width:${pon(an, 1)}px;height:${pon(an * alto, 1)}px">${p}</div>`.repeat(de)}</div>${e.texto ? `<div class="que">${rico(e.texto)}</div>` : ''}`
-    const us = [...d.querySelectorAll('.u')], a = e.valor ?? e.a, q = d.querySelector('.que')
+    d.innerHTML = `<div class="g" style="grid-template-columns:repeat(${col},auto);gap:${pon(an * 0.15, 1)}px ${pon(an * 0.075, 1)}px">${`<div class="u" style="width:${pon(an, 1)}px;height:${pon(an * alto, 1)}px">${p}</div>`.repeat(de)}</div>${e.texto ? `<div class="que"><p>${rico(e.texto)}</p>${e.caen && e.antes ? `<p>${rico(e.antes)}</p>` : ''}</div>` : ''}`
+    const us = [...d.querySelectorAll('.u')], a = e.valor ?? e.a, [q, q0] = d.querySelectorAll('.que p')
     // Con `caen`, los demás se van al suelo, y los que cuentan se juntan en el centro, más grandes
     const cae = e.caen ? (typeof e.caen === 'number' ? e.caen : Math.min(1.1, e.dura * 0.38)) : null, az = us.map(() => [ctx.r(), ctx.r(), ctx.r()]); let va = []
     if (cae !== null) n.classList.add('caen')
@@ -260,7 +260,8 @@ export default {
         if (va[i]) { const q = curva.suave5(rampa(ctx.tq(t), en + 0.62 + (i / a) * 0.2, en + 1.2 + (i / a) * 0.2)); x = va[i][0] * q; y = va[i][1] * q; z *= mezcla(1, va[i][2], q) }
         u.style.transform = `translate(${pon(x, 1)}px,${pon(y, 1)}px) rotate(${pon(g, 1)}deg) scale(${pon(z, 3)})`; u.classList.toggle('si', c > 0.3); r += pon(z, 3) + pon(c) + pon(y, 0)
       })
-      if (q) q.style.opacity = rampa(t, en + 0.05 + (cae !== null ? 0.6 : 0), en + 0.3 + (cae !== null ? 0.6 : 0)); d.style.opacity = f; return r + pon(f) + (q?.style.opacity || '')
+      if (q) q.style.opacity = rampa(t, en + 0.05 + (cae !== null ? 0.6 : 0), en + 0.3 + (cae !== null ? 0.6 : 0)); if (q0) q0.style.opacity = pon(rampa(t, 0.1, 0.35) * (1 - rampa(t, en + 0.1, en + 0.35)), 3)
+      d.style.opacity = f; return r + pon(f) + (q?.style.opacity || '') + (q0?.style.opacity || '')
     } }
   },
   /** Un porcentaje en un anillo. */

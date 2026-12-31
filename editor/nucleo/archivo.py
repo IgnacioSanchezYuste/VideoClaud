@@ -93,7 +93,7 @@ def _openverse(que: str, tipo: str, forma: str | None, n: int) -> list[dict]:
 
 def _commons(que: str, tipo: str, forma: str | None, n: int) -> list[dict]:
     clase = "filetype:video" if tipo == "video" else "filetype:bitmap"
-    q = {"action": "query", "format": "json", "generator": "search", "gsrsearch": f"{clase} {que}", "gsrnamespace": 6, "gsrlimit": min(40, n * 2), "prop": "imageinfo|videoinfo" if tipo == "video" else "imageinfo", "iiprop": "url|size|mime|extmetadata", "iiurlwidth": 480,
+    q = {"action": "query", "format": "json", "generator": "search", "gsrsearch": f"{clase} {que}", "gsrnamespace": 6, "gsrlimit": min(40, n * 2), "prop": "imageinfo|videoinfo" if tipo == "video" else "imageinfo", "iiprop": "url|size|mime|extmetadata", "iiurlwidth": 480 if tipo == "video" else 330,
          **({"viprop": "derivatives|url|size", "viurlwidth": 480} if tipo == "video" else {})}
     salen = []
     ps = (_pide(f"{_base('commons')}/w/api.php?{urllib.parse.urlencode(q)}").get("query") or {}).get("pages", {})
@@ -208,7 +208,8 @@ def busca(que: str, tipo: str = "foto", forma: str | None = None, n: int = 24, f
     salen, vistos = [], set()
     for x in (x for fila in range(max(map(len, listas), default=0)) for l in listas for x in l[fila : fila + 1]):
         quien = urllib.parse.unquote(str(x["url"]).split("?")[0]).rpartition("/")[2].lower()  # Openverse también enseña lo de Commons
-        if quien not in vistos and not DE_IA.search(f"{x['titulo']} {x['autor']}"):
+        minuscula = x["tipo"] == "foto" and max(x.get("ancho") or 9999, x.get("alto") or 9999) < 500
+        if quien not in vistos and not minuscula and not DE_IA.search(f"{x['titulo']} {x['autor']}"):
             vistos.add(quien)
             salen.append(x)
     salen.sort(key=chica)

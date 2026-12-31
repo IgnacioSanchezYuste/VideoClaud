@@ -666,7 +666,7 @@ def _archivos(e, video: str, usados: list[Path], insertos: list[dict] | None = N
         return [_archivos(x, video, usados, insertos, cuando_) for x in e]
     if not isinstance(e, dict):
         return e
-    corta, sale = e.get("recorta", False), {}
+    corta, sale = e.get("recorta", e.get("tipo") == "recorte"), {}
     for k, x in e.items():
         if k in ("clip", "imagen") and isinstance(x, str) and x and insertos is not None and not x.startswith(("/", "data:")):
             r = busca(video, x)

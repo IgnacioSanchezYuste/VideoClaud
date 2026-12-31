@@ -25,7 +25,7 @@ Reparte el texto: un plano por frase, con `narra`. La duración sale sola. Para 
 | un sitio, un viaje | `mapa` que vuela hasta allí, con su ruta |
 | una cifra | `dato` enorme; si se compara, `barras` o `linea`; si son personas, `proporcion` |
 | un papel, una ley, una carta | `documento` con la frase subrayada, y la fuente |
-| una persona | su foto recortada sobre papel, con el nombre |
+| una persona | su retrato recortado (`recorte` quita el fondo solo), con quién es y su nombre |
 | una época | foto de archivo tratada, `fecha`, una portada (`periodico`) |
 | cómo funciona algo | un dibujo hecho para eso: `vc guia propia` |
 | una idea sin imagen | una frase sola en pantalla, muy grande. Una vez, no tres |
@@ -57,6 +57,20 @@ Así queda el principio de uno:
 
 ## 5. Imágenes de verdad
 `vc archivo "tema en inglés"` busca fotos y vídeos libres; mira la hoja antes de elegir y baja con `vc bajar`. Nada de gente sonriendo a cámara: busca el objeto, el sitio, el archivo histórico. Los que piden crédito salen solos en el texto para publicar.
+En temas de historia, busca los retratos y los mapas de entonces: tres o cuatro imágenes de verdad valen más que un vídeo entero de dibujos. A quien presentes, así:
+
+```json montaje
+{
+  "estilo": "atlas",
+  "planos": [
+    {"escena": {"tipo": "recorte", "imagen": "antigua.jpg", "lado": "centro", "alto": 1150}, "narra": "Al mando, Fernando de Magallanes.", "respira": 0.25, "subtitulos": false,
+     "piezas": [{"tipo": "rotulo", "texto": "Al mando", "en": 0.15, "pos": 225}, {"tipo": "titular", "texto": "Fernando de\n*Magallanes*", "en": 0.35, "pos": 330, "tam": 104}]},
+    {"imagen": "antigua.jpg", "encuadre": {"x": 0.6, "y": 0.7, "zoom": [1.4, 1.5]}, "narra": "Solo queda la Victoria.", "piezas": [{"tipo": "rotulo", "texto": "La Victoria, en un mapa de 1589", "en": 0.25, "pos": 300}]}
+  ]
+}
+```
+
+En un mapa o un cuadro grande, encuadra lo que se nombra (`x` e `y`, de 0 a 1) y di de cuándo es.
 Si no aparece nada bueno, dibújalo. Una foto floja es peor que un dibujo bien hecho.
 
 ## 6. Mirarlo y entregarlo

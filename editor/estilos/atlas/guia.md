@@ -11,7 +11,7 @@ Explica el mundo con papel, mapas y rotulador. Parece hecho a mano por alguien q
      "piezas": [{"tipo": "titular", "sobre": "La primera vuelta al mundo", "texto": "SALIERON\n*239 HOMBRES*", "en": 0, "dura": 2.2, "pos": 250}, {"tipo": "fecha", "texto": "20 septiembre 1519", "en": 0.25, "dura": 2, "pos": "abajo"}, {"tipo": "rotulo", "texto": "Nadie sabía si había paso", "en": 2.9, "pos": "abajo"}]},
     {"escena": {"tipo": "documento", "papel": "carta", "cabecera": "Sanlúcar, 6 de septiembre de 1522", "texto": "Partimos con cinco naves. *Volvemos con una sola*, y en ella muy pocos hombres.", "firma": "J. S. Elcano"}, "dura": 2, "entra": "fuerte",
      "piezas": [{"tipo": "rotulo", "texto": "Recreación", "en": 0.1, "pos": 1420}]},
-    {"escena": {"tipo": "proporcion", "a": 18, "de": 239, "columnas": 18, "texto": "Volvieron *18*", "caen": 0.75}, "dura": 2.7, "entra": "normal"}
+    {"escena": {"tipo": "proporcion", "a": 18, "de": 239, "columnas": 18, "antes": "Salieron *239*", "texto": "Volvieron *18*", "caen": 0.75}, "dura": 2.7, "entra": "normal"}
   ],
   "musica": {"partes": [{"en": 0, "pasa": "media"}, {"en": 1.5, "pasa": "fuerte"}, {"plano": 2, "pasa": "suave"}, {"plano": 3, "pasa": "fuerte"}]},
   "portada": {"en": 0.9}
@@ -24,7 +24,7 @@ Explica el mundo con papel, mapas y rotulador. Parece hecho a mano por alguien q
 - El mapa empieza donde está la gente de la historia y se abre cuando se entiende lo lejos que está. La ruta se dibuja mientras se cuenta, no antes.
 - Los textos largos no se leen: se subrayan. La cámara va a la frase que importa.
 - Pon la fuente siempre en pequeño, en la misma esquina. Da autoridad y da igual que casi nadie la lea.
-- Las personas, recortadas sobre el papel, con su nombre a rotulador. En blanco y negro si la foto es antigua.
+- Las personas, recortadas sobre el papel, con su nombre a rotulador. En blanco y negro si la foto es antigua. Si la historia es de verdad, busca sus retratos y los mapas de la época (`vc archivo`).
 - El amarillo del rotulador es para una cosa por pantalla.
 
 ## No hagas

@@ -106,9 +106,9 @@ try {
     await ve('#/video/V001/clips'); await p.getByText('Buscar imágenes libres').first().click(); const v = p.locator('dialog[open]'); await v.locator('input').first().fill('faro'); await v.getByText('Fotos', { exact: true }).click()
     ok('buscar imágenes libres: lo que tarda llega solo y no mueve lo demás', await acaba(async () => (await v.locator('.clip-g b').allTextContents()).join() === 'uno,dos'))
     ok('una miniatura que falla se vuelve a pedir', await acaba(() => v.locator('.clip-g img').evaluateAll((l) => l.length === 2 && l.every((i) => i.naturalWidth && i.style.visibility !== 'hidden'))))
-    await v.locator('.clip-g button').first().click(); await quieto(500)
-    ok('los avisos se leen aunque haya una ventana abierta', await p.evaluate(() => { const a = document.querySelector('.aviso'), r = a?.getBoundingClientRect(); return !!a && a.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) })); await foto('imagenes-libres')
-    await p.keyboard.press('Escape'); await p.unrouteAll(); await quieto(300); ok('y siguen ahí al cerrarla', !(await p.locator('dialog').count()) && await p.locator('.aviso').isVisible())
+    await foto('imagenes-libres'); await v.locator('.clip-g button').first().click(); await quieto(500) // la foto, antes: en una máquina lenta tarda más de lo que dura un aviso
+    ok('los avisos se leen aunque haya una ventana abierta', await p.evaluate(() => { const a = document.querySelector('.aviso'), r = a?.getBoundingClientRect(); return !!a && a.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) }))
+    await p.keyboard.press('Escape'); ok('y siguen ahí al cerrarla', await acaba(async () => !(await p.locator('dialog').count()) && await p.locator('.aviso').isVisible(), 4)); await p.unrouteAll()
     for (let i = errores.length; i-- > n;) if (/x\.invalid|api\/baja/.test(errores[i])) errores.splice(i, 1)
     ok('sin errores al buscar imágenes', !errores.length, errores.splice(0).slice(0, 3).join(' | ')); await ve('#/video/V001/editar'); await p.waitForSelector('.bloque.plano')
   }

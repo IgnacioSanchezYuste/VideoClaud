@@ -150,6 +150,15 @@ def en_jpg(v: Path) -> list[tuple[bool, str]]:
     return [*sale, (min(x[:230].std(), x[250:].std()) > 20, "en una pantalla partida cabe un vídeo y una foto")]
 
 
+def recortes(v: Path) -> list[tuple[bool, str]]:
+    """Un recorte de tijera pierde el fondo sin pedirlo, y quien va de oscuro en un sitio oscuro no sale medio transparente."""
+    va = {t: montar._archivos({"tipo": t, "imagen": "normal.png"}, "V001", [], None, (0, 1))["imagen"] for t in ("recorte", "foto")}
+    q = np.asarray(Image.open(vision.recorte(v / "uno.jpg")).split()[3])
+    dudas = ((q > 20) & (q < 200)).sum() / max(1, (q >= 200).sum())
+    return [("recorte_" in va["recorte"] and "recorte_" not in va["foto"], "a la pieza «recorte» se le quita el fondo sola, y a una foto normal no"),
+            (dudas < 0.07 and (q >= 200).mean() > 0.2, f"alguien de noche se recorta macizo: {dudas:.0%} a medias")]
+
+
 def main() -> int:
     t0, mal, d = time.time(), [], Path(tempfile.mkdtemp(prefix="vc_fotos_"))
     di = lambda ok, que: (print(("✓ " if ok else "✗ ") + que), ok or mal.append(que))  # noqa: E731
@@ -184,7 +193,7 @@ def main() -> int:
         fs = [Image.open(f).convert("RGB").resize((540, 540)) for f in montar.foto("V001", [0.02, 1.45, 1.52, 2.95], 540, m)]
         sin, con = (ancho_rojo(fs[i + 1]) / ancho_rojo(fs[i]) for i in (0, 2))
         di(1.08 < sin < 1.16 and con > sin + 0.06, f"con relieve la pelota crece más que el fondo: {sin:.2f} sin él, {con:.2f} con él")
-        for ok, que in (*en_jpg(v), *caras_enteras(v), *letra_limpia(v), carrusel_de_fotos()):
+        for ok, que in (*en_jpg(v), *caras_enteras(v), *letra_limpia(v), carrusel_de_fotos(), *recortes(v)):
             di(ok, que)
         if len(sys.argv) > 1:
             h = Image.new("RGB", (540 * 4, 540))
