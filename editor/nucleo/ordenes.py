@@ -469,19 +469,18 @@ def _haz(a) -> int | None:
 def hoja_archivo(rs: list[dict]) -> Path:
     """Las miniaturas de una búsqueda, con su clave, para elegir mirando."""
     import io
-    import urllib.request
     from concurrent.futures import ThreadPoolExecutor
     from PIL import Image, ImageDraw
-    from .archivo import AGENTE
+    from .archivo import abre
     from .vistas import letra
 
     def una(x):
         try:
-            with urllib.request.urlopen(urllib.request.Request(x["mini"], headers={"User-Agent": AGENTE}), timeout=20) as r:
+            with abre(x["mini"], paciencia=25) as r:
                 im = Image.open(io.BytesIO(r.read(8 << 20))).convert("RGB")
                 im.thumbnail((300, 220))
                 return im
-        except (OSError, ValueError, TypeError):
+        except (OSError, ValueError, TypeError, AttributeError, Fallo):
             im = Image.new("RGB", (300, 220), "#333")
             ImageDraw.Draw(im).text((150, 110), dos("No se ha podido ver", "Could not be loaded"), font=letra(22), fill="#ddd", anchor="mm")
             return im

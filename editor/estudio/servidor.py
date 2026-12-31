@@ -373,7 +373,7 @@ def _candidatos(p, v):
 
 @ruta("GET", "/api/archivo")
 def _archivo(p):
-    return archivo.busca(p.q["que"], p.q.get("tipo", "foto"), p.q.get("forma") or None, 24)
+    return archivo.busca(p.q["que"], p.q.get("tipo", "foto"), p.q.get("forma") or None, 24) | {"pexels": bool(archivo.clave("pexels"))}
 
 
 @ruta("GET", "/api/mini")

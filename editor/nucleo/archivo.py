@@ -40,10 +40,11 @@ def clave(f: str) -> str | None:
 class Espera(Fallo):
     """La web pide un respiro: `s` segundos."""
 
-    def __init__(self, s: float):
+    def __init__(self, s: float, bajando: bool = False):
         self.s = s
         cuanto = f"{round(s)} s" if s < 100 else f"{round(s / 60)} min" if s < 5400 else f"{round(s / 3600)} h"
-        super().__init__(dos(f"pide esperar {cuanto}", f"asks to wait {cuanto}") if s < 600 else dos(f"ya no deja buscar más por hoy sin registrarse: vuelve en {cuanto}", f"no more searches today without an account: back in {cuanto}"))
+        super().__init__(dos(f"Esa web no deja bajar más por ahora: prueba otra vez en {cuanto}, o elige otra", f"That site won't allow more downloads for now: try again in {cuanto}, or pick another one") if bajando else
+                         dos(f"pide esperar {cuanto}", f"asks to wait {cuanto}") if s < 600 else dos(f"ya no deja buscar más por hoy sin registrarse: vuelve en {cuanto}", f"no more searches today without an account: back in {cuanto}"))
 
 
 def _pide(url: str, cabeceras: dict | None = None) -> dict:
@@ -103,18 +104,21 @@ def _commons(que: str, tipo: str, forma: str | None, n: int) -> list[dict]:
         vale, cita = _licencia(lic)
         if not vale or not i.get("url"):
             continue
-        url, w, h = i["url"], i.get("width"), i.get("height")
+        url, w, h, otra = i["url"], i.get("width"), i.get("height"), None
         if tipo == "video":  # una versión que quepa: los originales pueden ser enormes
             ds = [d for d in (p.get("videoinfo") or [{}])[0].get("derivatives", []) if d.get("src") and d.get("height") and str(d.get("type", "video/")).startswith("video/")]  # también vienen listas para emitir a trozos (.mpd)
             if ds:
                 d = min(ds, key=lambda d: (d["height"] < 720, abs(d["height"] - 1080)))
                 url, w, h = d["src"], d.get("width", w), d["height"]
-        elif w and max(w, h or 0) > 4200 and (ancho := next((a for a in (3840, 1920, 1280) if a < w), None)):  # solo sirven estas medidas
-            url = re.sub(r"/\d+px-(?=[^/]+$)", f"/{ancho}px-", i.get("thumburl") or "") or url
+        elif w and (ancho := next((a for a in (3840, 1920, 1280, 960) if a < w), None)):  # reducida: solo la dan en estas medidas, y a menudo la dan cuando el original no
+            otra, puesto = re.subn(r"/((?:loss\w+-)?(?:page\d+-)?)\d+px-(?=[^/]+$)", rf"/\g<1>{ancho}px-", i.get("thumburl") or "")
+            otra = otra if puesto else None
+            if otra and max(w, h or 0) > 4200:
+                url, otra = otra, url
         if forma and w and h and {"vertical": h <= w, "horizontal": w <= h, "cuadrado": abs(w / h - 1) > 0.2}[forma]:
             continue
         salen.append({"fuente": "commons", "id": str(p["pageid"]), "tipo": tipo, "titulo": _texto(p["title"].partition(":")[2].rpartition(".")[0]), "autor": _texto((m.get("Artist") or {}).get("value")), "licencia": lic, "obliga": cita and str((m.get("AttributionRequired") or {}).get("value", "true")).lower() != "false",
-                      "ancho": w, "alto": h, **({"dura": round(i["duration"], 1)} if i.get("duration") else {}), "mini": i.get("thumburl") or i["url"], "url": url, "pagina": i.get("descriptionurl")})
+                      "ancho": w, "alto": h, **({"dura": round(i["duration"], 1)} if i.get("duration") else {}), "mini": i.get("thumburl") or i["url"], "url": url, **({"otra": otra} if otra else {}), "pagina": i.get("descriptionurl")})
     return salen[:n]
 
 
@@ -145,6 +149,11 @@ def _pixabay(que: str, tipo: str, forma: str | None, n: int) -> list[dict]:
         else:
             salen.append(c | {"ancho": x["imageWidth"], "alto": x["imageHeight"], "mini": x["webformatURL"], "url": x["largeImageURL"]})
     return salen
+
+
+def chica(x: dict) -> bool:
+    """A pantalla completa se vería borrosa."""
+    return x["tipo"] == "foto" and min(x.get("ancho") or 9999, x.get("alto") or 9999) < 700
 
 
 def busca(que: str, tipo: str = "foto", forma: str | None = None, n: int = 24, fuente: str | None = None, paciencia: float = 0) -> dict:
@@ -202,23 +211,32 @@ def busca(que: str, tipo: str = "foto", forma: str | None = None, n: int = 24, f
         if quien not in vistos and not DE_IA.search(f"{x['titulo']} {x['autor']}"):
             vistos.add(quien)
             salen.append(x)
+    salen.sort(key=chica)
     for x in salen:
         x["clave"] = huella(x["fuente"], x["id"], x["tipo"])
     escribe(sitio().trabajo / "archivo.json", {**lee(sitio().trabajo / "archivo.json", {}), **{x["clave"]: x for x in salen}})
     return {"resultados": salen[: n * 2], "fallos": fallos, **({"espera": round(min(esperas.values())) + 1} if esperas and min(esperas.values()) < 90 else {})}
 
 
-def _abre(url: str, paciencia: float = 75):
-    """Para bajar: si la web dice que esperemos un momento, se espera."""
+def abre(*urls: str, paciencia: float = 75):
+    """Para bajar. Si una dirección no deja, se prueba la siguiente; si la web dice que esperemos un momento, se espera."""
     while True:
-        try:
-            return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": AGENTE}), timeout=60)
-        except urllib.error.HTTPError as e:
-            s = e.headers.get("retry-after") or ""
-            if e.code != 429 or (s := int(s) if s.isdigit() else 60) + 1 > paciencia:
-                raise Espera(s) if e.code == 429 else e
-            paciencia -= s + 1
-            time.sleep(s + 0.3)
+        espera, fallo = None, None
+        for u in urls:
+            try:
+                return urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": AGENTE}), timeout=60)
+            except urllib.error.HTTPError as e:
+                if e.code != 429:
+                    fallo = e
+                    continue
+                s = e.headers.get("retry-after") or ""
+                espera = min(int(s) if s.isdigit() else 60, 9e9 if espera is None else espera)
+        if espera is None:
+            raise fallo
+        if espera + 1 > paciencia:
+            raise Espera(espera, True)
+        paciencia -= espera + 1
+        time.sleep(espera + 0.3)
 
 
 def baja(video: str, x: dict | str) -> Path:
@@ -229,26 +247,27 @@ def baja(video: str, x: dict | str) -> Path:
             raise Fallo(dos("Ese resultado ya no está: vuelve a buscar", "That result is gone: search again"))
     d = carpeta(video) / "clips"
     d.mkdir(exist_ok=True)
-    ext = Path(urllib.parse.urlparse(x["url"]).path).suffix.lower()
-    if ext not in FOTO | VIDEO | {".webm", ".ogv", ".tif", ".tiff"}:
-        ext = ".mp4" if x["tipo"] == "video" else ".jpg"
-    base = limpia_nombre(x["titulo"])[:40] or x["tipo"]
-    f = d / f"archivo-{base}-{x['id'][:8]}{ext}"
-    if not f.exists():
-        tmp = f.with_name("." + f.name + ".parte")
+    base = f"archivo-{limpia_nombre(x['titulo'])[:40] or x['tipo']}-{x['id'][:8]}"
+    f = next((d / a for a in lee(d / "creditos.json", {}) if a.startswith(base + ".") and (d / a).exists()), None)
+    if not f:
+        tmp = d / f".{base}.parte"
         try:
-            with _abre(x["url"]) as r, tmp.open("wb") as s:
-                tope = 600 << 20
+            with abre(*(u for u in (x["url"], x.get("otra")) if u)) as r, tmp.open("wb") as s:
+                ext = Path(urllib.parse.urlparse(r.url).path).suffix.lower()
+                f = d / f"{base}{ext if ext in FOTO | VIDEO | {'.webm', '.ogv', '.tif', '.tiff'} else '.mp4' if x['tipo'] == 'video' else '.jpg'}"
+                lleva, pesa = 0, int(r.headers.get("content-length") or 0)
                 while b := r.read(1 << 20):
                     s.write(b)
-                    tope -= len(b)
-                    if tope < 0:
+                    lleva += len(b)
+                    if lleva > 600 << 20:
                         raise Fallo(dos("Es demasiado grande", "It is too large"))
-            if ext in (".webm", ".ogv"):  # se pasa a MP4: así lo abre cualquier programa
+                if lleva < pesa:
+                    raise Fallo(dos("Se ha cortado la bajada: prueba otra vez", "The download was cut off: try again"))
+            if f.suffix in (".webm", ".ogv"):  # se pasa a MP4: así lo abre cualquier programa
                 m = f.with_suffix(".mp4")
                 ffmpeg("-i", tmp, "-c:v", "libx264", "-preset", "veryfast", "-crf", 17, "-pix_fmt", "yuv420p", "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-c:a", "aac", m)
                 f = m
-            elif ext in (".tif", ".tiff"):
+            elif f.suffix in (".tif", ".tiff"):
                 from PIL import Image
                 f = f.with_suffix(".jpg")
                 Image.open(tmp).convert("RGB").save(f, quality=94)

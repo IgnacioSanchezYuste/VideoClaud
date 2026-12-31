@@ -66,7 +66,9 @@ export function sube(cola, archivo, avance) {
 }
 export function avisa(texto, { mal, accion, hacer } = {}) {
   const n = h('div.aviso' + (mal ? '.mal' : ''), icono(mal ? 'aviso' : 'bien'), h('span', texto), accion && boton(accion, () => { hacer(); n.remove() }, { clase: 'suave' }))
-  $('#avisos').replaceChildren(n)
+  const a = $('#avisos'); a.replaceChildren(n)
+  // con una ventana abierta, lo de fuera queda borroso y no se puede tocar: el aviso va dentro de ella y por encima de todo
+  ;([...document.querySelectorAll('dialog[open]')].pop() || document.body).append(a); a.showPopover?.()
   setTimeout(() => n.remove(), mal || accion ? 9000 : 4500)
 }
 export const intenta = async (f, bot) => { bot?.classList.add('pensando'); try { return await f() } catch (e) { avisa(e.message, { mal: true }) } finally { bot?.classList.remove('pensando') } }
@@ -102,8 +104,9 @@ export function rico(texto) {
 
 // ---- piezas de pantalla
 export function ventana(titulo, ...dentro) {
-  const cierra = () => { d.close(); d.remove() }
-  const d = h('dialog.ventana', { onclick: (e) => { if (e.target === d) cierra() }, onclose: () => d.remove() }, h('header', h('h2', titulo), boton('', cierra, { ic: 'mal', titulo: T('Cerrar', 'Close'), clase: 'redondo' })), h('div.dentro', dentro))
+  const quita = () => { const a = $('#avisos'); if (d.contains(a)) { document.body.append(a); a.showPopover?.() } d.remove() }
+  const cierra = () => { d.close(); quita() }
+  const d = h('dialog.ventana', { onclick: (e) => { if (e.target === d) cierra() }, onclose: quita }, h('header', h('h2', titulo), boton('', cierra, { ic: 'mal', titulo: T('Cerrar', 'Close'), clase: 'redondo' })), h('div.dentro', dentro))
   document.body.append(d); d.showModal(); d.cierra = cierra
   return d
 }
@@ -169,4 +172,4 @@ export function tarjetaEstilo(e, si, onclick) {
     h('b', L(e.nombre)), h('small', L(e.lema)))
 }
 // Una miniatura que no se ha podido sacar no deja un dibujo roto
-addEventListener('error', (e) => { if (e.target?.tagName === 'IMG') e.target.style.visibility = 'hidden' }, true)
+for (const x of ['error', 'load']) document.addEventListener(x, (e) => { if (e.target?.tagName === 'IMG') e.target.style.visibility = x === 'error' ? 'hidden' : '' }, true)

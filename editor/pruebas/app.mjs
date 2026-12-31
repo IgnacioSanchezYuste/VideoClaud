@@ -97,6 +97,22 @@ try {
   await p.getByText('Ya están todos').click(); await sigue(); ok('y la entrevista sigue', !(await p.locator('dialog[open]').count()) && !/suelta|clips/i.test(await titulo()), await titulo()); ok('sin errores al subir desde el móvil', !errores.length, errores.splice(0).slice(0, 3).join(' | '))
   { const id = (await api('tablero')).tablero.map((v) => v.id).sort().pop(); await ve('#/video/V001/editar'); await p.waitForSelector('.bloque.plano'); if (id !== 'V001') { const r = await api('borra/' + id, {}); ok('se tira un vídeo recién subido', !r.error, r.error) } }
 
+  // ---- las imágenes libres, con unas webs de mentira: una pide un respiro, una miniatura falla a la primera y la foto no se deja bajar
+  {
+    let veces = 0, minis = 0; const n = errores.length, una = (k, ancho) => ({ clave: k, titulo: k, autor: 'A', licencia: 'CC0', tipo: 'foto', ancho, alto: 2000, mini: `https://x.invalid/${k}.png` })
+    await p.route('**/api/archivo?*', (r) => r.fulfill({ json: veces++ ? { resultados: [una('dos', 3000), una('uno', 500)], fallos: {} } : { resultados: [una('uno', 500)], fallos: { 'Wikimedia Commons': 'pide esperar 1 s' }, espera: 1 } }))
+    await p.route('https://x.invalid/**', (r) => r.fulfill(minis++ ? { contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30"/>' } : { status: 429, contentType: 'text/html', body: 'no' }))
+    await p.route('**/api/baja/**', (r) => r.fulfill({ status: 400, json: { error: 'Hoy no' } }))
+    await ve('#/video/V001/clips'); await p.getByText('Buscar imágenes libres').first().click(); const v = p.locator('dialog[open]'); await v.locator('input').first().fill('faro'); await v.getByText('Fotos', { exact: true }).click()
+    ok('buscar imágenes libres: lo que tarda llega solo y no mueve lo demás', await acaba(async () => (await v.locator('.clip-g b').allTextContents()).join() === 'uno,dos'))
+    ok('una miniatura que falla se vuelve a pedir', await acaba(() => v.locator('.clip-g img').evaluateAll((l) => l.length === 2 && l.every((i) => i.naturalWidth && i.style.visibility !== 'hidden'))))
+    await v.locator('.clip-g button').first().click(); await quieto(500)
+    ok('los avisos se leen aunque haya una ventana abierta', await p.evaluate(() => { const a = document.querySelector('.aviso'), r = a?.getBoundingClientRect(); return !!a && a.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) })); await foto('imagenes-libres')
+    await p.keyboard.press('Escape'); await p.unrouteAll(); await quieto(300); ok('y siguen ahí al cerrarla', !(await p.locator('dialog').count()) && await p.locator('.aviso').isVisible())
+    for (let i = errores.length; i-- > n;) if (/x\.invalid|api\/baja/.test(errores[i])) errores.splice(i, 1)
+    ok('sin errores al buscar imágenes', !errores.length, errores.splice(0).slice(0, 3).join(' | ')); await ve('#/video/V001/editar'); await p.waitForSelector('.bloque.plano')
+  }
+
   // ---- hacerlo
   if (!deprisa) {
     await p.locator('.acciones button', { hasText: 'Hacer el vídeo' }).click()

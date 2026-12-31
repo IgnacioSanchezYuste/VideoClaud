@@ -44,27 +44,37 @@ export function eligeFigura(ed, usa) {
   mios(); return d
 }
 
+/** La miniatura de una web de fuera. Si se le piden muchas seguidas deja de darlas un rato: se le vuelve a pedir */
+const deFuera = (x) => { let n = 0; const i = h('img', { alt: x.titulo, loading: 'lazy', referrerPolicy: 'no-referrer', src: x.mini, onerror: () => { n++ < 6 ? setTimeout(() => { i.src = x.mini }, 1500 * n + Math.random() * 2500) : i.replaceWith(icono('foto')) } }); return i }
+
 /** Fotos y vídeos de uso libre. alBajar(nombre) */
 export function buscaLibre(id, alBajar, tipo = 'video', que = '') {
-  const res = h('div.clips-g'), dice = h('p.suave-t', T('Fotos y vídeos que puedes usar también para vender. El autor queda apuntado, y si hay que citarlo sale en el texto al publicar.', 'Photos and videos you can also use commercially. The author is noted down and, if credit is due, it goes in your caption.'))
+  const res = h('div.clips-g'), nota = h('small'), dice = h('p.suave-t', T('Fotos y vídeos que puedes usar también para vender. El autor queda apuntado, y si hay que citarlo sale en el texto al publicar.', 'Photos and videos you can also use commercially. The author is noted down and, if credit is due, it goes in your caption.'))
   const entra = h('input', { value: que, placeholder: T('barco de vela al atardecer', 'sailing ship at sunset'), onkeydown: (e) => { if (e.key === 'Enter') busca() } })
-  let reloj, quedan = 0 // si una web pide un respiro, salen las demás y se le vuelve a preguntar sola
+  const ficha = (x) => {
+    const b = h('button.mini', { type: 'button', onclick: () => intenta(async () => { const n = await pide('baja/' + id, { clave: x.clave }); avisa(T('Ya la tienes', 'Got it')); await alBajar(n.nombre) }, b) }, deFuera(x))
+    return h('div.clip-g', b, h('div', h('b', x.titulo || '—'), h('small', [x.dura && seg(x.dura), tipo === 'foto' && Math.min(x.ancho || 9999, x.alto || 9999) < 700 && T('pequeña', 'small'), x.autor || '—', x.licencia].filter(Boolean).join(' · '))))
+  }
+  let reloj, hasta = 0, puestas // si una web pide un respiro, salen las demás y se le vuelve a preguntar sola
   const busca = (sola = false) => intenta(async () => {
     clearTimeout(reloj)
     if (!entra.value.trim()) return entra.focus()
-    if (!sola) { quedan = 4; res.replaceChildren(); dice.textContent = T('Buscando…', 'Searching…') }
+    if (!sola) { hasta = Date.now() + 300000; puestas = new Set(); res.replaceChildren(); nota.replaceChildren(); dice.textContent = T('Buscando…', 'Searching…') }
     const pedido = entra.value + tipo
     try {
       const r = await pide('archivo?' + new URLSearchParams({ que: entra.value, tipo }))
-      dice.textContent = r.resultados.length ? T(`${r.resultados.length} encontradas. Toca una para usarla.`, `${r.resultados.length} found. Tap one to use it.`) : T('Nada con esas palabras. Prueba en inglés o con menos.', 'Nothing for that. Try fewer words.')
-      if (Object.keys(r.fallos).length) dice.textContent += ' ' + Object.entries(r.fallos).map(([a, b]) => `${a}: ${b}.`).join(' ')
-      if (r.espera && quedan-- > 0) { dice.textContent += T(' Le vuelvo a preguntar yo.', " I'll ask again myself."); reloj = setTimeout(() => res.isConnected && entra.value + tipo === pedido && busca(true), r.espera * 1000) }
-      res.replaceChildren(...r.resultados.map((x) => { const b = h('button.mini', { type: 'button', onclick: () => intenta(async () => { const n = await pide('baja/' + id, { clave: x.clave }); avisa(T('Ya la tienes', 'Got it')); await alBajar(n.nombre) }, b) }, h('img', { src: x.mini, alt: x.titulo, loading: 'lazy', referrerPolicy: 'no-referrer' })); return h('div.clip-g', b, h('div', h('b', x.titulo || '—'), h('small', `${x.dura ? seg(x.dura) + ' · ' : ''}${x.autor || '—'} · ${x.licencia}`))) }))
+      if (entra.value + tipo !== pedido) return
+      res.append(...r.resultados.filter((x) => !puestas.has(x.clave) && puestas.add(x.clave)).map(ficha)) // lo que ya se está mirando no se mueve
+      const hay = puestas.size, insiste = r.espera && Date.now() + r.espera * 1000 < hasta, fallan = Object.entries(r.fallos).filter(([a]) => hay < 8 || a.startsWith('P')) // las que van con clave (Pexels y Pixabay) se dicen siempre
+      dice.textContent = hay ? T(`${hay} encontradas. Toca una para usarla.`, `${hay} found. Tap one to use it.`) : !fallan.length ? T('Nada con esas palabras. Prueba en inglés o con menos.', 'Nothing for that. Try fewer words.') : insiste ? T(`Piden un respiro. Vuelvo a preguntar yo en ${r.espera} segundos.`, `They asked for a pause. I'll ask again in ${r.espera} seconds.`) : T('Ahora mismo no se puede buscar.', "Can't search right now.")
+      nota.replaceChildren(fallan.map(([a, b]) => `${a}: ${b}.`).join(' '))
+      if (fallan.length && !r.pexels) nota.append(' ', h('a', { href: '#/ajustes', onclick: () => res.closest('dialog')?.close() }, T('Con la clave gratuita de Pexels no hay esperas y salen muchas más.', 'With a free Pexels key there is no waiting, and far more to choose from.')))
+      if (insiste) reloj = setTimeout(() => res.isConnected && entra.value + tipo === pedido && busca(true), r.espera * 1000)
     } catch (e) { dice.textContent = ''; throw e }
   }, bot)
   const bot = boton(T('Buscar', 'Search'), () => busca(), { clase: 'principal', ic: 'lupa' })
   if (que) setTimeout(() => busca(), 30)
-  return h('div.seccion', h('div.botones', h('div', { style: { flex: 1 } }, entra), elige([['video', T('Vídeos', 'Videos')], ['foto', T('Fotos', 'Photos')]], tipo, (v) => { tipo = v; if (entra.value) busca() }), bot), dice, res)
+  return h('div.seccion', h('div.botones', h('div', { style: { flex: 1 } }, entra), elige([['video', T('Vídeos', 'Videos')], ['foto', T('Fotos', 'Photos')]], tipo, (v) => { tipo = v; if (entra.value) busca() }), bot), h('div', dice, nota), res)
 }
 
 const GRUPOS_SON = { 'appear-and-vanish': ['Aparecer', 'Appear'], 'booms-and-bass': ['Graves', 'Booms'], 'bounce-spin-zoom': ['Rebotes y giros', 'Bounce & spin'], celebration: ['Fiesta', 'Celebration'], 'cinematic-hits': ['Golpes de cine', 'Cinematic hits'], data: ['Datos', 'Data'], digital: ['Digital', 'Digital'], 'everyday-props': ['Cosas de casa', 'Everyday'], foley: ['Objetos', 'Foley'], impacts: ['Golpes', 'Impacts'], interface: ['Botones', 'Interface'], keyboard: ['Teclado', 'Keyboard'], 'logo-stings': ['Para el logo', 'Logo stings'], mechanical: ['Mecánicos', 'Mechanical'], money: ['Dinero', 'Money'], notifications: ['Avisos', 'Notifications'], phone: ['Móvil', 'Phone'], pops: ['Pops', 'Pops'], 'reverse-whooshes': ['Barridos al revés', 'Reverse whooshes'], 'risers-and-fallers': ['Subidas', 'Risers'], 'shape-changes': ['Transformar', 'Shape changes'], shimmers: ['Brillos', 'Shimmers'], swipes: ['Deslizar', 'Swipes'], 'swishes-and-zips': ['Zas', 'Swishes & zips'], time: ['Tiempo', 'Time'], tones: ['Tonos', 'Tones'], whooshes: ['Barridos', 'Whooshes'], 'writing-and-drawing': ['Escribir', 'Writing'] }

@@ -1,10 +1,10 @@
 {
  "nombre": "VideoClaud",
- "version": "1.1.7",
+ "version": "1.1.8",
  "repo": "IgnacioSanchezYuste/VideoClaud",
  "novedades": {
   "es": [
-   "Todo entra y sale justo en el corte: ni títulos ni subtítulos que asoman donde no tocan",
+   "Fotos de archivo históricas: si una web no deja bajar una, espera o busca otra copia él solo",
    "Si cambias tu marca, te ofrece rehacer los vídeos en los que sale",
    "El producto en 3D se aparta solo de la letra, y dos textos nunca se pisan",
    "Vídeos que se entienden a la primera: menos zoom y menos efectos",
@@ -12,7 +12,7 @@
    "De un vídeo largo salen varios cortos"
   ],
   "en": [
-   "Everything starts and ends right on the cut: no titles or captions leaking into the next shot",
+   "Historical archive photos: if a site won't let one go, it waits or finds another copy on its own",
    "Change your brand and it offers to remake the videos that show it",
    "3D products move out of the way of text, and two texts never overlap",
    "Videos that make sense right away: less zoom, fewer effects",
