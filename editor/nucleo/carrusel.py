@@ -19,7 +19,7 @@ CUENTAN = {"cita", "fecha", "numeral", "dato", "barras", "linea", "lista", "paso
 LETRA = {"titular", "gancho", "palabra", "texto", "capitulo"}  # lo escrito encima de un plano: también sirve, si no hay nada mejor
 IMAGEN = {"foto", "fotos", "producto3d", "vitrina", "recorte", "mapa"}  # escenas que son una imagen: un título encima se lee bien
 DE_PASO = {"fondo", "confeti", "cuenta_atras", "marquesina", "suscribete", "cierre", "creditos", "logo", "barra", "marca_agua", "estallido"}  # escenas que en una lámina no dicen nada
-DEL_VIDEO = ("en", "dura", "al_decir", "hasta_decir", "adelanta", "sonido", "sin_subtitulos", "o")
+DEL_VIDEO = ("en", "dura", "al_decir", "hasta_decir", "hasta_plano", "adelanta", "sonido", "sin_subtitulos", "o")
 DE_VIDEO = {"camara_casera", "bandas", "hud"}  # lo que un estilo lleva todo el rato y en una foto quieta no pinta nada: el «REC», el reloj que corre, las bandas de cine
 TOPE, TOPE_FOTOS, DURA = 9, 20, 2.8  # láminas: las que se leen y, si son fotos, las que deja Instagram
 

@@ -1,5 +1,6 @@
 """Comprueba que todo lo que nombran los estilos existe (sonidos, música, voz, transiciones, fondos), que el código vale para
-Python 3.10, el más viejo con el que se instala, y que un plano sin subtítulos no los lleva. Sin salida = todo bien."""
+Python 3.10, el más viejo con el que se instala, que un plano sin subtítulos no los lleva y que las piezas acaban en los cortes.
+Sin salida = todo bien."""
 import io
 import sys
 import token
@@ -7,7 +8,7 @@ import tokenize
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from nucleo import efectos, estilos, montar, musica, voz  # noqa: E402
+from nucleo import efectos, estilos, montar, musica, toques, voz  # noqa: E402
 from nucleo.comun import APP, lee  # noqa: E402
 
 
@@ -63,7 +64,27 @@ def callado() -> list[str]:
     return [] if len(ws) == 4 and lee_ == "tres cuatro" else [f"subtítulos: con «false» en el primer plano se lee «{lee_}» y debía leerse «tres cuatro»"]
 
 
+def cortes() -> list[str]:
+    """Una pieza no se va dos décimas antes de un corte (se ve un hueco), y la que sigue hasta otro plano lo sigue haciendo al partir, quitar o mover planos."""
+    planos = [{"n": i + 1, "en": x, "fin": y} for i, (x, y) in enumerate([(0, 2), (2, 4), (4, 4.2), (4.2, 4.4), (4.4, 7)])]
+    casos = [({"en": 0.5, "dura": 3.3}, 4), ({"en": 0.5, "dura": 3.6}, 4), ({"en": 0.5, "dura": 3.7}, 4.2), ({"en": 0.5, "dura": 3.0}, 3.5), ({"plano": 1, "hasta_plano": 2}, 4), ({"plano": 1, "en": 0.5, "hasta_plano": 5}, 7), ({"plano": 5, "hasta_plano": 1}, 7)]
+    mal = [f"situa: {e} acaba en {fin:g} y debía acabar en {bien}" for e, bien, fin in ((e, bien, (lambda r: r["en"] + r["dura"])(montar.situa(e, planos, 7))) for e, bien in casos) if abs(fin - bien) > 1e-3]
+    # Los subtítulos, igual: entran y salen con el corte si les cae cerca, sin comerse la última palabra
+    for (en, fin, ultima), bien in (((1, 2.1, 1.7), (1, 2)), ((1, 1.85, 1.5), (1, 2)), ((2.15, 3, 2.6), (2, 3)), ((1.93, 3, 2.6), (2, 3)), ((1, 2.2, 1.97), (1, 2.2)), ((1, 2.4, 1.7), (1, 2.4)), ((3, 4.35, 3.6), (3, 4.4))):
+        g = {"en": en, "fin": fin, "palabras": [{"en": en}, {"en": ultima}]}
+        montar._a_los_cortes([g], [p["en"] for p in planos[1:]])
+        if (g["en"], g["fin"]) != bien:
+            mal.append(f"subtítulos: de {en} a {fin} queda de {g['en']} a {g['fin']} y debía quedar de {bien[0]} a {bien[1]}")
+    parte, quita, lleva = (lambda n, en: (n, en) if n < 2 or (n == 2 and en < 1) else (n + 1, en)), (lambda n, en: None if n == 2 else (n - (n > 2), en)), (lambda n, en: ({1: 2, 2: 3, 3: 1}[n], en))
+    for que, f, bien in (("partir", parte, 3), ("quitar", quita, 1), ("mover", lleva, 3)):
+        m = {"planos": [{}, {}, {}], "elementos": [{"tipo": "titular", "plano": 1, "hasta_plano": 2}]}
+        toques._cuelgan(m, f, lambda en: en)
+        if m["elementos"][0]["hasta_plano"] != bien:
+            mal.append(f"toques: al {que} un plano, hasta_plano queda en {m['elementos'][0]['hasta_plano']} y debía quedar en {bien}")
+    return mal
+
+
 if __name__ == "__main__":
-    f = fallos() + de_python_nuevo() + callado()
+    f = fallos() + de_python_nuevo() + callado() + cortes()
     print("\n".join(f))
     sys.exit(bool(f))

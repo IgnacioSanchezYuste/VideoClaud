@@ -8,7 +8,7 @@ import re
 from . import color, efectos
 from .comun import APP, FORMATOS, Fallo, extension
 
-CUANDO = {"en", "dura", "plano", "al_decir", "hasta_decir", "adelanta"}
+CUANDO = {"en", "dura", "plano", "al_decir", "hasta_decir", "hasta_plano", "adelanta"}
 DENTRO = {
     "subtitulos": {"modo", "y", "ancho", "tam", "palabras", "letras", "resaltar", "corrige", "traduce", "manual", "nombres"},
     "narracion": {"voz", "velocidad", "pausa", "archivo", "pronuncia"},

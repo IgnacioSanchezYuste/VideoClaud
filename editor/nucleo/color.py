@@ -99,7 +99,7 @@ def resuelve(look) -> dict:
 def _correccion(ruta: str, _h: str, de: float, a: float, parte: tuple | None) -> str:
     n, u = 5, parte or (0, 0, 1, 1)
     ritmo = "" if medios.es_foto(Path(ruta)) else f"fps={max(0.2, n / max(0.2, a - de)):.4f},"
-    crudo = corre(["ffmpeg", "-v", "error", "-ss", f"{de:.3f}", "-t", f"{max(0.1, a - de):.3f}", "-i", ruta, "-vf", ",".join([f"{ritmo}crop=iw*{u[2] - u[0]:.4f}:ih*{u[3] - u[1]:.4f}:iw*{u[0]}:ih*{u[1]},scale=96:96", *medios.colores(Path(ruta)), "format=rgb24"]), "-frames:v", n, "-f", "rawvideo", "-"]).stdout
+    crudo = corre(["ffmpeg", "-v", "error", *medios.desde(Path(ruta), de, max(0.1, a - de)), "-i", ruta, "-vf", ",".join([f"{ritmo}crop=iw*{u[2] - u[0]:.4f}:ih*{u[3] - u[1]:.4f}:iw*{u[0]}:ih*{u[1]},scale=96:96", *medios.colores(Path(ruta)), "format=rgb24"]), "-frames:v", n, "-f", "rawvideo", "-"]).stdout
     x = np.frombuffer(crudo, np.uint8).reshape(-1, 3).astype(float) / 255
     if len(x) < 96 * 96:
         return ""

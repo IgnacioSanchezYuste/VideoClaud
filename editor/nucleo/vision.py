@@ -272,7 +272,7 @@ def _parada(video: Path, t: float, s: Path) -> None:
     from PIL import Image
     d, m = _tmp(), _tmp()
     try:
-        ffmpeg("-ss", f"{t:.4f}", "-i", video, "-frames:v", 1, "-vf", f"scale={medios.EN_JPG}", "-q:v", 2, d / "00000.jpg")
+        ffmpeg(*medios.desde(video, t), "-i", video, "-frames:v", 1, "-vf", f"scale={medios.EN_JPG}", "-q:v", 2, d / "00000.jpg")
         im = Image.open(d / "00000.jpg").convert("RGB")
         im.resize((round(im.width * 540 / min(im.size)), round(im.height * 540 / min(im.size)))).save(d / "00000.jpg", quality=94)
         modelo("selfie_multiclass_256x256.tflite")

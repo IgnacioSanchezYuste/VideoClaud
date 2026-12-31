@@ -109,6 +109,23 @@ def main() -> int:
                 (ys, xs), hay = np.where(np.abs(x - letra).sum(2) > 150), np.abs(x - cosa).sum(2) > 150
                 pisa.append(float(hay[ys.min() : ys.max() + 1, xs.min() : xs.max() + 1].sum() / hay.sum()) if len(ys) > 2000 and hay.mean() > 0.02 else 1.0)
             di(len(m["planos"]) == 4 and max(pisa) < 0.02 and ultimo["fin"] - ultimo["en"] > 2.7, f"solo con un modelo en 3D sale un vídeo, y en {forma} ni el título ni el final pisan el producto en {estilo} ({', '.join(f'{x:.1%}' for x in pisa)}) y da tiempo a leerlos")
+        # Un fundido entre dos pantallas con letra va por turnos: primero se va una y luego llega la otra
+        juntas = []
+        for otra in ({"escena": {"tipo": "titular", "texto": "Y no le falta\nrazón ninguna", "color": "#0000ff"}}, {"escena": {"tipo": "fondo"}, "piezas": [{"tipo": "titular", "texto": "Y no le falta\nrazón ninguna", "color": "#0000ff"}]}):
+            planos = [{"escena": {"tipo": "titular", "texto": "Dicen que esto\nno se puede hacer", "color": "#ff0000"}, "dura": 1.5}, {**otra, "dura": 1.5, "entra": "fundido"}]
+            for f in montar.foto(q, [1.5 + i / 15 for i in range(12)], 270, {"estilo": "impacto", "formato": "9:16", "planos": planos}):
+                x = np.asarray(Image.open(f).convert("RGB")).astype(int)
+                juntas.append(min(int((x[..., 0] - x[..., 1:].max(2) > 50).sum()), int((x[..., 2] - x[..., :2].max(2) > 50).sum())))
+        di(max(juntas) < 20, f"en un fundido no se ven dos textos a la vez (como mucho, {max(juntas)} px de los dos)")
+        # Y sin decirle nada al producto: se aparta él de la letra que haya en su plano, esté donde esté
+        cosa, dentro = {"tipo": "producto3d", "modelo": "botella.glb", "variante": {"todo": "#00ff00"}}, []
+        for forma, letras in (("9:16", [{"tipo": "titular", "texto": "Agua fría\ntodo el día", "pos": "arriba"}, {"tipo": "precio", "ahora": 29, "pos": "abajo"}]), ("9:16", [{"tipo": "titular", "texto": "Agua", "pos": "centro"}]), ("16:9", [{"tipo": "titular", "texto": "Agua fría\ntodo el día", "pos": "centro", "alinea": "izq", "ancho": 780}])):
+            planos = [{"escena": cosa, "dura": 1.5, "piezas": [{**z, "color": "#ff00ff", "ya": True} for z in letras]}]
+            x = np.asarray(Image.open(montar.foto(q, [1.0], 540, {"estilo": "senal", "formato": forma, "planos": planos})[0]).convert("RGB")).astype(int)
+            verde, (ys, xs) = (x[..., 1] > 90) & (x[..., 1] > x[..., 0] * 1.6), np.where((x[..., 0] > 150) & (x[..., 1] < 110) & (x[..., 2] > 150))
+            mitades = [ys < x.shape[0] / 2, ys >= x.shape[0] / 2] if len(letras) > 1 else [ys >= 0]
+            dentro.append(sum(int(verde[ys[z].min() : ys[z].max() + 1, xs[z].min() : xs[z].max() + 1].sum()) for z in mitades) / max(1, int(verde.sum())) if verde.mean() > 0.01 else 1.0)
+        di(max(dentro) < 0.01, f"un producto en 3D se aparta solo de la letra de su plano ({', '.join(f'{z:.1%}' for z in dentro)})")
         # Con la cámara encima, un producto cortado parece un fallo: se avisa. Si se señala una parte, es a propósito
         dicen, antes = [], montar.aviso
         montar.aviso = dicen.append
@@ -123,11 +140,20 @@ def main() -> int:
         fotos = [np.asarray(Image.open(f).convert("RGB")).astype(float) for f in montar.foto(q, [0.97, 1.0, 1.97, 2.0], 270, m | {"planos": planos})]
         verde = [float(((x[..., 1] > 90) & (x[..., 1] > x[..., 0] * 1.6)).mean()) for x in fotos]
         di(min(verde) > 0.02, f"el mismo producto en planos seguidos no parpadea en los cortes ({', '.join(f'{x:.1%}' for x in verde)})")
+        # En el fotograma del corte ya no queda nada del plano de antes y ya está lo del siguiente, aunque la hora no sea redonda
+        planos = [{"escena": {"tipo": "fondo"}, "piezas": [{"tipo": "titular", "texto": t, "tam": 300, "pos": "centro", "color": color, "queda": True, "ya": True}], "dura": 53 / 30} for t, color in (("UNO", "#00ff00"), ("DOS", "#ff00ff"))]
+        x = np.asarray(Image.open(montar.foto(q, [53 / 30], 540, {"estilo": "senal", "formato": "9:16", "planos": planos})[0]).convert("RGB")).astype(int)
+        queda, llega = int((x[..., 1] - x[..., 0] > 100).sum()), int((x[..., 0] - x[..., 1] > 100).sum())
+        di(queda == 0 and llega > 900, f"las piezas entran y salen justo en el corte ({queda} px de la de antes, {llega} de la nueva)")
         # Un mapa que se mueve: el letrero de un sitio cambia de lado antes de que lo corte el borde. Su placa es lo único blanco del todo
         planos = [{"escena": {"tipo": "mapa", "vista": [-64, -50, 28], "puntos": [{"lugar": [-70.9, -53.5], "t": "Estrecho de Magallanes", "en": 0}], "vuela": 0.3, "mueve": 1.4, "hasta": [-112, -38, 60]}, "dura": 2}]
         fotos = [np.asarray(Image.open(f).convert("RGB")).min(2) > 247 for f in montar.foto(q, [i / 10 for i in range(3, 19)], 540, {"estilo": "atlas", "formato": "9:16", "planos": planos})]
         borde, hay = max(float(x[:, [1, 2, -3, -2]].any(1).sum()) for x in fotos), min(float(x.sum()) for x in fotos if x.sum() > 900)
         di(borde == 0 and sum(x.sum() > 900 for x in fotos) >= 12, f"en un mapa que se mueve, el letrero sale entero ({borde:.0f} px en el borde, {sum(x.sum() > 900 for x in fotos)} de {len(fotos)} fotogramas con él, {hay:.0f} px)")
+        # Y si al moverse pasa por debajo de una fecha, se esconde: o se ve entero o no se ve
+        planos = [{"escena": {"tipo": "mapa", "vista": [-6.6, 36.6, 8], "hasta": [-22, 18, 62], "vuela": 0.3, "mueve": 2, "puntos": [{"lugar": [-6.35, 36.78], "t": "Sanlúcar", "en": 0}]}, "piezas": [{"tipo": "fecha", "texto": "20 septiembre 1519", "en": 0, "ya": True, "pos": 260}], "dura": 2.2}]
+        ve = [int((np.asarray(Image.open(f).convert("RGB")).min(2) > 247).sum()) for f in montar.foto(q, [0.4 + i / 15 for i in range(24)], 540, {"estilo": "atlas", "formato": "9:16", "planos": planos})]
+        di(max(ve) > 900 and ve[-1] < max(ve) * 0.1 and not any(max(ve) * 0.1 < x < max(ve) * 0.8 for x in ve), f"el letrero de un mapa no asoma a medias por debajo de una fecha ({', '.join(str(x) for x in ve[::3])} px)")
         return mal
     finally:
         shutil.rmtree(base, ignore_errors=True)

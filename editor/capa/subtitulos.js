@@ -42,7 +42,7 @@ export function subtitulos({ grupos, y, modo = 'palabras', ancho, tam = 1, nombr
   return {
     n, texto: true,
     pinta(t, alto = y, costura = 0) {
-      const i = grupos.findIndex((g) => t >= g.en - 1e-4 && t < g.fin - 1e-4)
+      const i = grupos.findIndex((g) => t > g.en - 2e-3 && t < g.fin - 2e-3)
       n.style.display = i < 0 ? 'none' : ''
       if (i < 0) return ''
       const g = grupos[i]

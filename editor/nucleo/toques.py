@@ -46,6 +46,14 @@ def _cuelgan(m: dict, plano, suelto) -> None:
                 x["en"] = round(max(0.0, en), 3)
             sale.append(x)
         d[k] = sale
+    # `hasta_plano` es el final de ese plano: si se parte, el de su segunda mitad; si se quita, el de antes
+    for x in [x for d, k in _listas(m) for x in d[k]] + [x for p in m["planos"] for x in p.get("piezas", [])]:
+        if n := x.get("hasta_plano"):
+            r = next((r for r in (plano(j, 1e9) for j in range(n, 0, -1)) if r), None)
+            if r:
+                x["hasta_plano"] = r[0]
+            else:
+                x.pop("hasta_plano")
 
 
 class Mesa:
@@ -339,7 +347,7 @@ class Mesa:
         ya = self.resuelto.get(tuple(o), {})
         if dura is not None:
             e["dura"] = round(max(0.1, dura), 3)
-            e.pop("hasta_decir", None)
+            e.pop("hasta_decir", None), e.pop("hasta_plano", None)
         if abs(en - ya.get("en", -1)) < 1e-3:
             self.mide()
             return o

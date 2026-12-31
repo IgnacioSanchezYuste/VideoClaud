@@ -33,6 +33,6 @@ Una presentación mundial de tu producto: luz de estudio, tres dimensiones y muc
 - Subtítulos encima del producto: aquí la voz cuenta poco y los textos ya están puestos.
 
 ## Sus trucos
-`producto3d` con `pasos` y `puntos` sincronizados con la voz, `variante` para que cambie de color mientras gira y `deja` para que se aparte si hay un título (`arriba`, `abajo`, `izquierda` o `derecha`) · `variantes` para los colores si solo hay fotos · `especificaciones` para el final · `detalle` sobre una foto grande · `antes_despues` si lo que vende es el cambio.
+`producto3d` con `pasos` y `puntos` sincronizados con la voz, `variante` para que cambie de color mientras gira; si hay un título en su plano se aparta solo (`deja`, para decirle tú hacia dónde) · `variantes` para los colores si solo hay fotos · `especificaciones` para el final · `detalle` sobre una foto grande · `antes_despues` si lo que vende es el cambio.
 
 Paletas: `claro` para casi todo; `grafito` para tecnología y noche; `arena` para cosmética y casa; `titanio` para lo industrial.

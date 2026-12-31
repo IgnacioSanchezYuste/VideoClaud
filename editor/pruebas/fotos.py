@@ -127,6 +127,29 @@ def carrusel_de_fotos() -> tuple[bool, str]:
     return len(xs) == 4 and all(max(abs(a - b) for a, b in zip(p, q)) > 12 for i, p in enumerate(tonos) for q in tonos[:i]) and liso, f"de cuatro fotos salen {len(xs)} láminas, cada una con la suya {tonos}{'' if liso else ' (y con algo encima)'}"
 
 
+def en_jpg(v: Path) -> list[tuple[bool, str]]:
+    """Lo que se mide en una foto, también en un JPG: ffmpeg lo deja sin imagen si se le pide «desde el segundo 0»."""
+    f, oscura = v / "clips/gente.jpg", v / "clips/oscura.jpg"
+    f.parent.mkdir(exist_ok=True)
+    comun.ffmpeg("-ss", 1, "-i", comun.APP / "editor/banco/muestras/puente.mp4", "-frames:v", 1, "-vf", f"scale={medios.EN_JPG}", "-q:v", 2, f)
+    Image.open(f).point(lambda c: 12 + c * 0.42).save(oscura, quality=95)
+    s = vision.silueta_parada(f, 0)
+    cubre = float((np.asarray(Image.open(s).convert("L")) > 128).mean()) if s else 0.0
+    m = {"formato": "16:9", "estilo": "charla", "idioma": "es", "musica": False, "subtitulos": False, "planos": [{"imagen": "oscura.jpg", "dura": 1, "igualar": i} for i in (False, True)]}
+    a, b = (float(np.asarray(Image.open(x).convert("L"), float).mean()) for x in montar.foto("V001", [0.5, 1.5], 480, m))
+    sale = [(0.03 < cubre < 0.7, f"en una foto se recorta a la persona para poner letra por detrás ({cubre:.0%} de la imagen)"), (b > a * 1.15, f"«igualar» también aclara una foto oscura: de {a:.0f} a {b:.0f}")]
+    # Una foto donde se espera un clip, o al revés: manda el archivo, no la palabra con la que se ha puesto
+    shutil.copy(comun.APP / "editor/banco/muestras/noche.mp4", v / "clips")
+    tel = lambda x: {"escena": {"tipo": "telefono", **x}, "dura": 1}  # noqa: E731
+    parejas = {"un plano con «clip»": ({"imagen": "gente.jpg", "dura": 1}, {"clip": "gente.jpg", "dura": 1}), "un plano con «imagen»": ({"clip": "noche.mp4", "a": 1}, {"imagen": "noche.mp4", "a": 1}),
+               "la pantalla de un teléfono": (tel({"imagen": "gente.jpg"}), tel({"clip": "gente.jpg"})), "un teléfono con un vídeo": (tel({"clip": "noche.mp4"}), tel({"imagen": "noche.mp4"}))}
+    for que, planos in parejas.items():
+        x, y = (np.asarray(Image.open(montar.foto("V001", [0.5], 270, {**m, "formato": "9:16", "planos": [k]})[0]).convert("RGB"), float) for k in planos)
+        sale.append((x.std() > 20 and np.abs(x - y).mean() < 1, f"{que} acierta sea foto o vídeo ({np.abs(x - y).mean():.1f})"))
+    x = np.asarray(Image.open(montar.foto("V001", [0.5], 270, {**m, "formato": "9:16", "planos": [{"clip": "noche.mp4", "a": 1, "audio": False, "abajo": {"imagen": "gente.jpg"}}]})[0]).convert("L"), float)
+    return [*sale, (min(x[:230].std(), x[250:].std()) > 20, "en una pantalla partida cabe un vídeo y una foto")]
+
+
 def main() -> int:
     t0, mal, d = time.time(), [], Path(tempfile.mkdtemp(prefix="vc_fotos_"))
     di = lambda ok, que: (print(("✓ " if ok else "✗ ") + que), ok or mal.append(que))  # noqa: E731
@@ -161,7 +184,7 @@ def main() -> int:
         fs = [Image.open(f).convert("RGB").resize((540, 540)) for f in montar.foto("V001", [0.02, 1.45, 1.52, 2.95], 540, m)]
         sin, con = (ancho_rojo(fs[i + 1]) / ancho_rojo(fs[i]) for i in (0, 2))
         di(1.08 < sin < 1.16 and con > sin + 0.06, f"con relieve la pelota crece más que el fondo: {sin:.2f} sin él, {con:.2f} con él")
-        for ok, que in (*caras_enteras(v), *letra_limpia(v), carrusel_de_fotos()):
+        for ok, que in (*en_jpg(v), *caras_enteras(v), *letra_limpia(v), carrusel_de_fotos()):
             di(ok, que)
         if len(sys.argv) > 1:
             h = Image.new("RGB", (540 * 4, 540))

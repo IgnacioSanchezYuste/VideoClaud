@@ -7,7 +7,7 @@ export const entradas = {
   sube: (n, k) => { n.style.transform = `translateY(${pon((1 - k) * 105, 1)}%)`; n.style.opacity = k > 0 ? 1 : 0 },
   salta: (n, k) => { n.style.transform = `translateY(${pon((1 - k) * 0.35, 3)}em) scale(${pon(0.55 + 0.45 * k, 3)})`; n.style.opacity = lim(k * 3) },
   cae: (n, k) => { n.style.transform = `translateY(${pon((k - 1) * 0.9, 3)}em) rotate(${pon((1 - k) * -9, 2)}deg)`; n.style.opacity = lim(k * 3) },
-  estampa: (n, k) => { n.style.transform = `scale(${pon(1 + (1 - k) * 0.9, 3)})`; n.style.opacity = lim(k * 2.4) },
+  estampa: (n, k, i, ctx) => { n.cae_ ??= lim((ctx.W * 0.96) / Math.max(1, n.offsetWidth) - 1, 0.08, 0.45); n.style.transform = `scale(${pon(1 + (1 - k) * n.cae_, 3)})`; n.style.opacity = lim(k * 2.4) },
   borroso: (n, k) => { const b = (1 - lim(k)) * 18; n.style.filter = b > 0.4 ? `blur(${pon(b, 1)}px)` : ''; n.style.opacity = lim(k); n.style.transform = `translateY(${pon((1 - k) * 0.22, 3)}em)` },
   lado: (n, k) => { n.style.transform = `translateX(${pon((1 - k) * -0.7, 3)}em)`; n.style.opacity = lim(k * 2) },
   maquina: (n, k) => { n.style.opacity = k > 0 ? 1 : 0 },
@@ -24,7 +24,7 @@ export function revela(ws, t, ctx, { modo = ctx.mov.texto || 'salta', paso, ya, 
   const f = entradas[modo]
   if (!f) throw Error(`No existe la entrada «${modo}». Hay: ${Object.keys(entradas).join(', ')}`)
   let firma = ''
-  ws.forEach((w, i) => { const k = ya ? 0.85 + 0.15 * ctx.entra(t + 0.14) : ctx.entra(t - retraso - i * (paso ?? ctx.mov.paso)); f(w, k, i); firma += pon(k, 2) + ',' })
+  ws.forEach((w, i) => { const k = ya ? 0.85 + 0.15 * ctx.entra(t + 0.14) : ctx.entra(t - retraso - i * (paso ?? ctx.mov.paso)); f(w, k, i, ctx); firma += pon(k, 2) + ',' })
   return firma
 }
 /** Parte un texto en `k` renglones lo más parejos posible, sin romper lo que va marcado (*así*). */

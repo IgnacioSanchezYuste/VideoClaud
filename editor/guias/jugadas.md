@@ -165,7 +165,7 @@ La cortina no va de lado a lado sin más: amaga, vuelve y entonces lo enseña.
 ```
 
 ## El producto gira hasta lo que dices
-En 3D y sincronizado: dice «la tapa» y la cámara va a la tapa. Si en el mismo plano hay un título o un precio, `deja` le hace sitio (`arriba`, `abajo`, `izquierda` o `derecha`) y nada se pisa.
+En 3D y sincronizado: dice «la tapa» y la cámara va a la tapa. Si en el mismo plano hay un título o un precio, el producto se aparta solo y nada se pisa; `deja` (`arriba`, `abajo`, `izquierda` o `derecha`) es para mandarlo tú.
 
 ```json planos
 [{"escena": {"tipo": "producto3d", "modelo": "producto.glb", "gira": -30, "zoom": 1, "pasos": [{"en": 0.2, "gira": 20, "zoom": 1.1, "mueve": 1.6}, {"en": 2.2, "gira": 60, "sube": 12, "zoom": 1.35, "mira": [0, 0.6, 0], "mueve": 1.6}], "puntos": [{"t": "Tapa de acero", "sub": "No gotea", "donde": [0, 0.9, 0], "en": 3}]}, "dura": 5}]

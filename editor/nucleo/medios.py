@@ -186,6 +186,11 @@ def es_foto(p: Path) -> bool:
     return p.suffix.lower() in FOTO
 
 
+def desde(p: Path, t: float, dura: float | None = None) -> list:
+    """Lo que hay que decirle a ffmpeg para que empiece en el segundo `t`. A una foto, nada: en un JPG, hasta un «desde el 0» lo deja sin imagen."""
+    return [] if es_foto(p) else ["-ss", f"{max(0, t):.4f}", *(["-t", f"{dura:.4f}"] if dura is not None else [])]
+
+
 @lru_cache(maxsize=1024)
 def _derecha(ruta: str, h: str, donde: str) -> str:
     from PIL import Image, ImageCms, ImageOps
@@ -274,4 +279,4 @@ def pasa(x: np.ndarray, filtros: str, sr: int = SR) -> np.ndarray:
 
 def fotograma(p: Path, t: float, alto: int = 320) -> bytes:
     """Un PNG del segundo t."""
-    return corre(["ffmpeg", "-v", "error", "-ss", f"{max(0, t):.3f}", "-i", p, "-frames:v", 1, "-vf", ",".join([f"scale=-2:{alto}", *colores(p)]), "-f", "image2pipe", "-c:v", "png", "-"]).stdout
+    return corre(["ffmpeg", "-v", "error", *desde(p, t), "-i", p, "-frames:v", 1, "-vf", ",".join([f"scale=-2:{alto}", *colores(p)]), "-f", "image2pipe", "-c:v", "png", "-"]).stdout

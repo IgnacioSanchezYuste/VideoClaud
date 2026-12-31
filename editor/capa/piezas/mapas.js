@@ -148,17 +148,21 @@ export default {
     }
     const cabeza = (r, k) => { const l = r.largo.at(-1) * k; let i = r.largo.findIndex((x) => x >= l); if (i < 1) i = 1; const q = (l - r.largo[i - 1]) / (r.largo[i] - r.largo[i - 1] || 1), a = r.pts[i - 1], b = r.pts[i]; return { i, ll: geoInterpolate(a, b)(q) } }
     const plano_ = (cam, ver) => (plana ? geoMercator().rotate([-cam.ce[0], 0]).translate([cx, cy + (geoMercator().scale(cam.s).translate([0, 0])([0, cam.ce[1]])[1]) * -1]) : geoOrthographic().rotate([-cam.ce[0], -cam.ce[1]]).clipAngle(ver).translate([cx, cy])).scale(cam.s)
-    // De qué lado del punto va un letrero: donde quepa entero. El mapa se mueve, así que se mira el plano entero para que cambie lo menos posible
-    const lados = (l) => {
-      const an = l.q.lastChild.offsetWidth + 34 + 16, xs = [], cabe = (x, iz) => (iz ? x > an : x < R.w - an), r = []
-      for (let t = l.en; t < e.dura + 0.1; t += 0.1) xs.push([t, plano_(camara(t), 90)(l.ll)?.[0] ?? cx])
+    // De qué lado del punto va un letrero: donde quepa entero y no lo tape otra pieza. El mapa se mueve, así que se mira el plano entero para
+    // que cambie lo menos posible. Mientras no haya sitio, se esconde: medio letrero asomando por debajo de una tarjeta parece un fallo
+    const lados = (l) => { // [[desde qué segundo, a la izquierda, escondido], …]
+      const q = l.centro ? l.q : l.q.lastChild, an = q.offsetWidth, al = q.offsetHeight, la = l.p?.lado, medio = l.centro || l.p.tipo === 'etiqueta', bajo = l.baja || la === 'abajo' || la === 'arriba', fijo = medio || bajo || la, cosas = ctx.tapan(e), xs = [], r = []
+      const caja = (x, y, iz) => (medio ? [x - an / 2, y - al / 2] : bajo ? [x + lim(-an / 2, 24 - x, R.w - 24 - an - x), y + (la === 'arriba' ? -112 : 52)] : [iz ? x - 34 - an : x + 34, y - 30])
+      const tapado = ([t, x, y], iz) => { const [a, b] = caja(x, y, iz); return cosas.some(({ e: o, c }) => e.en + t > o.en - 0.05 && e.en + t < o.en + o.dura + 0.05 && R.x + a < c[2] && R.x + a + an > c[0] && R.y + b < c[3] && R.y + b + al > c[1]) }
+      const dentro = ([, x], iz) => (fijo ? iz === (la === 'izq') : iz ? x > an + 50 : x < R.w - an - 50)
+      for (let t = l.en; t < e.dura + 0.1; t += 0.1) xs.push([t, ...(plano_(camara(t), 90)(l.ll) ?? [cx, cy])])
       for (let i = 0; i < xs.length;) {
-        const hasta = (iz) => { let j = i; while (j < xs.length && cabe(xs[j][1], iz)) j++; return j }, a = hasta(false), b = hasta(true)
-        const iz = a === b ? xs[i][1] > R.w * 0.6 : b > a
-        if (r.at(-1)?.[1] !== iz) r.push([xs[Math.max(0, i - 1)][0], iz])
+        const hasta = (iz) => { let j = i; while (j < xs.length && dentro(xs[j], iz) && !tapado(xs[j], iz)) j++; return j }, a = hasta(false), b = hasta(true), antes = r.at(-1), nada = Math.max(a, b) === i
+        const no = nada && [false, true].some((z) => dentro(xs[i], z) && tapado(xs[i], z)), iz = fijo ? la === 'izq' : a !== b ? b > a : no && antes ? antes[1] : xs[i][1] > R.w * 0.6
+        if (!antes || antes[1] !== iz || antes[2] !== no) r.push([xs[antes?.[2] ? i : Math.max(0, i - 1)][0], iz, no])
         i = Math.max(a, b, i + 1)
       }
-      return r
+      return r.filter((x, i) => !i || x[2] || !r[i - 1][2] || (r[i + 1]?.[0] ?? e.dura) - x[0] > 0.6) // lo que asoma un instante, ni se enseña
     }
 
     const pinta = (t) => {
@@ -212,10 +216,11 @@ export default {
       for (const l of letreros) {
         const v = plana || geoDistance(l.ll, cam.ce) < Math.min(ra, Math.PI / 2 - 0.12), p = v ? pr(l.ll) : null, k = l.centro ? curva.sale((t - l.en) / 0.4) : ctx.entra(t - l.en); l.q.style.opacity = p ? lim(k * 3) : 0
         if (!p) continue
-        if (l.centro) { l.ancho ??= l.q.offsetWidth; const sitio_ = lim((l.r * 1.5 * s) / l.ancho - 1, 0, 0.25) * 4; l.q.style.opacity = lim(k * 3) * sitio_ } // si no cabe en el país, no se pone
+        l.lados ??= lados(l); const [, iz, no] = l.lados.findLast((x) => x[0] <= t + 0.01) || l.lados[0], cambia = no ? 0 : Math.min(1, ...l.lados.slice(1).map((x) => Math.abs(t - x[0]) / 0.12)), la = l.p?.lado
+        if (l.centro) { l.ancho ??= l.q.offsetWidth; const sitio_ = lim((l.r * 1.5 * s) / l.ancho - 1, 0, 0.25) * 4; l.q.style.opacity = lim(k * 3) * sitio_ * cambia } // si no cabe en el país, no se pone
         if (l.centro) l.q.style.transform = `translate(${pon(p[0], 1)}px,${pon(p[1], 1)}px) translate(-50%,-50%) scale(${pon(0.8 + 0.2 * k, 3)})`
-        else if (l.p.tipo === 'etiqueta') { l.q.style.transform = `translate(${pon(p[0], 1)}px,${pon(p[1], 1)}px)`; l.q.lastChild.style.transform = 'translate(-50%,-50%)' }
-        else { const la = l.p.lado; l.lados ??= la || l.baja ? [[0, la === 'izq']] : lados(l); const iz = (l.lados.findLast((x) => x[0] <= t + 0.01) || l.lados[0])[1], cambia = Math.min(1, ...l.lados.slice(1).map((x) => Math.abs(t - x[0]) / 0.12)); l.q.lastChild.style.opacity = pon(cambia); l.q.classList.toggle('izq', iz); if (l.baja || la === 'abajo' || la === 'arriba') { l.q.classList.add(la === 'arriba' ? 'arr' : 'aba'); l.ancho ??= l.q.lastChild.offsetWidth; l.q.lastChild.style.marginLeft = pon(lim(-l.ancho / 2, 24 - p[0], R.w - 24 - l.ancho - p[0]), 1) + 'px' } l.q.style.transform = `translate(${pon(p[0], 1)}px,${pon(p[1], 1)}px)`; l.q.firstChild.style.transform = `scale(${pon(k, 3)})`; l.q.lastChild.style.transform = `translateX(${pon((1 - lim(k)) * (iz ? 24 : -24), 1)}px)` }
+        else if (l.p.tipo === 'etiqueta') { l.q.lastChild.style.opacity = pon(cambia); l.q.style.transform = `translate(${pon(p[0], 1)}px,${pon(p[1], 1)}px)`; l.q.lastChild.style.transform = 'translate(-50%,-50%)' }
+        else { l.q.lastChild.style.opacity = pon(cambia); l.q.classList.toggle('izq', iz); if (l.baja || la === 'abajo' || la === 'arriba') { l.q.classList.add(la === 'arriba' ? 'arr' : 'aba'); l.ancho ??= l.q.lastChild.offsetWidth; l.q.lastChild.style.marginLeft = pon(lim(-l.ancho / 2, 24 - p[0], R.w - 24 - l.ancho - p[0]), 1) + 'px' } l.q.style.transform = `translate(${pon(p[0], 1)}px,${pon(p[1], 1)}px)`; l.q.firstChild.style.transform = `scale(${pon(k, 3)})`; l.q.lastChild.style.transform = `translateX(${pon((1 - lim(k)) * (iz ? 24 : -24), 1)}px)` }
       }
       n.style.opacity = f
       return pon(t, 3) + pon(f)

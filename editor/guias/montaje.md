@@ -59,7 +59,7 @@ Lo demás:
 | `tapa` | se sigue oyendo este plano, pero se ve otra cosa: `{"clip": "mesa.mp4", "de": 2}` o `{"imagen": "foto.jpg"}`. Solo lo que se está nombrando |
 | `marco` | el vídeo deja sitio a los gráficos: `abajo arriba tarjeta lado burbuja esquina foto cine pantalla fuera`. Con opciones: `{"tipo": "tarjeta", "salta": true, "fondo": "papel"}`; con `salta`, la cabeza se sale de la tarjeta |
 | `persona` | la persona, separada del fondo: `"gris"`, `"desenfoque"`, `"oscuro"`, `"color"`, `"fuera"` (la recorta sobre un fondo dibujado) o `{"fondo": "fuera", "borde": 14, "color": "#ffffff"}`. Recortada baja sola para que el título asome por detrás; `baja` (0 a 0.36) lo fija a mano |
-| `abajo` | pantalla partida: `{"clip": "otro.mp4", "de": 0, "encuadre": {…}}` va en la mitad de abajo |
+| `abajo` | pantalla partida: `{"clip": "otro.mp4", "de": 0, "encuadre": {…}}` va en la mitad de abajo. También una foto: `{"imagen": "producto.jpg"}` |
 | `audio` | `false` lo calla; un número sube o baja su sonido en dB (`-6`) |
 | `antes`, `cola` | el sonido empieza antes o acaba después que la imagen, en segundos: `"antes": 0.2` engancha dos planos |
 | `look`, `igualar`, `estabilizar` | color de ese plano; `igualar: true` corrige una toma oscura o verdosa; `estabilizar: true` quita el temblor de un clip grabado con la mano (acerca la imagen un 10 % como mucho); el borrador ya se lo pone a los que tiemblan |
@@ -93,7 +93,7 @@ Un clip horizontal en un vídeo vertical llena la pantalla y pierde los lados: e
 
 ## Una pieza
 `vc piezas` las enseña todas y `vc piezas mapa dato cita` los campos de las que vayas a usar, con un ejemplo (de una vez, no de una en una). Todas admiten:
-- **Cuándo**: `en` (segundo del vídeo, o del plano si va en `piezas`), `dura`, y lo mejor: `"al_decir": "la palabra"`, que la clava a la voz aunque cambies el montaje (`"casa#2"`: la segunda vez que se dice). `hasta_decir` la quita.
+- **Cuándo**: `en` (segundo del vídeo, o del plano si va en `piezas`), `dura`, y lo mejor: `"al_decir": "la palabra"`, que la clava a la voz aunque cambies el montaje (`"casa#2"`: la segunda vez que se dice). `hasta_decir` la quita. Lo que sigue en varios planos (un producto, un marcador) va en `elementos` con `"plano": 3, "hasta_plano": 5`: no calcules tú cuánto dura, que cambia con la voz.
 - **Dónde**: `pos` (`arriba centro abajo`, una altura en px, o `[x, y]`), `ancho`, `alinea`, `escala`, `detras` (detrás de la persona), `"sigue": "cara"` (va pegada a la cara y se mueve con ella).
   **Mejor no digas `pos`**: sin él, el texto busca solo el sitio en el que no tapa ninguna cara, ni los subtítulos, ni otro texto. Con `pos` se respeta lo que digas, aunque tape. Igual con `subtitulos.y`.
   Con `detras`, el programa elige la altura a la que se lee, pone un renglón por detrás de la cabeza y el otro por delante si hace falta, y oscurece un poco el fondo si las letras no contrastan.

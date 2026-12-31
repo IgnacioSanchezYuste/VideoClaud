@@ -313,7 +313,7 @@ export class Editor {
     if (f && !(k === ' ' && e.target.closest?.('button') && e.target !== this.bplay)) { e.preventDefault(); f() }
   }
   corta() { this.toca([{ que: 'corta', t: this.t }]) }
-  copia() { if (this.sel?.pista === 'planos') this.toca([{ que: 'copia', i: this.sel.i }]); else if (this.sel?.pista === 'piezas') this.toca([{ que: 'pieza', t: Math.min(this.vista.total - 0.5, this.tiempo().fin), pieza: (({ al_decir, hasta_decir, adelanta, en, plano, ...x }) => x)(copia(this.lee())) }]) }
+  copia() { if (this.sel?.pista === 'planos') this.toca([{ que: 'copia', i: this.sel.i }]); else if (this.sel?.pista === 'piezas') this.toca([{ que: 'pieza', t: Math.min(this.vista.total - 0.5, this.tiempo().fin), pieza: (({ al_decir, hasta_decir, hasta_plano, adelanta, en, plano, ...x }) => x)(copia(this.lee())) }]) }
   quita() {
     const s = this.sel
     if (!s) return avisa(T('Marca antes algo en la línea de tiempo', 'Select something on the timeline first'))

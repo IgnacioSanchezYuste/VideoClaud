@@ -122,7 +122,14 @@ export default {
        *  Si no le deja ni para verse, dice cuánto le falta a lo alto, para que se encoja ella. */
       aparta(letra, sub, sea) {
         let [x0, y0, x1, y1] = hueco; const g = 0.025, en = (i, a, b) => letra.filter((c) => (c[i] + c[i + 2]) / 2 > a && (c[i] + c[i + 2]) / 2 < b)
-        const l = { arriba: () => en(1, 0, 0.6), abajo: () => en(1, 0.4, 1), izquierda: () => en(0, 0, 0.6), derecha: () => en(0, 0.4, 1) }[e.deja]?.() ?? []
+        let l = { arriba: () => en(1, 0, 0.6), abajo: () => en(1, 0.4, 1), izquierda: () => en(0, 0, 0.6), derecha: () => en(0, 0.4, 1) }[e.deja]?.() ?? []
+        if (e.deja === undefined && letra.length && e.alto === undefined && (e.enPlano || e.pos === undefined)) { // sin decirle nada, se aparta de donde esté la letra
+          l = letra; const U = [0, 1, 2, 3].map((i) => Math[i < 2 ? 'min' : 'max'](...l.map((c) => c[i]))), medio = (U[0] + U[2]) / 2, cabe = pie - U[3] > U[1] - 0.1 // si está en el centro, donde más sitio quede
+          if (!ctx.movil && U[2] < 0.6 && medio < 0.42) [x0, x1] = [U[2] + g, 0.96]
+          else if (!ctx.movil && U[0] > 0.4 && medio > 0.58) [x0, x1] = [0.04, U[0] - g]
+          else { const [de, a] = [true, false].map((z) => l.filter((c) => { const y = (c[1] + c[3]) / 2; return (y > 0.38 && y < 0.62 ? cabe : y < 0.5) === z })); y0 = de.length ? Math.max(...de.map((c) => c[3])) + g / 2 : 0.1; y1 = a.length ? Math.min(...a.map((c) => c[1])) - g / 2 : pie }
+          if (!e.pasos && base.zoom > 1) base.zoom = alturas[0][2] = 1 // de cerca volvería a meterse debajo
+        }
         if (l.length && e.deja === 'arriba') y0 = Math.max(...l.map((c) => c[3])) + g / 2
         if (l.length && e.deja === 'abajo') y1 = Math.min(...l.map((c) => c[1])) - g / 2
         if (l.length && e.deja === 'izquierda') x0 = Math.max(...l.map((c) => c[2])) + g
@@ -196,9 +203,10 @@ export default {
   },
   /** Un precio: el de antes tachado y el de ahora de golpe. */
   precio(e, ctx) {
+    let desde = 1.9 // cae desde más grande, pero sin salirse de la pantalla
     const { n, d, w } = ctx.caja(e, 'precio', { pos: 'centro' }), a = e.antes !== undefined ? crea('antes_ tt', `<span class="tx">${moneda(e.antes, e, ctx)}</span><i></i>`) : null, b = crea('ahora_ tt cifra', moneda(e.ahora ?? e.valor, e, ctx)), en = a ? 0.55 : 0.05
     if (e.texto) d.append(crea('que', rico(e.texto))); if (a) d.append(a); d.append(b); if (e.nota) d.append(crea('nota_ tx', rico(e.nota)))
-    return { n, d, texto: true, listo() { b.style.fontSize = '100px'; b.style.fontSize = Math.floor(Math.min(e.tam ?? 360, (w * 92) / b.offsetWidth)) + 'px' }, pinta(t) { const f = ctx.fin(t, e), k = ctx.entra(t - en), r = a ? curva.suave(rampa(t, 0.28, 0.5)) : 0; d.style.opacity = f; if (a) { a.style.opacity = ctx.entra(t) > 0 ? 1 - 0.45 * r : 0; a.style.transform = `scale(${pon(1 - 0.12 * r, 3)})`; a.lastChild.style.transform = `rotate(-7deg) scaleX(${pon(r, 3)})` } b.style.transform = `scale(${pon(mezcla(1.9, 1, lim(k, 0, 1.2)), 3)})`; b.style.opacity = lim(k * 3); const no = d.querySelector('.nota_'); if (no) no.style.opacity = rampa(t, en + 0.3, en + 0.55); return pon(f) + pon(k, 3) + pon(r, 3) + (no?.style.opacity ?? '') } }
+    return { n, d, texto: true, listo() { b.style.fontSize = '100px'; b.style.fontSize = Math.floor(Math.min(e.tam ?? 360, (w * 92) / b.offsetWidth)) + 'px'; desde = lim((ctx.W * 0.96) / Math.max(1, b.offsetWidth), 1.12, 1.9) }, pinta(t) { const f = ctx.fin(t, e), k = ctx.entra(t - en), r = a ? curva.suave(rampa(t, 0.28, 0.5)) : 0; d.style.opacity = f; if (a) { a.style.opacity = ctx.entra(t) > 0 ? 1 - 0.45 * r : 0; a.style.transform = `scale(${pon(1 - 0.12 * r, 3)})`; a.lastChild.style.transform = `rotate(-7deg) scaleX(${pon(r, 3)})` } b.style.transform = `scale(${pon(mezcla(desde, 1, lim(k, 0, 1.2)), 3)})`; b.style.opacity = lim(k * 3); const no = d.querySelector('.nota_'); if (no) no.style.opacity = rampa(t, en + 0.3, en + 0.55); return pon(f) + pon(k, 3) + pon(r, 3) + (no?.style.opacity ?? '') } }
   },
   /** Antes y después con una cortina que corre (o uno al lado del otro). */
   antes_despues(e, ctx) {

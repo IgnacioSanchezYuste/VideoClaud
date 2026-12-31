@@ -136,9 +136,9 @@ export default {
   },
   /** Un golpe de sello. */
   sello(e, ctx) {
-    const { n, d } = ctx.caja(e, 'sello', { pos: 'centro' }), q = crea('tinta_ tt', rico(e.texto)); d.append(q); const g = e.giro ?? -11
+    const { n, d } = ctx.caja(e, 'sello', { pos: 'centro' }), q = crea('tinta_ tt', rico(e.texto)); d.append(q); const g = e.giro ?? -11; let desde = 2.6 // cae desde más grande, pero sin salirse de la pantalla
     if (e.color) q.style.color = q.style.borderColor = e.color
-    return { n, d, texto: true, listo() { q.style.fontSize = (e.tam ?? Math.min(170, 1250 / Math.max(5, llano(e.texto).length))) + 'px' }, pinta(t) { const f = ctx.fin(t, e), k = e.ya ? 1 : curva.entra(t / 0.16), r = t > 0.16 && t < 0.4 ? Math.sin((t - 0.16) * 60) * (0.4 - t) * 9 : 0; d.style.transform = `rotate(${pon(g + r, 2)}deg) scale(${pon(2.6 - 1.6 * k, 3)})`; d.style.opacity = Math.min(f, lim(k * 1.4)); return pon(k, 3) + pon(f) + pon(r) } }
+    return { n, d, texto: true, listo() { q.style.fontSize = (e.tam ?? Math.min(170, 1250 / Math.max(5, llano(e.texto).length))) + 'px'; desde = lim((ctx.W * 0.98) / Math.max(1, q.offsetWidth), 1.2, 2.6) }, pinta(t) { const f = ctx.fin(t, e), k = e.ya ? 1 : curva.entra(t / 0.16), r = t > 0.16 && t < 0.4 ? Math.sin((t - 0.16) * 60) * (0.4 - t) * 9 : 0; d.style.transform = `rotate(${pon(g + r, 2)}deg) scale(${pon(mezcla(desde, 1, k), 3)})`; d.style.opacity = Math.min(f, lim(k * 1.4)); return pon(k, 3) + pon(f) + pon(r) } }
   },
   /** Tablón de investigación: fotos y notas unidas con hilo rojo; la cámara va de una a otra. */
   tablon(e, ctx) {

@@ -13,6 +13,7 @@ const raiz = document.getElementById('lienzo')
 const version = new URL(import.meta.url).search // el Estudio lo cambia para que no se quede nada viejo
 
 // Una escena puede ir en otro tono de la misma paleta: [fondo, letra, acento, segundo acento]
+const COLOR_CIFRA = new Set(['precio', 'dato', 'numeral', 'anillo']) // y en estas, el de la cifra: el texto que la acompaña sigue con el suyo
 const COLOR_SUYO = new Set(['capitulo', 'fondo', 'nota', 'sello', 'marca', 'icono', 'cierre']) // en estas, `color` es el del papel, el fondo o la tinta
 const TONOS = { acento: ['--c-acento', '--c-sobre', '--c-sobre', '--c-tinta'], acento2: ['--c-acento2', '--c-sobre2', '--c-sobre2', '--c-tinta'], papel: ['--c-papel', '--c-negro', '--c-acento-papel', '--c-acento'], oscuro: ['--c-negro', '--c-papel', '--c-acento-oscuro', '--c-acento2'] }
 let turno = 0, iconos
@@ -43,6 +44,7 @@ window.preparar = async (datos, video) => {
 
   const F = video ? new Pila(video, datos.capas, datos.insertos) : new Cuadros()
   const mov = { tipo: 'muelle', f: 2.6, z: 0.62, paso: 0.05, fps: 0, sale: 0.16, ...estilo.mov }
+  const tapan = []
   const ctx = {
     ...N, W, H, zona, fps, estilo, mov, F, datos, marca: datos.marca || {}, idioma: datos.idioma || 'es', movil: H > W,
     /** Tiempo a saltos en los estilos hechos «a mano». */
@@ -54,6 +56,8 @@ window.preparar = async (datos, video) => {
       if (t <= 0) return 0
       return mov.tipo === 'seco' ? Math.min(1, Math.ceil(t * fps) / 2) : mov.tipo === 'suave' ? curva.sale5(t / (mov.dura || 0.7)) : muelle(t, mov.f, mov.z)
     },
+    /** Lo que ocupan las demás piezas con letra: [{ e, c: [x0, y0, x1, y1] }, …]. Se sabe cuando ya está todo colocado: al pintar. */
+    tapan: (e) => tapan.filter((x) => x.e !== e),
     /** De 1 a 0 al final del elemento. */
     fin: (t, e, d = mov.sale) => (e.queda ? 1 : 1 - curva.entra(N.rampa(t, e.dura - d, e.dura))),
     /** El hueco de pantalla de una pieza: el panel que deje libre su plano, la escena entera o la zona segura. */
@@ -157,7 +161,8 @@ window.preparar = async (datos, video) => {
     const T = tonoDe(e); if (T) v.n.classList.add('tono', 'tono-' + T)
     if (e.enPlano) v.luz ??= luz(ctx.vars(e)['--fondo'])
     if (e.clase) v.n.classList.add(...e.clase.split(' '))
-    if (e.color && !COLOR_SUYO.has(e.tipo)) { v.n.style.color = e.color; v.n.style.setProperty('--tinta', e.color) }
+    if (e.color && COLOR_CIFRA.has(e.tipo)) v.n.style.setProperty('--acento', e.color)
+    else if (e.color && !COLOR_SUYO.has(e.tipo)) { v.n.style.color = e.color; v.n.style.setProperty('--tinta', e.color) }
     if (pegado) { const pinta = v.pinta; pegado.n.append(v.n); dentro.append(pegado.n); v.pinta = (t) => pinta(t) + pegado.mueve(t) } else dentro.append(v.n)
     return { ...v, e }
   }
@@ -536,14 +541,22 @@ window.preparar = async (datos, video) => {
     const l = [...letraDe(v.d), ...fondos]
     return l.length ? [0, 1, 2, 3].map((i) => Math[i < 2 ? 'min' : 'max'](...l.map((c) => c[i]))) : cajaDe(v.d)
   }
-  for (const p of planos) {
-    if (!p.vivo?.aparta) continue
-    const suya = vivos.filter((v) => v !== p.vivo && v.texto && v.d && !v.e.detras && !ENCIMA.has(v.e.tipo) && planoDe(v.e) === p)
-    const cajas = () => suya.map(tintaDe).filter((c) => c[3] - c[1] > 4).map(([a, b, c, d]) => [a / W, b / H, c / W, d / H]), sub = conSub(p.vivo.e) ? ySub(p) / H : 0
-    const l = cajas(), falta = p.vivo.aparta(l, sub); if (!falta) continue
+  for (const [q, p] of [...planos.map((p) => [p.vivo, p]), ...vivos.map((v) => [v, planoDe(v.e)])]) {
+    if (!q?.aparta) continue
+    const a_ = q.e.en, b_ = a_ + q.e.dura, suya = [...vivos, ...(q !== p.vivo && p.vivo?.texto && !p.vivo.fondo ? [p.vivo] : [])].filter((v) => v !== q && v.texto && v.d && !v.e.detras && !v.e.encima && !ENCIMA.has(v.e.tipo) && (q === p.vivo ? planoDe(v.e) === p : v.e.en < b_ - 0.2 && v.e.en + v.e.dura > a_ + 0.2))
+    const cajas = () => suya.map(tintaDe).filter((c) => c[3] - c[1] > 4).map(([a, b, c, d]) => [a / W, b / H, c / W, d / H]), sub = conSub(q.e) ? ySub(p) / H : 0
+    const l = cajas(), falta = q.aparta(l, sub); if (!falta) continue
     const s = Math.max(0.5, 1 - falta / (Math.max(...l.map((c) => c[3])) - Math.min(...l.map((c) => c[1]))))
     for (const v of suya) v.d.style.zoom = (parseFloat(v.d.style.zoom) || 1) * s
-    p.vivo.aparta(cajas(), sub, true)
+    q.aparta(cajas(), sub, true)
+  }
+  for (const v of vivos) if (v.texto && v.d && !v.e.detras && !v.e.pista) { const c = tintaDe(v); if ((c[2] - c[0]) * (c[3] - c[1]) < W * H * 0.6) tapan.push({ e: v.e, c }) }
+
+  // ---- La tinta roja de un sello, directamente sobre un fondo oscuro, casi no se ve: ahí va más clara. Encima de un papel se queda como está
+  for (const v of vivos) {
+    const p = planoDe(v.e); if (v.e.tipo !== 'sello' || v.e.color || p?.e.tipo !== 'fondo' || !(p.vivo?.luz < 0.3)) continue
+    const c = cajaDe(v.d), [x, y] = [(c[0] + c[2]) / 2, (c[1] + c[3]) / 2]
+    if (!vivos.some((o) => o !== v && o.d && o.e.en < v.e.en + v.e.dura - 0.1 && o.e.en + o.e.dura > v.e.en + 0.1 && (([a, b, c, d]) => x > a && x < c && y > b && y < d)(cajaDe(o.d)))) v.d.querySelector('.tinta_').style.color = '#ff5c50'
   }
 
   // ---- Letra suelta encima del vídeo: donde no contrasta con lo que hay detrás, se aclara lo justo y se pone una penumbra suave debajo
@@ -738,7 +751,7 @@ window.preparar = async (datos, video) => {
     if (p.vivo?.texto && !tr && t - p.en > Math.min(0.7, p.nf / fps / 2)) pequena(p.vivo.e.tipo, p.vivo.n)
     const puestas = []
     for (const v of vivos) {
-      const l = t - v.e.en, ve = l >= -1e-6 && l < v.e.dura - 1e-6 && (!v.e.donde || (v.e.donde === 'video') === (p.clase !== 'escena' && p.m.tipo === 'lleno'))
+      const l = t - v.e.en, ve = l > -2e-3 && l < v.e.dura - 2e-3 && (!v.e.donde || (v.e.donde === 'video') === (p.clase !== 'escena' && p.m.tipo === 'lleno'))
       v.n.style.display = ve ? '' : 'none'
       if (!ve) continue
       firmas.push(`${v.e.firma_}${v.sitio || ''}:${v.pinta(Math.max(0, l))}`)

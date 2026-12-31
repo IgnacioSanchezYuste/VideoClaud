@@ -9,7 +9,7 @@ const DIR = { izq: [-1, 0], der: [1, 0], arriba: [0, -1], abajo: [0, 1] }
 
 export const transiciones = {
   corte: () => {},
-  fundido(A, B, p) { B.style.opacity = curva.suave(p) },
+  fundido(A, B, p, { o }) { if (o.turnos) A.style.opacity = 1 - curva.suave(p / 0.5); B.style.opacity = curva.suave(o.turnos ? (p - 0.45) / 0.55 : p) },
   negro(A, B, p, { velo }) { A.style.opacity = p < 0.5 ? 1 : 0; B.style.opacity = p < 0.5 ? 0 : 1; velo.style.background = '#000'; velo.style.opacity = 1 - Math.abs(p * 2 - 1) },
   blanco(A, B, p, { velo }) { B.style.opacity = p < 0.35 ? 0 : 1; velo.style.background = '#fff'; velo.style.opacity = p < 0.35 ? (p / 0.35) ** 2 : (1 - (p - 0.35) / 0.65) ** 2 },
   desenfoque(A, B, p) { const k = curva.suave(p); borroso(A, 'bA', k * 46, k * 46); borroso(B, 'bB', (1 - k) * 46, (1 - k) * 46); B.style.opacity = curva.suave(p * 1.4 - 0.2) },
