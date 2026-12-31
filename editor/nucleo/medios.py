@@ -11,7 +11,7 @@ from threading import Lock
 
 import numpy as np
 
-from .comun import FOTO, SR, Fallo, a_medias, acaba, corre, dos, escribe, huella, huella_archivo, lee, sitio
+from .comun import FOTO, SR, Fallo, a_medias, acaba, aviso, clips, corre, dos, escribe, huella, huella_archivo, lee, sitio
 
 
 @lru_cache(maxsize=None)
@@ -20,7 +20,12 @@ def _datos(ruta: str, _huella: str) -> dict:
         from PIL import Image
         with Image.open(derecha(Path(ruta))) as im:
             return {"dura": 0.04, "audio": False, "video": True, "ancho": im.width, "alto": im.height, "giro": 0, "fps": 25.0, "codec": "foto", "hdr": None, "matriz": None, "rango": None}
-    d = json.loads(corre(["ffprobe", "-v", "error", "-show_format", "-show_streams", "-of", "json", ruta]).stdout)
+    try:
+        d = json.loads(corre(["ffprobe", "-v", "error", "-show_format", "-show_streams", "-of", "json", ruta]).stdout)
+    except Fallo as e:
+        if str(e).startswith("Ha fallado ffprobe"):
+            raise Fallo(dos(f"{Path(ruta).name} no se puede abrir: está roto o copiado a medias. Vuelve a copiarlo", f"{Path(ruta).name} can't be opened: it's damaged or only half copied. Copy it again")) from e
+        raise
     v = next((s for s in d["streams"] if s["codec_type"] == "video" and not s.get("disposition", {}).get("attached_pic")), None)
     a = next((s for s in d["streams"] if s["codec_type"] == "audio"), None)
     dura = float(d["format"].get("duration") or (v or a or {}).get("duration") or 0)
@@ -40,6 +45,60 @@ def _datos(ruta: str, _huella: str) -> dict:
 
 def datos(p: Path) -> dict:
     return dict(_datos(str(p), huella_archivo(p)))
+
+
+def _cortado(p: Path) -> bool:
+    """Si a un vídeo le falta el final: la imagen y el sonido dicen que ocupan más de lo que hay. Pasa al copiarlo a medias, y por fuera no se nota."""
+    if p.suffix.lower() not in (".mp4", ".mov", ".m4v", ".3gp", ".m4a"):
+        return False
+    total, en = p.stat().st_size, 0
+    with p.open("rb") as f:
+        while en + 8 <= total:
+            f.seek(en)
+            c = f.read(16)
+            n = int.from_bytes(c[:4], "big")
+            n = int.from_bytes(c[8:16], "big") if n == 1 else total - en if n == 0 else n
+            if c[4:8] == b"mdat" and en + n > total * 1.02:
+                return True
+            if n < 8:  # por dentro es otra cosa, o lleva algo pegado al final
+                break
+            en += n
+    return False
+
+
+@lru_cache(maxsize=None)
+def _sirve(ruta: str, h: str) -> bool:
+    p = Path(ruta)
+    try:
+        if es_foto(p):
+            from PIL import Image
+            with Image.open(derecha(p)) as im:
+                im.load()
+            return True
+        d = _datos(ruta, h)
+        return (d["audio"] or d["video"]) and d["dura"] > 0 and not _cortado(p)
+    except (Fallo, OSError, SyntaxError, ValueError, KeyError):
+        return False
+
+
+def sirve(p: Path) -> bool:
+    """Si un archivo se abre y está entero."""
+    return _sirve(str(p), huella_archivo(p))
+
+
+_avisados: set[Path] = set()
+
+
+def buenos(video: str) -> list[Path]:
+    """Los clips de un vídeo que se pueden usar. Si hay alguno roto se avisa y se sigue sin él: por uno copiado a medias no se para todo."""
+    salen = []
+    for c in clips(video):
+        if sirve(c):
+            salen.append(c)
+        elif c not in _avisados:
+            _avisados.add(c)
+            aviso(dos(f"{c.name} no se puede abrir: está roto o copiado a medias. Sigo sin él; hay que volver a copiarlo", f"{c.name} can't be opened: it's damaged or only half copied. Carrying on without it; it has to be copied again"))
+    return salen
 
 
 NITIDEZ = 2.2  # cuántas veces se puede ampliar una imagen antes de que se vea borrosa

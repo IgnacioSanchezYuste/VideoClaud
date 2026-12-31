@@ -11,7 +11,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 from . import habla, medios, pulso, vision
-from .comun import APP, Fallo, clips, codigo_de, corre, di, escribe, figuras, huella, huella_archivo, lee, nombra, sitio, solo_uno
+from .comun import APP, Fallo, codigo_de, corre, di, escribe, figuras, huella, huella_archivo, lee, nombra, sitio, solo_uno
 from .texto import transcribe
 
 VERSION = 4
@@ -193,7 +193,7 @@ def hoja_figura(video: str, p: Path) -> Path:
 def material(video: str) -> Path | None:
     """El índice de lo que hay: material.md para leer y material*.png para mirar."""
     codigo = codigo_de(video)
-    hay, en3d = clips(codigo), figuras(codigo)
+    hay, en3d = medios.buenos(codigo), figuras(codigo)
     if not hay and not en3d:
         di(f"{codigo}: todavía no hay clips.")
         return None

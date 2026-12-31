@@ -314,6 +314,7 @@
  "Dónde le deja sitio a la letra. Sin ponerlo se aparta solo de la que haya en su plano": "Where it makes room for text. Leave it out and it moves away from whatever text is in its shot",
  "Lo sube o lo baja": "Moves it up or down",
  "De 0.5 a 1 (0.72)": "From 0.5 to 1 (0.72)",
+ "Quita el fondo (sí)": "Removes the background (yes)",
  "La foto (con `recorta` se le quita el fondo)": "The photo (with `recorta` its background is removed)",
  "Quita el fondo": "Removes the background",
  "El nombre o la promesa": "The name or the promise",

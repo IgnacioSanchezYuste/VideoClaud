@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 
 from . import canal, charla, habla, juntos, medios
-from .comun import Fallo, calla, carpeta, clips, codigo_de, escribe, nombra, sitio
+from .comun import Fallo, calla, carpeta, codigo_de, escribe, sitio
 from .texto import hereda, transcribe
 
 # Lo que suele abrir un buen corto: una pregunta, una cifra, una contradicción, un secreto, un error, una historia
@@ -141,7 +141,7 @@ def _cuadra(ruta: Path, sale: Path, desde: float, antes: float) -> float | None:
 def saca(video: str, trozos: list[dict], estilo: str | None = None) -> list[str]:
     """Crea un vídeo corto por cada trozo {de, a, titulo?, gancho?, clip?}: limpio, con estilo y listo para que la IA lo remate."""
     codigo = codigo_de(video)
-    hay_ = [c for c in clips(codigo) if not medios.es_foto(c)]
+    hay_ = [c for c in medios.buenos(codigo) if not medios.es_foto(c)]
     hay = [c for c in hay_ if medios.datos(c)["audio"] and medios.datos(c)["video"]]
     if not hay:
         raise Fallo(f"{codigo} no tiene ningún vídeo largo")

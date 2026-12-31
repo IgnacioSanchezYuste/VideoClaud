@@ -39,7 +39,7 @@ def oye(video: str, clip: Path) -> list[dict]:
 def mira(video: str, clip: Path | None = None) -> dict | None:
     """{base, micro, camaras: [{ruta, d, gente, voz}], voces: {n: segundos}, turnos} o None si no es una conversación con caras."""
     codigo = codigo_de(video)
-    con = [c for c in clips(codigo) if not medios.es_foto(c) and medios.datos(c)["video"] and medios.datos(c)["audio"]]
+    con = [c for c in medios.buenos(codigo) if not medios.es_foto(c) and medios.datos(c)["video"] and medios.datos(c)["audio"]]
     if not con:
         return None
     base = clip or max(con, key=lambda c: medios.datos(c)["dura"])
@@ -135,8 +135,8 @@ def resumen(video: str, hazlo: bool = True) -> dict:
     d = lee(f, {})
     if d.get("marca") == marca or not hazlo:
         return d if d.get("marca") == marca else {}
-    con = [c for c in clips(codigo) if not medios.es_foto(c) and medios.datos(c)["video"] and medios.datos(c)["audio"]]
-    gente = {c.name: [round(p["x"], 2) for p in vision.personas(c)] for c in clips(codigo) if not medios.es_foto(c) and medios.datos(c)["video"] and vision.a_la_vez(c)}
+    con = [c for c in medios.buenos(codigo) if not medios.es_foto(c) and medios.datos(c)["video"] and medios.datos(c)["audio"]]
+    gente = {c.name: [round(p["x"], 2) for p in vision.personas(c)] for c in medios.buenos(codigo) if not medios.es_foto(c) and medios.datos(c)["video"] and vision.a_la_vez(c)}
     d = {"marca": marca, "grupos": juntos.grupos(codigo), "gente": {k: v for k, v in gente.items() if len(v) > 1}, "voces": []}
     q = mira(codigo) if con and max(medios.datos(c)["dura"] for c in con) < 900 else None
     if q:

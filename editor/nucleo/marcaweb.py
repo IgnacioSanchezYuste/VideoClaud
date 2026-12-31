@@ -26,7 +26,10 @@ def _trae(url: str, tope: int = 4 << 20) -> tuple[bytes, str, str]:
     except urllib.error.HTTPError as e:
         raise Fallo(dos(f"La web responde con un error {e.code}", f"The site answers with error {e.code}")) from e
     except (OSError, ValueError) as e:
-        raise Fallo(dos(f"No se puede abrir la web: {e}", f"Can't open the site: {e}")) from e
+        que = str(getattr(e, "reason", e))
+        por = (dos("su certificado ha caducado o no es suyo", "its certificate has expired or isn't its own") if "expired" in que or "ostname mismatch" in que or "self-signed" in que or "self signed" in que
+               else dos("tarda demasiado en contestar", "it takes too long to answer") if "timed out" in que else dos("mira si la dirección está bien escrita y si hay internet", "check the address and your internet connection"))
+        raise Fallo(dos(f"No se puede abrir esa web: {por}", f"Can't open that site: {por}")) from e
 
 
 def _atributos(t: str) -> dict:
@@ -80,7 +83,10 @@ def mira(url: str) -> dict:
         if k := a.get("property") or a.get("name"):
             meta.setdefault(k.lower(), a.get("content", ""))
     titulo = html.unescape(re.sub(r"\s+", " ", (re.search(r"<title[^>]*>(.*?)</title>", s, re.I | re.S) or [0, ""])[1])).strip()
-    nombre = meta.get("og:site_name") or re.split(r"\s+[|–—·-]\s+", titulo)[-1 if len(re.split(r"\s+[|–—·-]\s+", titulo)) > 1 else 0]
+    # El nombre: el trozo del título que se parece a su dirección; si no, el último
+    llano, trozos = lambda x: re.sub(r"[^a-z0-9]", "", x.lower()), re.split(r"\s+[|–—·-]\s+|:\s+", titulo)
+    casa = llano(urllib.parse.urlparse(final).netloc.removeprefix("www.").rpartition(".")[0])
+    nombre = meta.get("og:site_name") or next((x for x in trozos if len(llano(x)) > 2 and (llano(x) in casa or casa in llano(x) and len(x) < 30)), trozos[-1 if len(trozos) > 1 else 0])
     # Logos: los que lo dicen, el SVG de la cabecera y los iconos grandes
     cand: list[tuple[float, str]] = []
     for t in re.findall(r"<img\b[^>]*>", s, re.I):
@@ -151,8 +157,8 @@ def mira(url: str) -> dict:
             break
     redes = {}
     for r, patron in {"tiktok": r"tiktok\.com/@([\w.-]+)", "instagram": r"instagram\.com/([\w.]+)", "youtube": r"youtube\.com/(@[\w.-]+|c/[\w.-]+|channel/[\w-]+)", "facebook": r"facebook\.com/([\w.-]+)", "linkedin": r"linkedin\.com/(?:company|in)/([\w%-]+)", "twitter": r"(?:twitter|x)\.com/(\w+)"}.items():
-        for m in re.finditer(patron, s):
-            if m[1].lower() not in ("p", "reel", "share", "sharer", "intent", "explore", "watch", "tr", "home", "embed", "plugins"):
+        for m in re.finditer(r"(?<![\w-])(?:" + patron + ")", s):  # que «luckfox.com/…» no cuente como «x.com/…»
+            if m[1].lower() not in ("p", "reel", "share", "sharer", "sharer.php", "share.php", "profile.php", "intent", "explore", "watch", "tr", "home", "embed", "plugins", "hashtag", "search", "login", "dialog", "groups", "events", "pages"):
                 redes[r] = m[1].rpartition("/")[2].lstrip("@")
                 break
     return {"nombre": nombre.strip()[:60], "lema": (meta.get("og:description") or meta.get("description") or "").strip()[:200], "web": urllib.parse.urlparse(final).netloc.removeprefix("www."), "logos": [str(f) for f in logos], "colores": elegidos, "redes": {k: v for k, v in redes.items() if k in REDES}}

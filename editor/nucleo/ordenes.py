@@ -9,7 +9,7 @@ import sys
 import time
 from pathlib import Path
 
-from .comun import APP, FORMATOS, Fallo, avance, aviso, busca, calla, carpeta, clips, codigo_de, di, dos, escribe, extension, huella, lee, nombra, sitio, usa
+from .comun import APP, FORMATOS, Fallo, avance, aviso, busca, calla, carpeta, codigo_de, di, dos, escribe, extension, huella, lee, nombra, sitio, usa
 
 
 # ---------------------------------------------------------------- lo que hace falta tener instalado
@@ -335,7 +335,7 @@ def _haz(a) -> int | None:
             di(f"{x['clip']} {x['en']:.2f}–{x['fin']:.2f}: …{x['t']}…" if x else "No lo dice nadie")
     elif o == "largo":
         from . import largo, medios
-        cs = [c for c in clips(v) if not medios.es_foto(c)]
+        cs = [c for c in medios.buenos(v) if not medios.es_foto(c)]
         if not cs:
             raise Fallo("No hay ningún vídeo")
         c = busca(v, a.clip) if a.clip else max(cs, key=lambda c: medios.datos(c)["dura"])
@@ -449,7 +449,9 @@ def _haz(a) -> int | None:
     elif o == "referencia":
         from . import referencia
         f = Path(a.archivo)
-        di(referencia.cuenta(referencia.estudia(f if f.exists() else sitio().raiz / a.archivo)))
+        if not (f := f if f.exists() else sitio().raiz / a.archivo).is_file():
+            raise Fallo(dos(f"No encuentro el vídeo «{a.archivo}»", f"I can't find the video “{a.archivo}”"))
+        di(referencia.cuenta(referencia.estudia(f)))
     elif o == "pregunta":
         di(pregunta(a.texto, a.opciones))
     elif o == "recuerda":

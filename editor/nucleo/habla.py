@@ -479,7 +479,7 @@ def _intenta(f, *a, si_no=None):
 def _a_la_vez(codigo: str, m: dict) -> dict:
     """Lo que se grabó a la vez: se corta por una cámara, se oye el mejor micro y las demás son otros ángulos: {base: [las otras]}."""
     from . import juntos
-    hay, angulos = clips(codigo), {}
+    hay, angulos = medios.buenos(codigo), {}
     for g in juntos.grupos(codigo) if len(hay) > 1 else []:
         angulos[g["base"]] = [c for c in hay if c.name in {x["nombre"] for x in g["clips"] if x["video"]} - {g["base"]}]
         if g["micro"] != g["base"]:
@@ -506,7 +506,7 @@ def primer_corte(video: str, estilo: str | None = None) -> dict:
     """Un montaje limpio y ya con estilo, sin IA: las tomas buenas, sin silencios, con cambios de encuadre, imágenes de recurso y subtítulos."""
     from . import canal, vistas
     codigo = codigo_de(video)
-    hay, en3d = clips(codigo), clips(codigo, FIGURA)
+    hay, en3d = medios.buenos(codigo), clips(codigo, FIGURA)
     if not hay and not en3d:
         raise Fallo("Todavía no hay clips con los que hacer un montaje")
     hablan, mudos, fotos = [], [], []
@@ -601,7 +601,7 @@ def _presenta(codigo: str, m: dict) -> dict:
 def _firme(codigo: str, m: dict) -> None:
     """A los clips grabados con la mano que tiemblan de más se les quita el temblor."""
     from . import pulso, vistas
-    tiembla = {c.name for c in clips(codigo) if medios.datos(c)["video"] and not medios.es_foto(c) and vistas.analiza(c).get("temblor", 0) > pulso.MOLESTA}
+    tiembla = {c.name for c in medios.buenos(codigo) if medios.datos(c)["video"] and not medios.es_foto(c) and vistas.analiza(c).get("temblor", 0) > pulso.MOLESTA}
     for p in m["planos"]:
         for q in (p, p.get("tapa") or {}):
             if q.get("clip") in tiembla:
@@ -620,7 +620,7 @@ def _dos_lineas(t: str) -> str:
 def busca_en(video: str, que: str) -> list[dict]:
     """Dónde se dice algo en los clips de un vídeo."""
     b, salen = [llana(x) for x in que.split() if llana(x)], []
-    for c in clips(video):
+    for c in medios.buenos(video):
         if medios.es_foto(c) or not medios.datos(c)["audio"]:
             continue
         ws = transcribe(c)

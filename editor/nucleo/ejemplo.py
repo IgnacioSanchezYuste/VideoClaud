@@ -52,6 +52,7 @@ def crea(estilo: str) -> str:
         (d / "escenas" / n).write_text(js, "utf-8")
     escribe(d / "montaje.json", {**m, "id": c, "titulo": titulo})
     if (f := APP / "editor/estilos" / estilo / "muestra.jpg").exists():
+        sitio().obra(c).mkdir(parents=True, exist_ok=True)
         shutil.copy(f, sitio().obra(c) / "asoma.jpg")
     return c
 

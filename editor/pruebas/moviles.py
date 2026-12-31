@@ -154,6 +154,18 @@ def main() -> int:
         planos = [{"escena": {"tipo": "mapa", "vista": [-6.6, 36.6, 8], "hasta": [-22, 18, 62], "vuela": 0.3, "mueve": 2, "puntos": [{"lugar": [-6.35, 36.78], "t": "Sanlúcar", "en": 0}]}, "piezas": [{"tipo": "fecha", "texto": "20 septiembre 1519", "en": 0, "ya": True, "pos": 260}], "dura": 2.2}]
         ve = [int((np.asarray(Image.open(f).convert("RGB")).min(2) > 247).sum()) for f in montar.foto(q, [0.4 + i / 15 for i in range(24)], 540, {"estilo": "atlas", "formato": "9:16", "planos": planos})]
         di(max(ve) > 900 and ve[-1] < max(ve) * 0.1 and not any(max(ve) * 0.1 < x < max(ve) * 0.8 for x in ve), f"el letrero de un mapa no asoma a medias por debajo de una fecha ({', '.join(str(x) for x in ve[::3])} px)")
+        # Un archivo roto, o copiado a medias, no para a los demás: se avisa y se sigue sin él
+        r, b = canal.nuevo("Rotos", encargo={"formato": "9:16"}), (BANCO / "puente.mp4").read_bytes()
+        c = carpeta(r) / "clips"
+        c.mkdir(exist_ok=True)
+        (c / "a medias.mp4").write_bytes(b[: len(b) // 3]), (c / "vacio.mp4").write_bytes(b""), (c / "otra cosa.mp4").write_text("hola" * 50), (c / "rota.jpg").write_bytes((BANCO / "nao.jpg").read_bytes()[:90_000])
+        shutil.copy(BANCO / "nao.jpg", c / "1.jpg"), shutil.copy(BANCO / "puente.mp4", c / "2.mp4"), ffmpeg("-i", BANCO / "puente.mp4", "-c", "copy", c / "3.mov")
+        ffmpeg("-i", BANCO / "puente.mp4", "-c", "copy", "-movflags", "frag_keyframe+empty_moov", c / "4.mp4")  # como graban algunas pantallas
+        dicen, antes = [], medios.aviso
+        medios.aviso = dicen.append
+        van = [x.name for x in medios.buenos(r)]
+        medios.aviso = antes
+        di(van == ["1.jpg", "2.mp4", "3.mov", "4.mp4"] and len(dicen) == 4, f"un archivo roto o copiado a medias no para a los demás (siguen {', '.join(van)})")
         return mal
     finally:
         shutil.rmtree(base, ignore_errors=True)

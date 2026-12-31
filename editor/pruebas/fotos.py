@@ -152,11 +152,14 @@ def en_jpg(v: Path) -> list[tuple[bool, str]]:
 
 def recortes(v: Path) -> list[tuple[bool, str]]:
     """Un recorte de tijera pierde el fondo sin pedirlo, y quien va de oscuro en un sitio oscuro no sale medio transparente."""
-    va = {t: montar._archivos({"tipo": t, "imagen": "normal.png"}, "V001", [], None, (0, 1))["imagen"] for t in ("recorte", "foto")}
+    va = {t: montar._archivos({"tipo": t, "imagen": "uno.jpg"}, "V001", [], None, (0, 1))["imagen"] for t in ("recorte", "foto")}
+    shutil.copy(comun.APP / "editor/banco/muestras/nao.jpg", v / "mapa.jpg")
+    mapa = [montar._archivos({"tipo": "recorte", "imagen": "mapa.jpg"}, "V001", [], None, (0, 1))["imagen"] for _ in range(2)]  # la segunda, de memoria
     q = np.asarray(Image.open(vision.recorte(v / "uno.jpg")).split()[3])
     dudas = ((q > 20) & (q < 200)).sum() / max(1, (q >= 200).sum())
     return [("recorte_" in va["recorte"] and "recorte_" not in va["foto"], "a la pieza «recorte» se le quita el fondo sola, y a una foto normal no"),
-            (dudas < 0.07 and (q >= 200).mean() > 0.2, f"alguien de noche se recorta macizo: {dudas:.0%} a medias")]
+            (dudas < 0.07 and (q >= 200).mean() > 0.2, f"alguien de noche se recorta macizo: {dudas:.0%} a medias"),
+            (all(x.endswith("mapa.jpg") for x in mapa), "un mapa, que no tiene figura que recortar, sale entero y no a jirones")]
 
 
 def main() -> int:

@@ -143,7 +143,8 @@ def revisa(video: str, rapido: bool = False, fuera: bool | None = None, avance=l
     if lufs < -50:
         quizas("no tiene sonido", "it has no sound")
     elif not -16 <= lufs <= -12.5:
-        no(f"volumen {lufs:.1f} LUFS (tiene que rondar −14)", f"loudness {lufs:.1f} LUFS (should be around −14)")
+        solo_efectos = not l.get("dicho") and m.get("musica") is False  # cuatro golpes sueltos nunca llegan
+        (quizas if solo_efectos else no)(f"volumen {lufs:.1f} LUFS (tiene que rondar −14)", f"loudness {lufs:.1f} LUFS (should be around −14)")
     if pico > -0.5:
         no(f"pico de {pico:.1f} dB: puede saturar", f"peak at {pico:.1f} dB: it may clip")
     entiende, confuso = (None, []) if rapido else _oido(v, l, m.get("idioma") or canal.perfil().get("idioma", "es"))

@@ -304,6 +304,13 @@ def _figura(im):
     return Image.fromarray(np.clip((np.asarray(a.filter(ImageFilter.GaussianBlur(0.8)), np.float32) - 40) * 1.28, 0, 255).astype(np.uint8))
 
 
+def _claro(a) -> tuple[float, float]:
+    """Cuánto cubre un recorte y cuánto duda. Con un mapa, un papel o un paisaje no hay ninguna figura, y casi todo son dudas."""
+    x = np.asarray(a.resize((256, 256)), np.float32)
+    cubre = float((x > 128).mean())
+    return cubre, float(((x > 40) & (x < 215)).mean() / max(cubre, 1e-3))
+
+
 def silueta_parada(video: Path, t: float) -> Path | None:
     """La silueta de un fotograma suelto, en gris y con el tamaño del original. Al ser uno solo da tiempo a hacerla mucho mejor que en
     movimiento. Nada si lo que destaca en la imagen no es la persona."""
@@ -389,9 +396,7 @@ def capas(ruta: Path, t: float | None = None) -> dict | None:
             chica = np.asarray(im.resize((384, 384)), np.float32).mean(2)
             lisa = float((chica.reshape(96, 4, 96, 4).std((1, 3)) < 0.4).mean())  # una captura o un dibujo tienen zonas planas del todo; una foto, no
             a = _figura(im)
-            x = np.asarray(a.resize((256, 256)), np.float32)
-            m = x > 128
-            cubre, dudas = float(m.mean()), float(((x > 40) & (x < 215)).mean() / max(m.mean(), 1e-3))
+            m, (cubre, dudas) = np.asarray(a.resize((256, 256)), np.float32) > 128, _claro(a)
             d = {"vale": 0.012 < cubre < 0.86 and dudas < 1}
             if d["vale"]:
                 ys, xs = np.nonzero(m)
@@ -420,12 +425,13 @@ def capas(ruta: Path, t: float | None = None) -> dict | None:
 
 
 def recorte(ruta: Path) -> Path:
-    """La foto sin fondo, en PNG. Sirve para productos, objetos y personas."""
-    s = sitio().trabajo / "vistas" / f"recorte_{ruta.stem}_{huella(3, huella_archivo(ruta))}.png"
-    if s.exists():
-        return s
-    with solo_uno(s):
-        return s if s.exists() else _recorte(ruta, s)
+    """La foto sin fondo, en PNG. Sirve para productos, objetos y personas. Si no destaca nada, la foto como está."""
+    s = sitio().trabajo / "vistas" / f"recorte_{ruta.stem}_{huella(4, huella_archivo(ruta))}.png"
+    if not s.exists():
+        with solo_uno(s):
+            if not s.exists():
+                return _recorte(ruta, s)
+    return s if s.stat().st_size else ruta
 
 
 def _recorte(ruta: Path, s: Path) -> Path:
@@ -438,8 +444,13 @@ def _recorte(ruta: Path, s: Path) -> Path:
         im = im.convert("RGB")
     im.thumbnail((2400, 2400))
     a = _figura(im)
-    im.putalpha(a)
+    cubre, dudas = _claro(a)
     s.parent.mkdir(parents=True, exist_ok=True)
+    if cubre < 0.012 or dudas > 0.4:  # lo que tiene figura no pasa de 0,1; entera queda mejor que a jirones
+        aviso(dos(f"En {ruta.name} no hay ninguna figura clara que recortar: sale entera", f"Nothing stands out in {ruta.name} to cut out: it stays whole"))
+        s.touch()
+        return ruta
+    im.putalpha(a)
     caja = a.point(lambda v: 255 if v > 12 else 0).getbbox()
     tmp = a_medias(s)
     (im.crop(caja) if caja else im).save(tmp)

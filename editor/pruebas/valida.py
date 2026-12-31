@@ -4,14 +4,17 @@ al cambiar una animación hecha a medida el vídeo deja de estar al día.
 Sin salida = todo bien."""
 import io
 import os
+import re
 import sys
 import tempfile
+import threading
 import token
 import tokenize
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from nucleo import canal, comun, efectos, entrega, estilos, montar, musica, toques, voz  # noqa: E402
+from nucleo import canal, comun, efectos, ejemplo, entrega, estilos, marcaweb, montar, musica, toques, voz  # noqa: E402
 from nucleo.comun import APP, lee  # noqa: E402
 
 
@@ -138,7 +141,58 @@ def a_medida() -> list[str]:
     return mal
 
 
+def de_ejemplo() -> list[str]:
+    """El ejemplo de cada estilo se abre también en un canal recién creado, con todo lo que nombra."""
+    mal = []
+    for e in sorted(f.parent.name for f in (APP / "editor/estilos").glob("*/guia.md")):
+        with tempfile.TemporaryDirectory() as d:
+            comun.usa(Path(d), "prueba")
+            canal.abre_canal("prueba", nuevo=True)
+            try:
+                v = ejemplo.crea(e)
+                for n in set(re.findall(r'"([^"]+\.(?:mp4|glb|jpg|png|wav|mp3))"', (comun.carpeta(v) / "montaje.json").read_text("utf-8"))):
+                    comun.busca(v, n)
+            except Exception as x:
+                mal.append(f"ejemplo de {e}: {type(x).__name__} {x}"[:240])
+    return mal
+
+
+WEB = {"/": (200, "text/html", """<title>Herramientas para carpinteros a buen precio | 127 0 0</title><meta name=theme-color content="#E4572E">
+<link rel=stylesheet href=/e.css><img class=logo src=/logo.svg><a href="https://luckfox.com/image">x</a><a href="https://www.facebook.com/profile.php?id=1">f</a>
+<a href="https://x.com/share?u=1">c</a><a href="https://x.com/carpinteros">x</a><a href="https://www.instagram.com/taller.uno/">i</a>"""),
+       "/e.css": (200, "text/css", ":root{--color-primary:#1D7874}"), "/logo.svg": (200, "image/svg+xml", '<svg xmlns="http://www.w3.org/2000/svg"><path fill="#E4572E" d="M0 0h9v9z"/></svg>')}
+
+
+def de_su_web() -> list[str]:
+    """La marca sale de su web: el nombre, los colores, el logo y sus redes de verdad, no un botón de compartir ni otra dirección que acaba igual."""
+    class Web(BaseHTTPRequestHandler):
+        def do_GET(self):
+            n, tipo, cuerpo = WEB.get(self.path, (404, "text/plain", ""))
+            self.send_response(n), self.send_header("Content-Type", tipo), self.end_headers(), self.wfile.write(cuerpo.encode())
+
+        def log_message(self, *a):
+            pass
+    s = ThreadingHTTPServer(("127.0.0.1", 0), Web)
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+    with tempfile.TemporaryDirectory() as d:
+        comun.usa(Path(d), "prueba")
+        canal.abre_canal("prueba", nuevo=True)
+        try:
+            r, sale = marcaweb.mira(f"http://127.0.0.1:{s.server_port}/"), []
+            if r["redes"] != {"twitter": "carpinteros", "instagram": "taller.uno"} or r["colores"][:2] != ["#e4572e", "#1d7874"] or len(r["logos"]) != 1:
+                sale.append(f"de su web saca mal la marca: {r}")
+        finally:
+            s.shutdown()
+        try:
+            marcaweb.mira(f"http://127.0.0.1:{s.server_port + 1}/nada")
+            sale.append("una web que no abre no lo dice")
+        except comun.Fallo as e:
+            if "urlopen" in str(e) or "Errno" in str(e):
+                sale.append(f"lo que dice cuando una web no abre no hay quien lo entienda: {e}")
+    return sale
+
+
 if __name__ == "__main__":
-    f = fallos() + de_python_nuevo() + callado() + cortes() + a_medida()
+    f = fallos() + de_python_nuevo() + callado() + cortes() + a_medida() + de_ejemplo() + de_su_web()
     print("\n".join(f))
     sys.exit(bool(f))

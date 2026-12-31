@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 
 from . import medios
-from .comun import a_medias, acaba, clips, codigo_de, huella, huella_archivo, sitio
+from .comun import a_medias, acaba, huella, huella_archivo, sitio
 
 HZ = 100      # rasgos por segundo
 SR_ = 8000
@@ -139,7 +139,7 @@ def _limpio(ruta: Path) -> float:
 
 def grupos(video: str) -> list[dict]:
     """Los clips de un vídeo que se grabaron a la vez. `base`: el vídeo por el que se corta. `micro`: el que mejor se oye."""
-    con = [c for c in clips(codigo_de(video)) if not medios.es_foto(c) and medios.datos(c)["audio"] and medios.datos(c)["dura"] > 3]
+    con = [c for c in medios.buenos(video) if not medios.es_foto(c) and medios.datos(c)["audio"] and medios.datos(c)["dura"] > 3]
     if not 1 < len(con) <= 24:
         return []
     libres, salen = sorted(con, key=lambda c: (not medios.datos(c)["video"], -medios.datos(c)["dura"])), []

@@ -56,7 +56,7 @@ def listo_para_montar(c: str) -> bool:
     if (d / "montaje.json").exists() or canal.ficha(c).get("estado") == "descartado" or not mios:
         return False
     pide = set(canal.por_grabar(lee(d / "guion.json", {})))
-    return bool(pide) and pide <= {de_que_plano(x) for x in mios} and time.time() - max(x.stat().st_mtime for x in mios) > 60
+    return bool(pide) and pide <= {de_que_plano(x) for x in mios if medios.sirve(x)} and time.time() - max(x.stat().st_mtime for x in mios) > 60
 
 
 # ---------------------------------------------------------------- clips
@@ -77,12 +77,10 @@ def lista_clips(c: str) -> list[dict]:
     salen, propia = [], (carpeta(c) / "clips").resolve()
     creditos = lee(carpeta(c) / "clips/creditos.json", {})
     for f in clips(c):
-        try:
-            d = medios.datos(f) if not medios.es_foto(f) else {"dura": 0, "video": True}
-        except Fallo:
-            d = {"dura": 0, "roto": True}
+        roto = not medios.sirve(f)
+        d = {"dura": 0, "video": True} if roto or medios.es_foto(f) else medios.datos(f)
         x = lee(texto.guardado(f))
-        salen.append({"nombre": f.name, "ruta": url(f), "dura": d.get("dura", 0), "foto": medios.es_foto(f), "sonido": not d.get("video", True) and not medios.es_foto(f), "roto": d.get("roto", False), "plano": de_que_plano(f), "tam": f.stat().st_size,
+        salen.append({"nombre": f.name, "ruta": url(f), "dura": d.get("dura", 0), "foto": medios.es_foto(f), "sonido": not d.get("video", True) and not medios.es_foto(f), "roto": roto, "plano": de_que_plano(f), "tam": f.stat().st_size,
                       "ancho": d.get("ancho"), "alto": d.get("alto"), "mio": f.resolve().is_relative_to(propia), "oido": x is not None, "dice": " ".join(w["t"] for w in (x or {}).get("palabras", []))[:220], "credito": (creditos.get(f.name) or {}).get("credito")})
     return salen
 
@@ -165,7 +163,7 @@ class Ayudante:
                         self._dice(c, f, "junta")
                         charla.resumen(c)
                     continue
-                if not f.exists():
+                if not f.exists() or not medios.sirve(f):
                     continue
                 d = medios.datos(f) if not medios.es_foto(f) else {"video": True}
                 if d.get("video"):

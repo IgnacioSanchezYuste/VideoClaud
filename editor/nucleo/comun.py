@@ -60,7 +60,17 @@ def _caminos() -> None:
         os.environ["PATH"] = os.pathsep.join([*hay, *nuevos])
 
 
+def _certificados() -> None:
+    """El Python de python.org para Mac viene sin los certificados que hacen falta para fiarse de una web, y sin ellos no baja nada: valen los del sistema."""
+    import ssl
+    hay = ssl.get_default_verify_paths()
+    if os.name != "nt" and not hay.cafile and not (hay.capath and os.listdir(hay.capath)):
+        if f := next((x for x in ("/etc/ssl/cert.pem", "/etc/ssl/certs/ca-certificates.crt", "/etc/pki/tls/certs/ca-bundle.crt") if os.path.isfile(x)), None):
+            os.environ["SSL_CERT_FILE"] = f
+
+
 _caminos()
+_certificados()
 
 
 def modelos() -> Path:
