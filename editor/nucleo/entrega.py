@@ -13,13 +13,13 @@ from . import canal, estilos, habla, medios, mezcla, montar
 from .comun import FORMATOS, FPS, Fallo, a_medias, acaba, aviso, carpeta, codigo_de, corre, di, dos, en_lista, escribe, ffmpeg, huella_archivo, lee, nombra, plana, sello, sitio, vale
 
 
-def _hecho(codigo: str) -> tuple[Path, dict]:
-    obra = sitio().obra(codigo)
-    l = lee(obra / "linea.json")
-    v = next((f for f in (obra / f"{codigo}.mp4", obra / f"{codigo}_rapido.mp4") if f.exists()), None)
-    if not l or not v:
+def hecho(codigo: str) -> Path:
+    """El vídeo ya hecho. Si se hizo en otro ordenador, aquí solo está el que se entregó."""
+    obra, fin = sitio().obra(codigo), sitio().publicar / carpeta(codigo).name / f"{codigo}.mp4"
+    v = next((f for f in (obra / f"{codigo}.mp4", obra / f"{codigo}_rapido.mp4") if f.exists() and (obra / "linea.json").exists()), fin if fin.exists() and al_dia(codigo) else None)
+    if not v:
         raise Fallo(dos(f"Primero hay que hacer el vídeo: vc montar {codigo}", f"Render the video first: vc montar {codigo}"))
-    return v, l
+    return v
 
 
 def otra_marca(video: str) -> bool:
@@ -63,7 +63,7 @@ def mejores(video: str, cuantos: int = 8) -> list[dict]:
     y con cara de algo."""
     codigo = codigo_de(video)
     c = montar.compone(codigo)
-    v, _ = _hecho(codigo)
+    v = hecho(codigo)
     H = 192 if FORMATOS[c["formato"]]["alto"] >= FORMATOS[c["formato"]]["ancho"] else 90
     W = round(H * FORMATOS[c["formato"]]["ancho"] / FORMATOS[c["formato"]]["alto"] / 2) * 2
     x = np.frombuffer(corre(["ffmpeg", "-v", "error", "-i", v, "-vf", f"fps=4,scale={W}:{H},format=gray", "-f", "rawvideo", "-"]).stdout, np.uint8).reshape(-1, H, W).astype(np.float32)
@@ -215,7 +215,7 @@ def audio(video: str) -> Path:
     d = sitio().publicar / carpeta(codigo).name
     v = d / f"{codigo}.mp4"
     if not v.exists():
-        v, _ = _hecho(codigo)
+        v = hecho(codigo)
     s = d / f"{codigo}.mp3"
     s.parent.mkdir(parents=True, exist_ok=True)
     tmp = a_medias(s)

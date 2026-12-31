@@ -31,7 +31,7 @@ export function inicio(hoja) {
   }
   const hora = new Date().getHours(), hola = hora < 6 ? T('Trabajando tarde', 'Up late') : hora < 13 ? T('Buenos días', 'Good morning') : hora < 21 ? T('Buenas tardes', 'Good afternoon') : T('Buenas noches', 'Good evening')
   const ideas_ = h('div', { hidden: true }), hueco = h('div', { hidden: true })
-  pagina(hoja, cabeza(T('¿Qué hacemos hoy?', 'What are we making today?'), `${hola}, ${estado.perfil.nombre}.`),
+  pagina(hoja, cabeza(T('¿Qué hacemos hoy?', 'What are we making today?'), `${hola}.`),
     h('div.puertas', PUERTAS().map(([k, t, s, i]) => h('button', { type: 'button', onclick: () => (location.hash = '#/nuevo/' + k) }, icono(i, 28), h('b', t), h('small', s)))),
     hueco, estado.problema && h('div.tarea', icono('aviso', 22), h('div', h('p', estado.problema))),
     estado.ia && !estado.ia.dentro && h('div.tarea', icono('ia', 22), h('div', h('b', T('Conecta la IA', 'Connect the AI')), h('p', T('Entra con tu cuenta de Claude para que edite sola. Sin ella puedes montar a mano.', 'Sign in with your Claude account so it can edit on its own. Without it you can edit by hand.'))), boton(T('Conectar', 'Connect'), sinIA, { clase: 'principal' })),

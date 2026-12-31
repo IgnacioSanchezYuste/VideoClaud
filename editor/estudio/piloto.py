@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 import datetime as dt
+import re
 import subprocess
 import threading
 import time
+from pathlib import Path
 
 from nucleo import canal, comun, redes
 from nucleo.comun import Fallo, ajustes_ordenador, dos, escribe, extension, lee, sitio
@@ -13,12 +15,29 @@ from . import tablero
 from .agente import SIN_VENTANA, sesion
 
 IGNORA = "# Los vídeos y lo que se puede volver a hacer no se suben\n.cache/\nvideos/*/clips/*\n!videos/*/clips/creditos.json\nexportar/\npublicar/**/*.mp4\nmusica/\n"
+CABE = 95 << 20  # GitHub no admite archivos de más de 100 MB
 
 
 # ---------------------------------------------------------------- copia de seguridad en un repositorio privado
 def git(*a, t: int = 180) -> tuple[int, str]:
     p = subprocess.run(["git", *a], cwd=sitio().raiz, capture_output=True, timeout=t, creationflags=SIN_VENTANA)
     return p.returncode, (p.stdout + p.stderr).decode("utf-8", "replace").strip()
+
+
+def sin_gigantes(raiz: Path) -> str | None:
+    """Con un solo archivo demasiado grande, GitHub rechaza la copia entera, esa y todas las que vengan: se queda fuera él, y se dice."""
+    def g(*a) -> str:
+        return subprocess.run(["git", *a], cwd=raiz, capture_output=True, creationflags=SIN_VENTANA).stdout.decode("utf-8", "replace").strip("\n")
+    fuera = [x for x in g("diff", "--cached", "--name-only", "--diff-filter=d", "-z").split("\0") if x and (raiz / x).is_file() and (raiz / x).stat().st_size > CABE]
+    if not fuera:
+        return None
+    g("reset", "-q", "--", *fuera)
+    aparte = raiz / g("rev-parse", "--git-path", "info/exclude")
+    aparte.parent.mkdir(exist_ok=True)
+    with aparte.open("a", encoding="utf-8") as f:
+        f.writelines("\n/" + re.sub(r"([\\*?\[\]!# ])", r"\\\1", x) for x in fuera if not g("ls-files", "--", ":(literal)" + x))
+    cual = ", ".join(x.rpartition("/")[2] for x in fuera)
+    return dos(f"{cual} pesa más de 100 MB y GitHub no lo admite: se queda solo en este ordenador. Lo demás está guardado.", f"{cual} is over 100 MB and GitHub won't take it: it stays on this computer only. Everything else is saved.")
 
 
 def copia() -> str | None:
@@ -36,6 +55,7 @@ def copia() -> str | None:
     if not (s.raiz / ".gitignore").exists():
         (s.raiz / ".gitignore").write_text(IGNORA, "utf-8")
     git("add", "-A")
+    dice = sin_gigantes(s.raiz)
     if git("diff", "--cached", "--quiet")[0]:
         quien = [] if git("config", "user.email")[0] == 0 else ["-c", "user.name=VideoClaud", "-c", "user.email=app@localhost"]
         git(*quien, "commit", "-m", f"Copia del {dt.datetime.now():%d/%m/%Y %H:%M}")
@@ -43,7 +63,7 @@ def copia() -> str | None:
         git("merge", "--abort")
         return dos("La copia tiene cambios de otro ordenador que chocan con los de este.", "The backup has changes from another computer that clash with this one.")
     n, sale = git("push", "-u", "origin", "HEAD:main")
-    return dos("No se ha podido subir la copia: ", "The backup could not be uploaded: ") + (sale.splitlines()[-1] if sale else "") if n else None
+    return dos("No se ha podido subir la copia: ", "The backup could not be uploaded: ") + (sale.splitlines()[-1] if sale else "") if n else dice
 
 
 class Piloto:

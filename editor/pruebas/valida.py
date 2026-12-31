@@ -5,6 +5,7 @@ Sin salida = todo bien."""
 import io
 import os
 import re
+import subprocess
 import sys
 import tempfile
 import threading
@@ -15,6 +16,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from nucleo import canal, comun, efectos, ejemplo, entrega, estilos, marcaweb, montar, musica, toques, voz  # noqa: E402
+from estudio import piloto  # noqa: E402
 from nucleo.comun import APP, lee  # noqa: E402
 
 
@@ -192,7 +194,29 @@ def de_su_web() -> list[str]:
     return sale
 
 
+def de_la_copia() -> list[str]:
+    """La copia en GitHub: con un archivo de más de 100 MB dentro lo rechaza todo. Se queda fuera él, se dice una vez y lo demás se guarda."""
+    with tempfile.TemporaryDirectory() as d:
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", d + "/nube"], check=True)
+        comun.usa(Path(d) / "taller", "prueba")
+        canal.abre_canal("prueba", nuevo=True)
+        antes, piloto.ajustes_ordenador = piloto.ajustes_ordenador, lambda: {"copia_prueba": d + "/nube"}
+        raiz, dicen = comun.sitio().raiz, []
+        try:
+            for i in range(4):  # la primera vez aún no hay nada guardado; el [2] se guarda cuando es pequeño, y luego crece
+                with (raiz / "marca" / f"grande [{min(i, 2)}] #1.bin").open("ab") as f:
+                    f.truncate(1 if i == 2 else 101 << 20)
+                (raiz / "marca" / f"nota {i}.txt").write_text(str(i), "utf-8")
+                dicen += [piloto.copia(), piloto.copia()]
+        finally:
+            piloto.ajustes_ordenador = antes
+        hay = subprocess.run(["git", "-c", "core.quotePath=false", "ls-tree", "-r", "--name-only", "main"], cwd=d + "/nube", capture_output=True, text=True).stdout
+        if [bool(x and "100 MB" in x) for x in dicen] != [True, False, True, False, False, False, True, True] or [x for x in ("nota 0", "nota 1", "nota 2", "nota 3", "grande [0]", "grande [1]", "grande [2]") if x in hay] != ["nota 0", "nota 1", "nota 2", "nota 3", "grande [2]"]:
+            return [f"la copia no se arregla con un archivo enorme: {dicen} {hay.split()}"]
+    return []
+
+
 if __name__ == "__main__":
-    f = fallos() + de_python_nuevo() + callado() + cortes() + a_medida() + de_ejemplo() + de_su_web()
+    f = fallos() + de_python_nuevo() + callado() + cortes() + a_medida() + de_ejemplo() + de_su_web() + de_la_copia()
     print("\n".join(f))
     sys.exit(bool(f))

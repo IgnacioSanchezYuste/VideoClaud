@@ -17,7 +17,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from . import canal, entrega
+from . import canal, entrega, medios
 from .comun import Fallo, ajustes_ordenador, carpeta, codigo_de, di, dos, escribe, huella, lee, nombra, sitio
 
 API = os.environ.get("VC_ZERNIO") or "https://zernio.com/api"
@@ -191,6 +191,12 @@ def repasa(codigo: str, post: dict | None = None) -> dict:
 
 
 # ---------------------------------------------------------------- números
+def _dura(video: str | None) -> float:
+    """Lo que dura el vídeo que se publicó, aunque se hiciera en otro ordenador."""
+    f = next(sitio().publicar.glob(f"{video}*/{video}.mp4"), None) if video else None
+    return medios.datos(f)["dura"] if f and medios.sirve(f) else 0.0
+
+
 def _fila(a: dict, dura: float) -> dict:
     n = lambda k: a.get(k) or 0
     f = {"visitas": n("views") or n("impressions"), "me_gusta": n("likes"), "comentarios": n("comments"), "compartidos": n("shares"), "guardados": n("saves")}
@@ -233,10 +239,7 @@ def numeros() -> dict:
         pagina += 1
     filas = []
     for x in salen.values():
-        dura = 0.0
-        if x["video"]:
-            dura = (lee(sitio().obra(x["video"]) / "linea.json") or {}).get("total") or 0.0
-        filas.append({k: x[k] for k in ("video", "red", "url", "publicado", "titulo")} | _fila(x["a"], dura))
+        filas.append({k: x[k] for k in ("video", "red", "url", "publicado", "titulo")} | _fila(x["a"], _dura(x["video"])))
     escribe(_ahora(), {"cuando": ahora().isoformat(timespec="seconds"), "filas": sorted(filas, key=lambda f: f["publicado"] or "", reverse=True)})
     nuevos = [f for f in filas if f["video"] and f["publicado"] and _al_csv(f)]
     return {"filas": len(filas), "apuntadas": len(nuevos)}
