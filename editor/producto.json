@@ -1,19 +1,19 @@
 {
  "nombre": "VideoClaud",
- "version": "1.1.3",
+ "version": "1.1.4",
  "repo": "IgnacioSanchezYuste/VideoClaud",
  "novedades": {
   "es": [
-   "A nadie se le corta la cabeza y la letra no tapa el producto",
-      "El carrusel sale solo: tus fotos, tus datos, tus frases y lo que pides al final",
+   "A nadie se le corta la cabeza, y el producto sale entero y sin parpadeos",
+   "El carrusel sale solo: tus fotos, tus datos, tus frases y lo que pides al final",
    "El final dice lo que tú quieras, grande y sin tapar el producto",
    "Vídeos que se entienden a la primera: menos zoom y menos efectos",
    "Portadas con el título por detrás de la cabeza",
    "De un vídeo largo salen varios cortos"
   ],
   "en": [
-   "No more cropped heads, and text stays off the product",
-      "Carousels make themselves: your photos, facts, quotes and your ask",
+   "No more cropped heads, and products stay whole and flicker-free",
+   "Carousels make themselves: your photos, facts, quotes and your ask",
    "The ending says what you want, big and clear of the product",
    "Videos that make sense right away: less zoom, fewer effects",
    "Covers with the title behind the head",

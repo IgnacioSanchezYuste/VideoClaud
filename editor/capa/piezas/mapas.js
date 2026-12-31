@@ -147,10 +147,23 @@ export default {
       const der = (e.deriva ?? 1) * t; return { ce: [a.ce[0] + (der * 0.8 * R.w * 0.42) / a.s, a.ce[1]], s: a.s * (1 + 0.006 * der) }
     }
     const cabeza = (r, k) => { const l = r.largo.at(-1) * k; let i = r.largo.findIndex((x) => x >= l); if (i < 1) i = 1; const q = (l - r.largo[i - 1]) / (r.largo[i] - r.largo[i - 1] || 1), a = r.pts[i - 1], b = r.pts[i]; return { i, ll: geoInterpolate(a, b)(q) } }
+    const plano_ = (cam, ver) => (plana ? geoMercator().rotate([-cam.ce[0], 0]).translate([cx, cy + (geoMercator().scale(cam.s).translate([0, 0])([0, cam.ce[1]])[1]) * -1]) : geoOrthographic().rotate([-cam.ce[0], -cam.ce[1]]).clipAngle(ver).translate([cx, cy])).scale(cam.s)
+    // De qué lado del punto va un letrero: donde quepa entero. El mapa se mueve, así que se mira el plano entero para que cambie lo menos posible
+    const lados = (l) => {
+      const an = l.q.lastChild.offsetWidth + 34 + 16, xs = [], cabe = (x, iz) => (iz ? x > an : x < R.w - an), r = []
+      for (let t = l.en; t < e.dura + 0.1; t += 0.1) xs.push([t, plano_(camara(t), 90)(l.ll)?.[0] ?? cx])
+      for (let i = 0; i < xs.length;) {
+        const hasta = (iz) => { let j = i; while (j < xs.length && cabe(xs[j][1], iz)) j++; return j }, a = hasta(false), b = hasta(true)
+        const iz = a === b ? xs[i][1] > R.w * 0.6 : b > a
+        if (r.at(-1)?.[1] !== iz) r.push([xs[Math.max(0, i - 1)][0], iz])
+        i = Math.max(a, b, i + 1)
+      }
+      return r
+    }
 
     const pinta = (t) => {
       const cam = camara(t), f = ctx.fin(t, { ...e, queda: e.enPlano || e.queda }), esfera = !plana, s = cam.s, ver = plana ? 180 : Math.min(90, (Math.asin(Math.min(1, Math.hypot(R.w, R.h) * 0.62 / s)) / RAD) * 1.04)
-      const pr = (plana ? geoMercator().rotate([-cam.ce[0], 0]).translate([cx, cy + (geoMercator().scale(s).translate([0, 0])([0, cam.ce[1]])[1]) * -1]) : geoOrthographic().rotate([-cam.ce[0], -cam.ce[1]]).clipAngle(ver < 90 ? ver : 90).translate([cx, cy])).scale(s).precision(s > 3000 ? 0.7 : 0.4).clipExtent([[-60, -60], [R.w + 60, R.h + 60]])
+      const pr = plano_(cam, ver < 90 ? ver : 90).precision(s > 3000 ? 0.7 : 0.4).clipExtent([[-60, -60], [R.w + 60, R.h + 60]])
       const ra = ver * RAD, ve = (x) => plana || geoDistance(x.c, cam.ce) < ra + x.r, D = s > R.w * 2.4 ? fino : base
       const via = (xs) => { const p = new Path2D(), q = geoPath(pr, p); for (const x of xs) q(x.g ?? x); return p }
       g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.lineJoin = g.lineCap = 'round'; g.clearRect(0, 0, R.w, R.h)
@@ -201,7 +214,8 @@ export default {
         if (!p) continue
         if (l.centro) { l.ancho ??= l.q.offsetWidth; const sitio_ = lim((l.r * 1.5 * s) / l.ancho - 1, 0, 0.25) * 4; l.q.style.opacity = lim(k * 3) * sitio_ } // si no cabe en el país, no se pone
         if (l.centro) l.q.style.transform = `translate(${pon(p[0], 1)}px,${pon(p[1], 1)}px) translate(-50%,-50%) scale(${pon(0.8 + 0.2 * k, 3)})`
-        else { const la = l.p.lado, iz = la ? la === 'izq' : p[0] > R.w * 0.6 && !l.baja; l.q.classList.toggle('izq', iz); if (l.baja || la === 'abajo' || la === 'arriba') { l.q.classList.add(la === 'arriba' ? 'arr' : 'aba'); l.ancho ??= l.q.lastChild.offsetWidth; l.q.lastChild.style.marginLeft = pon(lim(-l.ancho / 2, 24 - p[0], R.w - 24 - l.ancho - p[0]), 1) + 'px' } l.q.style.transform = `translate(${pon(p[0], 1)}px,${pon(p[1], 1)}px)`; l.q.firstChild.style.transform = `scale(${pon(k, 3)})`; l.q.lastChild.style.transform = `translateX(${pon((1 - lim(k)) * (iz ? 24 : -24), 1)}px)` }
+        else if (l.p.tipo === 'etiqueta') { l.q.style.transform = `translate(${pon(p[0], 1)}px,${pon(p[1], 1)}px)`; l.q.lastChild.style.transform = 'translate(-50%,-50%)' }
+        else { const la = l.p.lado; l.lados ??= la || l.baja ? [[0, la === 'izq']] : lados(l); const iz = (l.lados.findLast((x) => x[0] <= t + 0.01) || l.lados[0])[1], cambia = Math.min(1, ...l.lados.slice(1).map((x) => Math.abs(t - x[0]) / 0.12)); l.q.lastChild.style.opacity = pon(cambia); l.q.classList.toggle('izq', iz); if (l.baja || la === 'abajo' || la === 'arriba') { l.q.classList.add(la === 'arriba' ? 'arr' : 'aba'); l.ancho ??= l.q.lastChild.offsetWidth; l.q.lastChild.style.marginLeft = pon(lim(-l.ancho / 2, 24 - p[0], R.w - 24 - l.ancho - p[0]), 1) + 'px' } l.q.style.transform = `translate(${pon(p[0], 1)}px,${pon(p[1], 1)}px)`; l.q.firstChild.style.transform = `scale(${pon(k, 3)})`; l.q.lastChild.style.transform = `translateX(${pon((1 - lim(k)) * (iz ? 24 : -24), 1)}px)` }
       }
       n.style.opacity = f
       return pon(t, 3) + pon(f)

@@ -521,7 +521,7 @@ def dicho(planos: list[dict], voces: list[dict], dichos: list[dict]) -> list[dic
     for i, x in enumerate(voces):
         for w in x.get("palabras") or transcribe(x["ruta"]):
             if x["de"] - 0.02 <= w["en"] <= x["a"]:
-                ws.append({"t": w["t"], "en": x["en"] + w["en"] - x["de"], "fin": x["en"] + w["fin"] - x["de"], "de": ("v", i), **{k: w[k] for k in ("suena", "duda") if k in w}})
+                ws.append({"t": w["t"], "en": x["en"] + w["en"] - x["de"], "fin": x["en"] + w["fin"] - x["de"], "de": ("v", i), **{k: w[k] for k in ("suena", "duda", "mudo") if k in w}})
     for i, d in enumerate(dichos):
         ws += [dict(w, de=("d", i), **({"raro": True} if d.get("raro") else {})) for w in d["palabras"]]  # `raro`: un idioma inventado, que no se puede entender
     return sorted(ws, key=lambda w: w["en"])
@@ -569,7 +569,7 @@ def subtitulos(m: dict, planos: list[dict], ws: list[dict], voces: list[dict], d
                 ws = [*ws[:i], *(dict(w, clave=True) for w in ws[i:i + len(busco)]), *ws[i + len(busco):]]
     for w in ws:
         origen = por[w["de"][0]][w["de"][1]]
-        if origen.get("subtitulos" if w["de"][0] == "p" else "subtitulo", True) is False:
+        if w.get("mudo") or origen.get("subtitulos" if w["de"][0] == "p" else "subtitulo", True) is False:
             continue
         quien = de_quien(w["de"][0], origen, w)
         k = (w["de"][0] if enteras else w["de"], quien)  # la frase entera no se parte porque cambie el plano
@@ -777,6 +777,7 @@ def compone(video: str, m: dict | None = None, formato: str | None = None) -> di
     # las voces pueden estar puestas con «al_decir» de otra: por eso las piezas van al final
     usados: list[Path] = []
     insertos: list[dict] = []
+    _sigue_el_producto(planos)
     # Cada pieza recuerda dónde está escrita (`o`): así el Estudio cambia la que es
     sueltas = [dict(e, o=[-1, j]) for j, e in enumerate(m.get("elementos", []))] + [dict(e, plano=p["n"], o=[p["n"] - 1, j]) for p in planos for j, e in enumerate(p.get("piezas", []))]
     # Lo que el estilo lleva todo el rato (bandas de cine, visor…), salvo que se diga que no: "estilo": {"id": "cine", "siempre": false}
@@ -788,10 +789,6 @@ def compone(video: str, m: dict | None = None, formato: str | None = None) -> di
         e = _interior(situa(e, planos, total, ws), ws)
         if e["dura"] > 0:
             elementos.append(_archivos(e, codigo, usados, insertos, (e["en"], e["dura"])))
-    for a, p in zip(planos, planos[1:]):
-        x, y = a.get("escena") or {}, p.get("escena") or {}
-        if x.get("tipo") == y.get("tipo") == "producto3d" and x.get("modelo") == y.get("modelo"):
-            p["escena"] = {"ya": True, **y}  # el mismo producto desde otra cámara: ya está ahí, no vuelve a entrar
     for p, sig in zip(planos, [*planos[1:], {}]):
         if "escena" in p:
             valida(p["escena"], f"Plano {p['n']}", propias)
@@ -806,6 +803,30 @@ def compone(video: str, m: dict | None = None, formato: str | None = None) -> di
     _compuestos(c)
     c["sonidos"] = mezcla.sonidos(c)
     return c
+
+
+def _sigue_el_producto(planos: list[dict]) -> None:
+    """El mismo producto en 3D en dos planos seguidos, ya llene la pantalla o acompañe a un dato: está ahí, así que ni se apaga ni vuelve a entrar."""
+    def suyo(p: dict, empieza: bool) -> tuple | None:
+        xs = [(k, e) for k, e in enumerate([p.get("escena") or {}, *p.get("piezas", [])], -1) if e.get("tipo") == "producto3d"]
+        if len(xs) != 1:  # varios a la vez son otra cosa: una gama, una comparación
+            return None
+        k, e = xs[0]
+        en = e.get("en", 0)
+        entero = en < 0.15 and "al_decir" not in e if empieza else "hasta_decir" not in e and ("dura" not in e or en + e["dura"] > p["fin"] - p["en"] - 0.1)
+        return (k, e) if k < 0 or entero else None
+
+    def pon(p: dict, k: int, **mas) -> None:
+        if k < 0:
+            p["escena"] = {**mas, **p["escena"]}
+        else:
+            p["piezas"] = [{**mas, **e} if j == k else e for j, e in enumerate(p["piezas"])]
+
+    for a, p in zip(planos, planos[1:]):
+        x, y = suyo(a, False), suyo(p, True)
+        if x and y and x[1].get("modelo") == y[1].get("modelo"):
+            pon(a, x[0], queda=True)
+            pon(p, y[0], ya=True)
 
 
 def _franjas(planos: list[dict]) -> None:

@@ -108,6 +108,12 @@ export default {
       lapiz.clearRect(0, 0, pw, ph); lapiz.drawImage(lz, 0, lz.height - ph, pw, ph, 0, 0, pw, ph)
       return i + pon(q, 3)
     }
+    const camara = (t) => {
+      const x = parada(ps, t, ['gira', 'sube', 'zoom', 'mira']), en = e.ya ? 1 : ctx.entra(t, 0, 0.6), a = ((x.gira + vel * t + (1 - Math.min(1, en)) * -110) * Math.PI) / 180, b = (x.sube * Math.PI) / 180, d = lejos / x.zoom
+      raiz.position.y = (e.flota ? Math.sin(t * 1.6) * 0.035 + 0.12 : 0) + (1 - en) * -0.25; raiz.rotation.y = a
+      const m = new THREE.Vector3(...x.mira).applyAxisAngle(new THREE.Vector3(0, 1, 0), a); cam.position.set(0, Math.sin(b) * d, Math.cos(b) * d).add(m); cam.lookAt(m); cam.setViewOffset(R.w, R.h, R.w * dx, R.h * alto, R.w, R.h); cam.updateMatrixWorld()
+      return en
+    }
     // Los puntos van de -1 a 1 en cada eje de la caja del modelo: [derecha, arriba, delante]
     const lapas = (e.puntos || []).map((p) => { const q = lapa(p, ctx); n.append(q.n); const [x, y, z] = p.donde || [0, 0, 1]; return { q, p, v: new THREE.Vector3((x * T.x) / 2, (y * T.y) / 2, (z * T.z) / 2) } })
     return {
@@ -128,10 +134,18 @@ export default {
         const suelo = 0.5 - alto + Math.max(...alturas.filter(([, , z]) => z < 1.2).map(([m, q, z]) => m / (tan * (lejos / z - q)) / 2), -1)
         if (sub && e.alto === undefined && suelo > sub - 0.01 && sub - g - Math.max(y0, 0.1) > 0.2) coloca(x0, Math.max(y0, 0.1), x1, sub - g)
       },
+      /** Si se sale de la pantalla casi todo el rato. De cerca vale para señalar algo (`puntos`) o mirar una parte (`mira3d`): si no, parece un fallo. */
+      cortado() {
+        if (e.puntos?.length || e.mira3d || e.pasos?.some((p) => p.mira)) return false
+        const vs = [], q = new THREE.Vector3(); g.traverse((o) => { const p = o.isMesh && o.geometry.attributes.position; if (p) for (let i = 0; i < p.count; i += Math.ceil(p.count / 200)) vs.push([o, p, i]) })
+        return [0.2, 0.35, 0.5, 0.65, 0.8, 0.95].filter((r) => {
+          camara(r * e.dura); raiz.updateMatrixWorld(true); let lados = 0, alto_ = 0
+          for (const [o, p, i] of vs) { q.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld).project(cam); lados += Math.abs(q.x) > 1; alto_ += Math.abs(q.y) > 1 }
+          return lados > vs.length * 0.03 || alto_ > vs.length * 0.15
+        }).length > 3
+      },
       pinta(t) {
-        const fi = ctx.fin(t, { ...e, queda: e.enPlano || e.queda }), x = parada(ps, t, ['gira', 'sube', 'zoom', 'mira']), en = e.ya ? 1 : ctx.entra(t, 0, 0.6), a = ((x.gira + vel * t + (1 - Math.min(1, en)) * -110) * Math.PI) / 180, b = (x.sube * Math.PI) / 180, d = lejos / x.zoom
-        raiz.position.y = (e.flota ? Math.sin(t * 1.6) * 0.035 + 0.12 : 0) + (1 - en) * -0.25; raiz.rotation.y = a
-        const m = new THREE.Vector3(...x.mira).applyAxisAngle(new THREE.Vector3(0, 1, 0), a); cam.position.set(0, Math.sin(b) * d, Math.cos(b) * d).add(m); cam.lookAt(m); cam.setViewOffset(R.w, R.h, R.w * dx, R.h * alto, R.w, R.h); cam.updateMatrixWorld(); const color = dibuja(t)
+        const fi = ctx.fin(t, { ...e, queda: e.enPlano || e.queda }), en = camara(t), color = dibuja(t)
         c.style.opacity = Math.min(fi, lim(en * 2.5))
         for (const { q, p, v } of lapas) { // las etiquetas siguen al punto del modelo
           const w = eje.localToWorld(v.clone()).project(cam), kk = ctx.entra(t - (p.en ?? 0.6)), sal = p.hasta !== undefined ? 1 - rampa(t, p.hasta - 0.2, p.hasta) : 1

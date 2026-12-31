@@ -109,6 +109,25 @@ def main() -> int:
                 (ys, xs), hay = np.where(np.abs(x - letra).sum(2) > 150), np.abs(x - cosa).sum(2) > 150
                 pisa.append(float(hay[ys.min() : ys.max() + 1, xs.min() : xs.max() + 1].sum() / hay.sum()) if len(ys) > 2000 and hay.mean() > 0.02 else 1.0)
             di(len(m["planos"]) == 4 and max(pisa) < 0.02 and ultimo["fin"] - ultimo["en"] > 2.7, f"solo con un modelo en 3D sale un vídeo, y en {forma} ni el título ni el final pisan el producto en {estilo} ({', '.join(f'{x:.1%}' for x in pisa)}) y da tiempo a leerlos")
+        # Con la cámara encima, un producto cortado parece un fallo: se avisa. Si se señala una parte, es a propósito
+        dicen, antes = [], montar.aviso
+        montar.aviso = dicen.append
+        for mas in ({}, {"zoom": 4}, {"zoom": 4, "puntos": [{"t": "Un giro", "donde": [0, 0.8, 0]}]}):
+            dicen.append("·")
+            montar.foto(q, [0.5], 540, m | {"planos": [{"escena": {"tipo": "producto3d", "modelo": "botella.glb", **mas}, "dura": 1.5}]})
+        montar.aviso = antes
+        di("".join("x" if "cortado" in x else x for x in dicen if x == "·" or "cortado" in x) == "··x·", "avisa si el producto sale cortado, y se calla si se está señalando algo")
+        # El mismo producto en planos seguidos, solo y luego junto a un dato: no puede apagarse y volver a entrar, que parece un parpadeo
+        cosa = {"tipo": "producto3d", "modelo": "botella.glb", "variante": {"todo": "#00ff00"}}
+        planos = [{"escena": cosa, "dura": 1}, {"escena": {"tipo": "dato", "valor": 24, "pos": 300}, "piezas": [{**cosa, "alto": -0.2}], "dura": 1}, {"escena": cosa, "dura": 1}]
+        fotos = [np.asarray(Image.open(f).convert("RGB")).astype(float) for f in montar.foto(q, [0.97, 1.0, 1.97, 2.0], 270, m | {"planos": planos})]
+        verde = [float(((x[..., 1] > 90) & (x[..., 1] > x[..., 0] * 1.6)).mean()) for x in fotos]
+        di(min(verde) > 0.02, f"el mismo producto en planos seguidos no parpadea en los cortes ({', '.join(f'{x:.1%}' for x in verde)})")
+        # Un mapa que se mueve: el letrero de un sitio cambia de lado antes de que lo corte el borde. Su placa es lo único blanco del todo
+        planos = [{"escena": {"tipo": "mapa", "vista": [-64, -50, 28], "puntos": [{"lugar": [-70.9, -53.5], "t": "Estrecho de Magallanes", "en": 0}], "vuela": 0.3, "mueve": 1.4, "hasta": [-112, -38, 60]}, "dura": 2}]
+        fotos = [np.asarray(Image.open(f).convert("RGB")).min(2) > 247 for f in montar.foto(q, [i / 10 for i in range(3, 19)], 540, {"estilo": "atlas", "formato": "9:16", "planos": planos})]
+        borde, hay = max(float(x[:, [1, 2, -3, -2]].any(1).sum()) for x in fotos), min(float(x.sum()) for x in fotos if x.sum() > 900)
+        di(borde == 0 and sum(x.sum() > 900 for x in fotos) >= 12, f"en un mapa que se mueve, el letrero sale entero ({borde:.0f} px en el borde, {sum(x.sum() > 900 for x in fotos)} de {len(fotos)} fotogramas con él, {hay:.0f} px)")
         return mal
     finally:
         shutil.rmtree(base, ignore_errors=True)

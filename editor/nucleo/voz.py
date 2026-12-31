@@ -428,5 +428,10 @@ def prepara(codigo: str, m: dict, por_defecto: str | None = None) -> dict:
 
 
 def coloca(m: dict, planos: list[dict]) -> list[dict]:
-    """Los trozos de narración con su segundo en el vídeo."""
-    return [{k: v for k, v in t.items() if k not in ("plano", "dentro")} | {"en": planos[t["plano"]]["en"] + t["dentro"]} for t in m.get("_narracion", [])]
+    """Los trozos de narración con su segundo en el vídeo. Lo que se dice en un plano con «subtitulos: false» va `mudo`: se oye y no se lee."""
+    salen, callan = [], [(p["en"], p["fin"]) for p in planos if p.get("subtitulos") is False]
+    for t in m.get("_narracion", []):
+        en = planos[t["plano"]]["en"] + t["dentro"]
+        ws = [w | {"mudo": True} if any(a <= en - t["de"] + (w["en"] + w["fin"]) / 2 < b for a, b in callan) else w for w in t["palabras"]]
+        salen.append({k: v for k, v in t.items() if k not in ("plano", "dentro")} | {"en": en, "palabras": ws})
+    return salen

@@ -1,5 +1,5 @@
-"""Comprueba que todo lo que nombran los estilos existe (sonidos, música, voz, transiciones, fondos) y que el código vale
-para Python 3.10, el más viejo con el que se instala. Sin salida = todo bien."""
+"""Comprueba que todo lo que nombran los estilos existe (sonidos, música, voz, transiciones, fondos), que el código vale para
+Python 3.10, el más viejo con el que se instala, y que un plano sin subtítulos no los lleva. Sin salida = todo bien."""
 import io
 import sys
 import token
@@ -52,7 +52,18 @@ def fallos() -> list[str]:
     return sale
 
 
+def callado() -> list[str]:
+    """Lo que se narra en un plano con «subtitulos: false» se oye y no se lee, aunque la frase siga en el siguiente."""
+    planos = [{"n": 1, "en": 0, "fin": 2, "subtitulos": False}, {"n": 2, "en": 2, "fin": 4}]
+    palabras = [{"t": t, "en": 1 + i, "fin": 1.8 + i} for i, t in enumerate(("uno", "dos", "tres", "cuatro"))]
+    m = {"_narracion": [{"plano": 0, "dentro": 0, "de": 1, "a": 5, "palabras": palabras}]}
+    voces = voz.coloca(m, planos)
+    ws = montar.dicho([], voces, [])
+    lee_ = " ".join(w["t"] for g in montar.subtitulos(m, planos, ws, voces, [], estilos.resuelve({"id": "atlas"}, {})) for w in g["palabras"])
+    return [] if len(ws) == 4 and lee_ == "tres cuatro" else [f"subtítulos: con «false» en el primer plano se lee «{lee_}» y debía leerse «tres cuatro»"]
+
+
 if __name__ == "__main__":
-    f = fallos() + de_python_nuevo()
+    f = fallos() + de_python_nuevo() + callado()
     print("\n".join(f))
     sys.exit(bool(f))

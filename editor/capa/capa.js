@@ -645,6 +645,7 @@ window.preparar = async (datos, video) => {
   window.fuera = {}; window.avisos = {}; window.letra = {}
   for (const [k, t] of Object.entries(sinLeer)) window.avisos[`la persona tapa ${k} y no se lee`] = t
   for (const [t, , k] of callan) window.avisos[`${k} no deja sitio a los subtítulos y mientras sale no se ven`] = t
+  for (const [v, en] of [...planos.map((p) => [p.vivo, p.en]), ...vivos.map((v) => [v, v.e.en])]) if (v?.cortado?.()) window.avisos[`el producto sale cortado en el plano ${(planos.find((p) => en < p.en + p.nf / fps - 0.01) || planos.at(-1)).n}: baja su «zoom», o señala lo que quieras enseñar de cerca con «puntos»`] = pon(en)
   const esc = ancho / W
   const caja = (n) => { const r = n.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map((v) => v / esc) }
   const TEXTO = '.pa, .le, .linea, .sub .w, .tx, .cta, .url, .dice, .cifra, .que'
