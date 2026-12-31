@@ -110,6 +110,23 @@ def a_medida() -> list[str]:
             mal.append("a medida: la vista previa no vuelve a pedir una animación que ha cambiado")
         if not comun.vale(comun.sello(m), m, v):
             mal.append("a medida: un vídeo entregado con una versión anterior deja de valer")
+        # Con voz de IA, o cortado al ritmo de la música, las duraciones se calculan al montar: el vídeo recién hecho tiene que contar como al día
+        habla, voz.habla = voz.habla, lambda *a, **k: {"ruta": suya, "dura": 1.0, "palabras": [{"t": "Hola", "en": 0.1, "fin": 0.6}]}
+        for que, plano in (("con voz de IA", {"narra": "Hola."}), ("cortado al ritmo", {"pulsos": 2}), ("normal", {"dura": 2})):
+            m = {"estilo": "charla", "planos": [{"escena": {"tipo": "fondo"}, **plano}, {"escena": {"tipo": "fondo"}, "entra": "fuerte", **plano}]}
+            comun.escribe(comun.carpeta(v) / "montaje.json", m)
+            if not comun.vale(montar.compone(v)["sello"], m, v):
+                mal.append(f"al día: un vídeo {que} recién hecho cuenta como anticuado")
+        voz.habla = habla
+        # Y si cambias un clip por otro con el mismo nombre, se entera
+        foto, obra, m = comun.carpeta(v) / "clips/uno.jpg", comun.sitio().obra(v), {"estilo": "charla", "planos": [{"imagen": "uno.jpg", "dura": 2}]}
+        foto.parent.mkdir(exist_ok=True), obra.mkdir(parents=True, exist_ok=True), foto.write_bytes(b"x" * 10), comun.escribe(comun.carpeta(v) / "montaje.json", m), (obra / f"{v}.mp4").write_bytes(b"x")
+        comun.escribe(obra / "linea.json", {"de": comun.sello(m, v)}), comun.escribe(obra / "final.json", {"de": comun.sello(m, v), "marca": montar.sello_marca(m), "pesan": comun.pesan(m, v)})
+        antes = montar.fresco(v)
+        foto.write_bytes(b"x" * 20)
+        if not antes or montar.fresco(v):
+            mal.append(f"al día: {'no se entera de que un clip es otro' if antes else 'un vídeo recién hecho cuenta como anticuado'}")
+        foto.unlink(), (obra / f"{v}.mp4").unlink()
         # Y si cambias algo de tu marca que sale en un vídeo ya hecho, se te ofrece hacerlo de nuevo; si no sale, no
         for estilo, piezas, cambios, bien in (("cine", [], {"color": "#ff0000"}, False), ({"id": "cine", "color_marca": True}, [], {"color": "#00aa55"}, True), ("charla", [], {"web": "una.es"}, False), ("charla", [{"tipo": "marca_agua"}], {"web": "otra.es"}, True)):
             m = {"estilo": estilo, "planos": [{"escena": {"tipo": "fondo"}, "dura": 2, "piezas": piezas}]}

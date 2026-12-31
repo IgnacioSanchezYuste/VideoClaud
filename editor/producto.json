@@ -1,23 +1,23 @@
 {
   "nombre": "VideoClaud",
-  "version": "1.1.9",
+  "version": "1.2.0",
   "repo": "IgnacioSanchezYuste/VideoClaud",
   "novedades": {
     "es": [
+      "Los vídeos con voz se revisan y se entregan en segundos: ya no se rehacen enteros sin necesidad",
       "Personas recortadas con tijera: el fondo se quita solo y nadie sale medio transparente",
       "Fotos de archivo históricas: si una web no deja bajar una, espera o busca otra copia él solo",
       "Si cambias tu marca, te ofrece rehacer los vídeos en los que sale",
       "El producto en 3D se aparta solo de la letra, y dos textos nunca se pisan",
-      "Vídeos que se entienden a la primera: menos zoom y menos efectos",
-      "Portadas con el título por detrás de la cabeza"
+      "Vídeos que se entienden a la primera: menos zoom y menos efectos"
     ],
     "en": [
+      "Narrated videos are checked and delivered in seconds: they're no longer remade for no reason",
       "Scissor cut-outs of people: the background goes away on its own and nobody ends up half see-through",
       "Historical archive photos: if a site won't let one go, it waits or finds another copy on its own",
       "Change your brand and it offers to remake the videos that show it",
       "3D products move out of the way of text, and two texts never overlap",
-      "Videos that make sense right away: less zoom, fewer effects",
-      "Covers with the title behind the head"
+      "Videos that make sense right away: less zoom, fewer effects"
     ]
   }
 }

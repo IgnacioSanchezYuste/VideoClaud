@@ -229,9 +229,8 @@ def paquete(video: str, avance=lambda x, que: None) -> Path:
     """La carpeta para un editor profesional: imagen limpia ya cortada y con color, los gráficos en un vídeo transparente, cada
     pista de sonido por separado, los subtítulos y la línea de tiempo en XML con los cortes en su sitio."""
     codigo = codigo_de(video)
-    m = lee(carpeta(codigo) / "montaje.json")
     obra = sitio().obra(codigo)
-    if not vale(lee(obra / "final.json", {}).get("de"), m, codigo) or otra_marca(codigo) or not (obra / "base.mp4").exists():
+    if not montar.fresco(codigo) or not (obra / "base.mp4").exists():
         montar.monta(codigo, avance=lambda x, que: avance(x * 0.7, que))
     c = montar.compone(codigo)
     F = FORMATOS[c["formato"]]
@@ -371,7 +370,7 @@ def entrega(video: str, formatos: list[str] | None = None, avance=lambda x, que:
     codigo, d, s = codigo_de(video), carpeta(video), sitio()
     m = lee(d / "montaje.json")
     de, obra = sello(m, codigo), s.obra(codigo)
-    if not vale(lee(obra / "final.json", {}).get("de"), m, codigo) or otra_marca(codigo) or not (obra / f"{codigo}.mp4").exists():
+    if not montar.fresco(codigo):
         montar.monta(codigo, avance=lambda x, que: avance(x * 0.6, que))
     avance(0.62, "revisa")
     r = revisa(codigo)

@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 
 from . import canal, claridad, espectador, estilos, habla, medios, montar, sonido
-from .comun import FORMATOS, Fallo, abrevia, carpeta, codigo_de, corre, di, dos, escribe, lee, nombra, sello, sitio, vale
+from .comun import FORMATOS, Fallo, abrevia, carpeta, codigo_de, corre, di, dos, escribe, lee, nombra, sello, sitio
 from .montar import PARTEN, dudosas
 from .vistas import hoja_revision
 
@@ -115,8 +115,8 @@ def revisa(video: str, rapido: bool = False, fuera: bool | None = None, avance=l
         rapido, v = True, obra / f"{codigo}_rapido.mp4"
     if not v.exists() or not (obra / "linea.json").exists():
         raise Fallo(dos(f"Primero hay que hacer el vídeo: vc montar {codigo}", f"Render the video first: vc montar {codigo}"))
-    if not all(vale(lee(obra / x, {}).get("de"), m, codigo) for x in ("rapido.json" if rapido else "final.json", "linea.json")):  # revisar uno viejo solo confunde
-        di(dos("El montaje ha cambiado desde la última vez: primero hago el vídeo.", "The edit has changed since last time: rendering the video first."))
+    if not montar.fresco(codigo, rapido):  # revisar uno viejo solo confunde
+        di(dos("Algo ha cambiado desde la última vez: primero hago el vídeo.", "Something has changed since last time: rendering the video first."))
         montar.monta(codigo, rapido, avance=avance)
     l = lee(obra / "linea.json")
     l["publicacion"] = lee(carpeta(codigo) / "publicacion.json", {})
@@ -184,7 +184,8 @@ def revisa(video: str, rapido: bool = False, fuera: bool | None = None, avance=l
             quizas(f"de {a:.1f} a {b:.1f} s la pantalla no cambia: si lo que se dice no lo sostiene solo, acórtalo o enseña eso de lo que se habla. No lo tapes con un zoom", f"the screen doesn't change from {a:.1f} to {b:.1f} s: if the words can't carry it, shorten them or show what they're about. Don't hide it with a zoom", a)
     ws = l.get("dicho", [])
     for a, b in zip(ws, ws[1:]):
-        if b["en"] - a["fin"] > 1.3 and not any(a["fin"] - 0.2 < e["en"] < b["en"] for e in [*salen, *(g for g in l["subtitulos"] if b["en"] - g["en"] > 0.4)]):
+        dibujo = any(p.get("clase") == "escena" and p["en"] <= a["fin"] + 0.2 and p["fin"] > a["fin"] + 1 for p in planos)  # una escena dibujada sigue contando
+        if b["en"] - a["fin"] > (2.4 if dibujo else 1.3) and not any(a["fin"] - 0.2 < e["en"] < b["en"] for e in [*salen, *(g for g in l["subtitulos"] if b["en"] - g["en"] > 0.4)]):
             quizas(f"hueco de {b['en'] - a['fin']:.1f} s sin que nadie hable ni salga nada", f"{b['en'] - a['fin']:.1f} s gap with no speech and nothing on screen", a["fin"])
     encuadre = lambda p: p.get("encuadre") or {}
     for a, b in zip(planos, planos[1:]):
@@ -221,7 +222,7 @@ def revisa(video: str, rapido: bool = False, fuera: bool | None = None, avance=l
         t = " ".join(str(e.get(k) or "") for k in ("sobre", "texto", "sub", "titulo")).strip()
         if t and e["tipo"] != "documento" and len(t) / max(0.1, e["dura"]) > 26:
             quizas(f"no da tiempo a leer «{abrevia(t, 44)}» en {e['dura']:.1f} s", f"no time to read “{abrevia(t, 44)}” in {e['dura']:.1f} s", e["en"])
-    tipos = [e["tipo"] for e in sorted(salen, key=lambda e: e["en"]) if e["tipo"] not in RAPIDAS] + []
+    tipos = [t for _, t in sorted([(e["en"], e["tipo"]) for e in salen if e["tipo"] not in RAPIDAS] + [(p["en"], (p.get("escena") or {}).get("tipo") or "escena") for p in planos if p.get("clase") == "escena"])]
     seguidas = max((len(x[0]) for x in re.finditer(r"(\S+ )\1{2,}", " ".join(tipos) + " ")), default=0)
     if len(tipos) >= 5 and max(tipos.count(x) for x in set(tipos)) / len(tipos) > 0.62 or seguidas and len(tipos) >= 4:
         q = max(set(tipos), key=tipos.count)

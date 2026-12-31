@@ -16,7 +16,7 @@ from pathlib import Path
 import numpy as np
 
 from . import camara, color, estilos, habla, juntos, medios, mezcla, musica, pulso, vision, voz
-from .comun import APP, FORMATOS, FPS, VIDEO, Fallo, a_medias, a_medida, acaba, aviso, busca, carpeta, codigo_de, corre, de_url, di, en_lista, escribe, extension, ffmpeg, huella, huella_archivo, lee, nombra, sello, tipos_de, sitio, solo_uno, url
+from .comun import APP, FORMATOS, FPS, VIDEO, Fallo, a_medias, a_medida, acaba, aviso, busca, carpeta, codigo_de, corre, de_url, di, en_lista, escribe, extension, ffmpeg, huella, huella_archivo, lee, nombra, pesan, sello, tipos_de, sitio, solo_uno, url, vale
 from .comun import plana as _plana
 from .texto import transcribe
 
@@ -724,6 +724,15 @@ def sello_marca(m: dict) -> str:
     return huella(est["vars"], est["voz"] if any(p.get("narra") for p in m.get("planos") or []) else None, quien)
 
 
+def fresco(video: str, rapido: bool = False) -> bool:
+    """Si el vídeo que hay hecho salió del montaje, los archivos y la marca de ahora."""
+    codigo = codigo_de(video)
+    obra, m = sitio().obra(codigo), lee(carpeta(codigo) / "montaje.json")
+    d, l = (lee(obra / x, {}) for x in ("rapido.json" if rapido else "final.json", "linea.json"))
+    return ((obra / f"{codigo}{'_rapido' if rapido else ''}.mp4").exists() and all(vale(x.get("de"), m, codigo) for x in (d, l)) and d.get("marca") in (None, sello_marca(m))
+            and all((d.get("pesan") or {}).get(k, v) == v for k, v in pesan(m, codigo).items()))
+
+
 def _fresca(u: str) -> str:
     """Lo hecho a medida lleva su versión en la dirección: si cambia, la vista previa lo vuelve a pedir."""
     f = de_url(u) if u.startswith("/_c/") else None
@@ -790,7 +799,7 @@ def compone(video: str, m: dict | None = None, formato: str | None = None) -> di
     if fmt not in FORMATOS:
         raise Fallo(f"No existe el formato «{fmt}». Hay: {', '.join(FORMATOS)}")
     ext, marca = extension(), lee(sitio().raiz / "marca.json", {})
-    est = estilos.resuelve(m.get("estilo"), marca)
+    est, firma = estilos.resuelve(m.get("estilo"), marca), sello(m, codigo)  # el sello, del montaje como está escrito: la voz y el pulso le ponen luego sus duraciones
     m = voz.prepara(codigo, m, est["voz"])  # con «narra», cada plano dura lo que se tarda en decirlo
     m = _al_pulso(codigo, m, est)
     planos = linea(codigo, m)
@@ -856,7 +865,7 @@ def compone(video: str, m: dict | None = None, formato: str | None = None) -> di
     if hasattr(ext, "elementos"):
         ext.elementos(codigo, m, planos, elementos, dichos)
     obra = sitio().obra(codigo) / f"f{fmt.replace(':', 'x')}" if otro else sitio().obra(codigo) / m["_obra"] if m.get("_obra") else sitio().obra(codigo)
-    c = {"codigo": codigo, "dir": dir_, "obra": obra, "m": m, "formato": fmt, "planos": planos, "total": total, "dichos": dichos, "voces": voces, "ws": ws, "elementos": elementos, "estilo": est, "marca": marca, "usados": usados, "insertos": insertos, "sello": sello(m, codigo)}
+    c = {"codigo": codigo, "dir": dir_, "obra": obra, "m": m, "formato": fmt, "planos": planos, "total": total, "dichos": dichos, "voces": voces, "ws": ws, "elementos": elementos, "estilo": est, "marca": marca, "usados": usados, "insertos": insertos, "sello": firma}
     c["grupos"] = subtitulos({**m, "_elementos": elementos}, planos, ws, voces, dichos, est)
     _compuestos(c)
     c["sonidos"] = mezcla.sonidos(c)
@@ -1434,9 +1443,9 @@ def _monta(video: str, rapido: bool, hasta: float | None, avance, formato: str |
            "-c:v", "libx264", "-preset", "veryfast" if rapido else "fast", "-crf", 24 if rapido else 17, "-maxrate", "16M", "-bufsize", "32M", "-profile:v", "high", *medios.EN_HD, "-g", 60, "-c:a", "aac", "-b:a", "256k", "-movflags", "+faststart", "-shortest", tmp := a_medias(final))
     acaba(tmp, final, igual=False)  # hasta que no está entero no pisa al anterior
     escribe(obra / "linea.json", {"total": total, "formato": c["formato"], "planos": [{k: (str(v) if isinstance(v, Path) else v) for k, v in p.items() if k not in ("abajo", "escena_", "capas_", "oye")} for p in planos], "subtitulos": c["grupos"],
-                                  "elementos": [{k: v for k, v in e.items() if k != "boca"} for e in c["elementos"]], "fuera": fuera, "avisos": avisos, "letra": r.get("letra", {}), "dicho": [{k: w[k] for k in ("t", "en", "fin", "raro", "suena", "mudo", "duda") if k in w} for w in c["ws"]], "de": sello(c["m"])})
+                                  "elementos": [{k: v for k, v in e.items() if k != "boca"} for e in c["elementos"]], "fuera": fuera, "avisos": avisos, "letra": r.get("letra", {}), "dicho": [{k: w[k] for k in ("t", "en", "fin", "raro", "suena", "mudo", "duda") if k in w} for w in c["ws"]], "de": c["sello"]})
     if not hasta:
-        escribe(obra / ("rapido.json" if rapido else "final.json"), {"de": c["sello"], "marca": sello_marca(c["m"])})  # de qué montaje salió: así no se entrega ni se revisa uno viejo
+        escribe(obra / ("rapido.json" if rapido else "final.json"), {"de": c["sello"], "marca": sello_marca(c["m"]), "pesan": pesan(c["m"], codigo)})  # de qué salió: así no se entrega ni se revisa uno viejo
     avance(1, "hecho")
     di(f"{nombra(final)} · {total:.1f} s · {len(planos)} planos · {final.stat().st_size / 1e6:.1f} MB")
     return final

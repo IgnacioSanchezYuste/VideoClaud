@@ -18,7 +18,7 @@ import tempfile
 import threading
 import time
 import unicodedata
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from functools import lru_cache
 from pathlib import Path
 from urllib.parse import quote
@@ -482,6 +482,21 @@ def busca(video: str, nombre: str) -> Path:
         if directo.is_file() and directo.resolve().is_relative_to(base.resolve()):
             return directo
     raise Fallo(f"No encuentro «{nombre}» para {codigo_de(video)}. Hay: {', '.join(f.name for f in hay) or 'nada todavía'}")
+
+
+def pesan(m: dict, codigo: str) -> dict[str, int]:
+    """Los archivos que nombra un montaje y lo que ocupan: si cambias un clip por otro con el mismo nombre, el vídeo hecho ya no vale."""
+    hay: dict[str, int] = {}
+
+    def mira(x, k=""):
+        for a, b in x.items() if isinstance(x, dict) else ((k, y) for y in x) if isinstance(x, list) else ():
+            if isinstance(b, (dict, list)):
+                mira(b, a)
+            elif isinstance(b, str) and b not in hay and (a in ("clip", "imagen") or Path(b[-200:]).suffix.lower() in VIDEO | FOTO | AUDIO | FIGURA):
+                with suppress(Fallo, OSError, ValueError):
+                    hay[b] = busca(codigo, b).stat().st_size
+    mira(m)
+    return hay
 
 
 def url(p: Path) -> str:

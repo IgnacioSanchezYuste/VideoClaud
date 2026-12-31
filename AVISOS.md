@@ -10,6 +10,7 @@ Lo que VideoClaud incluye o se baja de otros autores, con su licencia. Todo admi
 | Clips de *Tears of Steel*: `editor/banco/muestras/*.mp4`, `editor/estilos/*/muestra*`, `editor/estudio/web/pasos/` y parte de `editor/estudio/web/piezas/`. Recortados, coloreados y con textos encima · *Clips, cropped, graded and with text on top* | (CC) Blender Foundation · [mango.blender.org](https://mango.blender.org) | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
 | Zapatilla en 3D, `editor/banco/muestras/zapatilla.glb` («Materials Variants Shoe», texturas reducidas · *textures downsized*) | © 2021 Shopify · [glTF Sample Assets](https://github.com/KhronosGroup/glTF-Sample-Assets) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | Botella y aguacate en 3D, `botella.glb`, `aguacate.glb` | Microsoft · glTF Sample Assets | CC0 1.0 |
+| La nao Victoria, `editor/banco/muestras/nao.jpg` (detalle de *Maris Pacifici*, 1589 · *detail*) | Abraham Ortelius · [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Pacific_ocean_1589.jpg) | Dominio público · Public domain |
 | Efectos de sonido · *Sound effects* | [SFX Kit](https://github.com/wyzowl/sfx-kit), Wyzowl | CC0 1.0 |
 | Instrumentos grabados · *Recorded instruments* | Versilian Studios LLC y Sam Gossner ([VCSL](https://github.com/sgossner/VCSL), [VSCO 2 CE](https://github.com/sgossner/VSCO-2-CE)) | CC0 1.0 |
 | Iconos · *Icons* | [Lucide](https://lucide.dev), y Feather (Cole Bemis) | ISC, MIT |

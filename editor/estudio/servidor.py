@@ -23,7 +23,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from nucleo import archivo, canal, comun, efectos, ejemplo, entrega, estilos, generos, guias, largo, marcaweb, montar, musica, redes, referencia, texto, version, vistas, voz
-from nucleo.comun import APP, FORMATOS, Fallo, ajustes_ordenador, calla, carpeta, carpetas, clips, codigo_de, de_url, di, dos, escribe, extension, lector, lee, sitio, url, vale
+from nucleo.comun import APP, FORMATOS, Fallo, ajustes_ordenador, calla, carpeta, carpetas, clips, codigo_de, de_url, di, dos, escribe, extension, lector, lee, sitio, url
 
 from . import agente, piloto as mod_piloto, tablero
 
@@ -659,7 +659,7 @@ def _fuera(p, v):
     c = codigo_de(v)
     if not agente.sesion()["dentro"]:
         raise Fallo(dos("Para esto hace falta Claude. Entra desde Ajustes → Este ordenador.", "This needs Claude. Sign in from Settings → This computer."))
-    ya = (sitio().obra(c) / f"{c}.mp4").exists() and vale(lee(sitio().obra(c) / "final.json", {}).get("de"), lee(carpeta(c) / "montaje.json"), c)
+    ya = montar.fresco(c)
     return {"id": E_.cola.orden(c, [["revisar", c, "--fuera", "--siempre"]] if ya else [["montar", c, "--rapido"], ["revisar", c, "--rapido", "--fuera", "--siempre"]], dos("Lo mira alguien que no sabe nada del vídeo", "Someone who knows nothing about it is watching the video"))["id"]}
 
 
