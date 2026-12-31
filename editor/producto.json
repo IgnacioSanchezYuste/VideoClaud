@@ -1,11 +1,11 @@
 {
  "nombre": "VideoClaud",
- "version": "1.1.5",
+ "version": "1.1.6",
  "repo": "IgnacioSanchezYuste/VideoClaud",
  "novedades": {
   "es": [
    "Todo entra y sale justo en el corte: ni títulos ni subtítulos que asoman donde no tocan",
-   "El carrusel sale solo: tus fotos, tus datos, tus frases y lo que pides al final",
+   "Si cambias tu marca, te ofrece rehacer los vídeos en los que sale",
    "El producto en 3D se aparta solo de la letra, y dos textos nunca se pisan",
    "Vídeos que se entienden a la primera: menos zoom y menos efectos",
    "Portadas con el título por detrás de la cabeza",
@@ -13,7 +13,7 @@
   ],
   "en": [
    "Everything starts and ends right on the cut: no titles or captions leaking into the next shot",
-   "Carousels make themselves: your photos, facts, quotes and your ask",
+   "Change your brand and it offers to remake the videos that show it",
    "3D products move out of the way of text, and two texts never overlap",
    "Videos that make sense right away: less zoom, fewer effects",
    "Covers with the title behind the head",

@@ -16,7 +16,7 @@ from pathlib import Path
 import numpy as np
 
 from . import camara, color, estilos, habla, juntos, medios, mezcla, musica, pulso, vision, voz
-from .comun import APP, FORMATOS, FPS, VIDEO, Fallo, a_medias, acaba, aviso, busca, carpeta, codigo_de, corre, de_url, di, en_lista, escribe, extension, ffmpeg, huella, huella_archivo, lee, nombra, sello, sitio, solo_uno, url
+from .comun import APP, FORMATOS, FPS, VIDEO, Fallo, a_medias, a_medida, acaba, aviso, busca, carpeta, codigo_de, corre, de_url, di, en_lista, escribe, extension, ffmpeg, huella, huella_archivo, lee, nombra, sello, tipos_de, sitio, solo_uno, url
 from .comun import plana as _plana
 from .texto import transcribe
 
@@ -713,12 +713,21 @@ def _parecido(k: str, hay) -> str:
 
 def codigo_propio(dir_: Path, est: dict) -> str:
     """El código de las piezas que no son del catálogo: para saber si una que no se conoce la ha hecho alguien."""
-    return "\n".join(f.read_text("utf-8") for f in [*_propios(dir_), *map(de_url, [*getattr(extension(), "MODULOS", []), *est.get("modulos", [])])] if f)
+    return "\n".join(f.read_text("utf-8") for f in [*a_medida(dir_.name), *map(de_url, [*getattr(extension(), "MODULOS", []), *est.get("modulos", [])])] if f)
 
 
-def _propios(dir_: Path) -> list[Path]:
-    """Las piezas hechas a medida: las de este vídeo y las del canal."""
-    return [f for d in (dir_ / "escenas", sitio().raiz / "marca/piezas") if d.exists() for f in sorted(d.glob("*.js"))]
+def sello_marca(m: dict) -> str:
+    """Lo que un vídeo coge de tu marca: los colores y las letras, si su estilo los usa, la voz, si narra, y tu nombre, tu web y tu logo, si alguna pieza los enseña."""
+    marca = lee(sitio().raiz / "marca.json", {})
+    logo, est = sitio().raiz / str(marca.get("logo") or "-"), estilos.resuelve(m.get("estilo"), marca)
+    quien = [marca.get("nombre"), marca.get("usuario"), marca.get("web"), huella_archivo(logo) if logo.is_file() else marca.get("logo")] if tipos_de(m) & {"cierre", "logo", "marca_agua", "perfil"} else []
+    return huella(est["vars"], est["voz"] if any(p.get("narra") for p in m.get("planos") or []) else None, quien)
+
+
+def _fresca(u: str) -> str:
+    """Lo hecho a medida lleva su versión en la dirección: si cambia, la vista previa lo vuelve a pedir."""
+    f = de_url(u) if u.startswith("/_c/") else None
+    return f"{u}?v={f.stat().st_mtime_ns // 1_000_000}" if f else u
 
 
 def valida(e: dict, donde: str, propias: str = "") -> None:
@@ -847,7 +856,7 @@ def compone(video: str, m: dict | None = None, formato: str | None = None) -> di
     if hasattr(ext, "elementos"):
         ext.elementos(codigo, m, planos, elementos, dichos)
     obra = sitio().obra(codigo) / f"f{fmt.replace(':', 'x')}" if otro else sitio().obra(codigo) / m["_obra"] if m.get("_obra") else sitio().obra(codigo)
-    c = {"codigo": codigo, "dir": dir_, "obra": obra, "m": m, "formato": fmt, "planos": planos, "total": total, "dichos": dichos, "voces": voces, "ws": ws, "elementos": elementos, "estilo": est, "marca": marca, "usados": usados, "insertos": insertos}
+    c = {"codigo": codigo, "dir": dir_, "obra": obra, "m": m, "formato": fmt, "planos": planos, "total": total, "dichos": dichos, "voces": voces, "ws": ws, "elementos": elementos, "estilo": est, "marca": marca, "usados": usados, "insertos": insertos, "sello": sello(m, codigo)}
     c["grupos"] = subtitulos({**m, "_elementos": elementos}, planos, ws, voces, dichos, est)
     _compuestos(c)
     c["sonidos"] = mezcla.sonidos(c)
@@ -1220,13 +1229,13 @@ def datos_capa(c: dict, W: int, H: int) -> dict:
         clips_ = [(huella_archivo(x["ruta"]), x["de"], x["v"], x["f0"]) for x in c["insertos"] if f'"k": {x["k"]}, "w"' in s]
         return huella(s, [huella_archivo(p) for p in c["usados"] if url(p) in s], clips_, extra)
 
-    propios, ext = _propios(c["dir"]), getattr(extension(), "MODULOS", [])
+    propios, ext = a_medida(c["codigo"]), getattr(extension(), "MODULOS", [])
     planos = [{"n": p["n"], "f0": p["f0"], "nf": p["nf"], "en": p["en"], "clase": p["clase"], "dom": p["dom"], "marco": p.get("marco"), "persona": p.get("persona"), "cara": p.get("cara"),
                **({k: p[k] for k in ("caras", "cosa") if p.get(k)}), **({"sub": subs[p["n"]]} if p["n"] in subs else {}), **({"costura": p["costura"]} if p.get("costura") else {}), **({"entra": p["entra"]} if p.get("entra") else {}), **({"e": p["escena_"]} if p["clase"] == "escena" else {}), "h": firma(p.get("escena_"), "") if p["clase"] == "escena" else clave(p, W, H, p["sigue"]) + firma([p.get("marco"), not _lleno(p.get("marco")) and p.get("cara")])} for p in c["planos"]]
-    est = {k: v for k, v in c["estilo"].items() if k in ("id", "clase", "vars", "mov", "hojas", "modulos")}
+    est = {k: v for k, v in c["estilo"].items() if k in ("id", "clase", "vars", "mov")} | {k: [*map(_fresca, c["estilo"].get(k, []))] for k in ("hojas", "modulos")}
     sobra = max(0, round((F["alto"] - F["ancho"] * 4 / 3) / 2))  # en el perfil, las portadas verticales se ven en 3:4
     return {"ancho": W, "alto": H, "W": F["ancho"], "H": F["alto"], "zona": z, **({"cuadricula": [30, sobra + 30, F["ancho"] - 30, F["alto"] - sobra - 30]} if c["m"].get("_portada") else {}), "fps": FPS, "fotogramas": round(c["total"] * FPS), "hilos": vision.hilos(), "idioma": c["m"].get("idioma", c["marca"].get("idioma", "es")),
-            "estilo": est, "marca": _archivos({k: v for k, v in c["marca"].items() if k in ("nombre", "usuario", "web", "logo", "color", "color2")}, c["codigo"], []), "modulos": [*ext, *map(url, propios)], "capas": capas(c),
+            "estilo": est, "marca": _archivos({k: v for k, v in c["marca"].items() if k in ("nombre", "usuario", "web", "logo", "color", "color2")}, c["codigo"], []), "modulos": [*ext, *(_fresca(url(p)) for p in propios)], "capas": capas(c),
             "mascara": [t for p in c["planos"] for t in p["masc"]], "planos": planos, "insertos": [{k: x[k] for k in ("k", "f0", "nf", "url") if k in x} for x in c["insertos"]],
             "usa_base": _usa_base(c), "elementos": [dict(e, firma_=firma(e)) for e in c["elementos"]],
             "subtitulos": {"grupos": c["grupos"], "y": round(y), "modo": cfg.get("modo", "palabras"), **({"ancho": cfg["ancho"]} if cfg.get("ancho") else {}), **({"tam": tam_subs(cfg)} if tam_subs(cfg) != 1 else {}), **({"nombres": False} if cfg.get("nombres") is False else {})}}
@@ -1427,7 +1436,7 @@ def _monta(video: str, rapido: bool, hasta: float | None, avance, formato: str |
     escribe(obra / "linea.json", {"total": total, "formato": c["formato"], "planos": [{k: (str(v) if isinstance(v, Path) else v) for k, v in p.items() if k not in ("abajo", "escena_", "capas_", "oye")} for p in planos], "subtitulos": c["grupos"],
                                   "elementos": [{k: v for k, v in e.items() if k != "boca"} for e in c["elementos"]], "fuera": fuera, "avisos": avisos, "letra": r.get("letra", {}), "dicho": [{k: w[k] for k in ("t", "en", "fin", "raro", "suena", "mudo", "duda") if k in w} for w in c["ws"]], "de": sello(c["m"])})
     if not hasta:
-        escribe(obra / ("rapido.json" if rapido else "final.json"), {"de": sello(c["m"])})  # de qué montaje salió: así no se entrega ni se revisa uno viejo
+        escribe(obra / ("rapido.json" if rapido else "final.json"), {"de": c["sello"], "marca": sello_marca(c["m"])})  # de qué montaje salió: así no se entrega ni se revisa uno viejo
     avance(1, "hecho")
     di(f"{nombra(final)} · {total:.1f} s · {len(planos)} planos · {final.stat().st_size / 1e6:.1f} MB")
     return final

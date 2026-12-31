@@ -1,14 +1,17 @@
 """Comprueba que todo lo que nombran los estilos existe (sonidos, música, voz, transiciones, fondos), que el código vale para
-Python 3.10, el más viejo con el que se instala, que un plano sin subtítulos no los lleva y que las piezas acaban en los cortes.
+Python 3.10, el más viejo con el que se instala, que un plano sin subtítulos no los lleva, que las piezas acaban en los cortes y que
+al cambiar una animación hecha a medida el vídeo deja de estar al día.
 Sin salida = todo bien."""
 import io
+import os
 import sys
+import tempfile
 import token
 import tokenize
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from nucleo import efectos, estilos, montar, musica, toques, voz  # noqa: E402
+from nucleo import canal, comun, efectos, entrega, estilos, montar, musica, toques, voz  # noqa: E402
 from nucleo.comun import APP, lee  # noqa: E402
 
 
@@ -84,7 +87,41 @@ def cortes() -> list[str]:
     return mal
 
 
+def a_medida() -> list[str]:
+    """Una animación hecha a medida va en su archivo: si cambia, el vídeo deja de estar al día y la vista previa la vuelve a pedir."""
+    mal = []
+    with tempfile.TemporaryDirectory() as d:
+        comun.usa(Path(d), "prueba")
+        canal.abre_canal("prueba", nuevo=True)
+        v = canal.nuevo("Uno", encargo={"formato": "9:16"})
+        suya, del_canal, m = comun.carpeta(v) / "escenas/giro.js", comun.sitio().raiz / "marca/piezas/salto.js", {"estilo": "charla", "planos": [{"escena": {"tipo": "giro"}, "dura": 2}]}
+        for f, n in ((suya, "giro"), (del_canal, "salto")):
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(f"export default {{ {n}: (e, ctx) => ({{ n: ctx.nodo() }}) }}", "utf-8")
+        comun.escribe(comun.carpeta(v) / "montaje.json", m)
+        direcciones = lambda: montar.datos_capa(montar.compone(v), 540, 960)["modulos"]
+        antes, estas = comun.sello(m, v), direcciones()
+        for que, cambia, bien in (("un título nuevo", lambda: m.update(titulo="Otro"), True), ("una animación del canal que no usa", lambda: del_canal.write_text(del_canal.read_text("utf-8") + "// otra", "utf-8"), True),
+                                  ("su animación", lambda: (suya.write_text(suya.read_text("utf-8") + "// otra", "utf-8"), os.utime(suya, (1, 1))), False)):
+            cambia()
+            if comun.vale(antes, m, v) != bien:
+                mal.append(f"a medida: al cambiar {que}, el vídeo {'ya no vale' if bien else 'sigue contando como al día'}")
+        if direcciones() == estas:
+            mal.append("a medida: la vista previa no vuelve a pedir una animación que ha cambiado")
+        if not comun.vale(comun.sello(m), m, v):
+            mal.append("a medida: un vídeo entregado con una versión anterior deja de valer")
+        # Y si cambias algo de tu marca que sale en un vídeo ya hecho, se te ofrece hacerlo de nuevo; si no sale, no
+        for estilo, piezas, cambios, bien in (("cine", [], {"color": "#ff0000"}, False), ({"id": "cine", "color_marca": True}, [], {"color": "#00aa55"}, True), ("charla", [], {"web": "una.es"}, False), ("charla", [{"tipo": "marca_agua"}], {"web": "otra.es"}, True)):
+            m = {"estilo": estilo, "planos": [{"escena": {"tipo": "fondo"}, "dura": 2, "piezas": piezas}]}
+            comun.escribe(comun.carpeta(v) / "montaje.json", m)
+            comun.escribe(comun.sitio().obra(v) / "final.json", {"de": comun.sello(m, v), "marca": montar.sello_marca(m)})
+            canal.guarda_marca(cambios)
+            if entrega.otra_marca(v) != bien:
+                mal.append(f"marca: con {estilo} y {piezas or 'nada suyo'}, al cambiar {cambios} {'no se ofrece' if bien else 'se ofrece'} hacerlo de nuevo")
+    return mal
+
+
 if __name__ == "__main__":
-    f = fallos() + de_python_nuevo() + callado() + cortes()
+    f = fallos() + de_python_nuevo() + callado() + cortes() + a_medida()
     print("\n".join(f))
     sys.exit(bool(f))

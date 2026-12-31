@@ -128,7 +128,7 @@ def _pregunta(sistema: str, texto: str, imagenes: list[str]) -> str:
 def mira(v: Path, l: dict, m: dict | None, obra: Path, pregunta: bool = True) -> dict | None:
     """{cuenta, quien, lo_supe, confunde, sobra, me_iria, mejor, nota, veces}, o None si no se ha podido. De un mismo montaje se pregunta una vez;
     con `pregunta` a falso, solo lo que ya dijo de este."""
-    f, de = obra / "espectador.json", huella(VERSION, sello(m), l.get("formato"), dos("es", "en"))
+    f, de = obra / "espectador.json", huella(VERSION, sello(m, obra.name), l.get("formato"), dos("es", "en"))
     antes = lee(f, {})
     if antes.get("de") == de:
         return antes

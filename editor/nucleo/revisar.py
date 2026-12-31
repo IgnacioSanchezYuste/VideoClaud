@@ -65,13 +65,21 @@ def _al_oido(t: str) -> str:
     return re.sub(r"(.)\1+", r"\1", t.replace("qu", "c").replace("h", "").translate(str.maketrans("vzkqyw", "bscciu")))
 
 
+ORDEN = {"first": "one", "second": "two", "third": "three", "fifth": "five", "eighth": "eight", "ninth": "nine", "twelfth": "twelve", "primero": "uno", "primer": "uno", "primera": "uno"}
+
+
+def _sin_orden(t: str) -> str:
+    """«March first» y «March 1» son lo mismo: el orden, como el número."""
+    return ORDEN.get(t) or re.sub(r"(?<=[a-z]{2})th$", "", re.sub(r"(?<=[a-z]{2})ieth$", "y", t))
+
+
 def _oido(v: Path, l: dict, idioma: str = "es") -> tuple[float | None, list[dict]]:
     """Cuánto de lo que se dice se entiende en la mezcla final, con música y efectos (de 0 a 1), y las palabras que no: {t, dicho, oido}."""
     from . import texto, voz
     limpio = lambda s: s.strip(".,;:!?¡¿…«»\"' ")
 
     def suelta(ws: list[dict]) -> list[tuple[str, dict]]:  # las cifras, en letras: «212» y «doscientos doce» son lo mismo
-        return [(p, w) for w in ws for p in map(habla.llana, voz.dilo(w.get("suena", w["t"]), idioma).split()) if p]
+        return [(_sin_orden(p), w) for w in ws for p in map(habla.llana, voz.dilo(w.get("suena", w["t"]), idioma).split()) if p]
 
     dichas = l.get("dicho", [])
     raras = any(w.get("raro") for w in dichas)  # las que no son de ningún idioma no cuentan
@@ -107,7 +115,7 @@ def revisa(video: str, rapido: bool = False, fuera: bool | None = None, avance=l
         rapido, v = True, obra / f"{codigo}_rapido.mp4"
     if not v.exists() or not (obra / "linea.json").exists():
         raise Fallo(dos(f"Primero hay que hacer el vídeo: vc montar {codigo}", f"Render the video first: vc montar {codigo}"))
-    if not all(vale(lee(obra / x, {}).get("de"), m) for x in ("rapido.json" if rapido else "final.json", "linea.json")):  # revisar uno viejo solo confunde
+    if not all(vale(lee(obra / x, {}).get("de"), m, codigo) for x in ("rapido.json" if rapido else "final.json", "linea.json")):  # revisar uno viejo solo confunde
         di(dos("El montaje ha cambiado desde la última vez: primero hago el vídeo.", "The edit has changed since last time: rendering the video first."))
         montar.monta(codigo, rapido, avance=avance)
     l = lee(obra / "linea.json")
@@ -256,7 +264,7 @@ def revisa(video: str, rapido: bool = False, fuera: bool | None = None, avance=l
         for x in e["confunde"]:
             quizas(x["que"], x["que"], x["t"], fuera=True)
     r = {"ok": not mal, "mal": mal, "ojo": ojo, "curva": c, "hojas": [str(h) for h in hojas], "lufs": round(lufs, 1), "pico": round(pico, 1), "dura": round(total, 2), "entiende": round(entiende, 2) if entiende is not None else None,
-         "nota": round(nota), "fuera": e, "rapido": rapido, "de": sello(m)}
+         "nota": round(nota), "fuera": e, "rapido": rapido, "de": sello(m, codigo)}
     escribe(obra / "revision.json", r)
     return r
 

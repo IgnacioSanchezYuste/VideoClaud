@@ -346,14 +346,29 @@ def huella(*cosas) -> str:
     return hashlib.sha1(json.dumps(cosas, sort_keys=True, default=str).encode()).hexdigest()[:14]
 
 
-def sello(m: dict | None) -> str:
-    """La huella de un montaje sin lo que no cambia el vídeo: una portada o un título nuevos no lo dan por anticuado."""
-    return huella({k: v for k, v in (m or {}).items() if k not in ("portada", "titulo", "notas", "objetivo_s")})
+def tipos_de(m: dict) -> set[str]:
+    """Los tipos de pieza que usa un montaje."""
+    return {str(e.get("tipo")) for p in m.get("planos") or [] for e in [p.get("escena") or {}, *(p.get("piezas") or [])]} | {str(e.get("tipo")) for e in m.get("elementos") or []}
 
 
-def vale(de: str | None, m: dict | None) -> bool:
+def a_medida(codigo: str, m: dict | None = None) -> list[Path]:
+    """Las piezas hechas a medida: las de este vídeo y las de su canal. Con `m`, de las del canal solo las que use."""
+    canal = sorted((sitio().raiz / "marca/piezas").glob("*.js"))
+    if m is not None and canal:
+        usa = tipos_de(m) - set(lee(APP / "editor/capa/piezas/catalogo.json", {}))
+        canal = [f for f in canal if usa and re.search(rf"\b({'|'.join(map(re.escape, sorted(usa)))})\b", f.read_text("utf-8"))]
+    return [*sorted((carpeta(codigo) / "escenas").glob("*.js")), *canal]
+
+
+def sello(m: dict | None, codigo: str | None = None) -> str:
+    """La huella de un montaje sin lo que no cambia el vídeo: una portada o un título nuevos no lo dan por anticuado. Una animación hecha
+    a medida va en su archivo, y también cuenta."""
+    return huella({k: v for k, v in (m or {}).items() if k not in ("portada", "titulo", "notas", "objetivo_s")}, *(f.read_text("utf-8") for f in (a_medida(codigo, m or {}) if codigo else ())))
+
+
+def vale(de: str | None, m: dict | None, codigo: str) -> bool:
     """Si lo que lleva el sello `de` salió de este montaje."""
-    return de in (sello(m), huella(m))
+    return de in (sello(m, codigo), sello(m), huella(m))  # los dos últimos, los de vídeos hechos con una versión anterior
 
 
 def huella_archivo(p: Path) -> str:

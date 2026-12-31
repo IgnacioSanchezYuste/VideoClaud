@@ -85,7 +85,7 @@ class Estudio:
                     escribe(s.trabajo / "app.json", {"latido": time.time()})
                 vuelta += 1
                 ahora = {}
-                for p in [*s.videos.glob("[vV]*/*.*"), *s.videos.glob("[vV]*/clips/*"), *s.publicar.glob("[vV]*/*.*"), *(f for g in s.grabaciones for f in g.glob("*/*")), *(s.raiz / "datos").glob("*.*")]:
+                for p in [*s.videos.glob("[vV]*/*.*"), *s.videos.glob("[vV]*/clips/*"), *s.videos.glob("[vV]*/escenas/*.js"), *(s.raiz / "marca/piezas").glob("*.js"), *(s.raiz / "estilos").glob("*/*.*"), *s.publicar.glob("[vV]*/*.*"), *(f for g in s.grabaciones for f in g.glob("*/*")), *(s.raiz / "datos").glob("*.*")]:
                     if p.is_file() and p.suffix not in (".subiendo", ".tmp") and ".tmp." not in p.name:
                         ahora[p] = p.stat().st_mtime_ns
                 if self._vistos is not None:
@@ -93,6 +93,8 @@ class Estudio:
                     videos = set()
                     for p in toca:
                         c = next((codigo_de(x) for x in (p.parent.name, p.parent.parent.name) if re.match(r"[vV]\s*\d", x)), None)
+                        if p.parent.name in ("escenas", "piezas") or p.parent.parent.name == "estilos":
+                            self.avisa("dibujo", {"video": c})  # una animación o un estilo hechos a medida
                         if not c:
                             continue
                         videos.add(c)
@@ -657,7 +659,7 @@ def _fuera(p, v):
     c = codigo_de(v)
     if not agente.sesion()["dentro"]:
         raise Fallo(dos("Para esto hace falta Claude. Entra desde Ajustes → Este ordenador.", "This needs Claude. Sign in from Settings → This computer."))
-    ya = (sitio().obra(c) / f"{c}.mp4").exists() and vale(lee(sitio().obra(c) / "final.json", {}).get("de"), lee(carpeta(c) / "montaje.json"))
+    ya = (sitio().obra(c) / f"{c}.mp4").exists() and vale(lee(sitio().obra(c) / "final.json", {}).get("de"), lee(carpeta(c) / "montaje.json"), c)
     return {"id": E_.cola.orden(c, [["revisar", c, "--fuera", "--siempre"]] if ya else [["montar", c, "--rapido"], ["revisar", c, "--rapido", "--fuera", "--siempre"]], dos("Lo mira alguien que no sabe nada del vídeo", "Someone who knows nothing about it is watching the video"))["id"]}
 
 

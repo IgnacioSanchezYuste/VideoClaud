@@ -424,12 +424,12 @@ def video(c: str, versiones: Versiones) -> dict:
     r = lee(s.obra(c) / "revision.json")
     if r:
         r["hojas"] = [web(Path(h)) for h in r.get("hojas", []) if Path(h).exists() and Path(h).is_relative_to(s.trabajo)]
-        r["vale"] = bool(m) and vale(r.get("de"), m)
+        r["vale"] = bool(m) and vale(r.get("de"), m, c)
         for x in [*r.get("mal", []), *r.get("ojo", [])]:
             x["que"] = x.get(dos("es", "en")) or x["que"]
     return {**canal.ficha(c), "carpeta": d.name, "estado": canal.estado(c), "guion": canal.guion(c), "propuestas": lee(d / "propuestas.json", []), "clips": lista_clips(c), "figuras": lista_figuras(c), "juntos": charla.resumen(c, False), "montaje": m, "version": huella(m) if m else None,
             "versiones": [{k: v[k] for k in ("n", "id", "cuando", "quien", "cambios")} for v in l[-30:]], "textos": entrega.textos(c), "notas": lee(d / "notas.json", []), "redes": lee(s.raiz / "datos/publicados.json", {}).get(c, {}).get("redes", {}),
-            "final": web(final), "otros": [{"nombre": n, "url": web(final.with_name(n))} for n in otros], "portada": web(final.with_name("portada.jpg")), "titulo_portada": entrega.titulo_portada(c, m) if m else "", "carrusel": {**{k: x for k, x in lee(d / "carrusel.json", {}).items() if k in ("formato", "texto")}, "laminas": [web(p) for p in sorted((final.parent / "carrusel").glob("*.jpg"))]}, "revision": r, "al_dia": entrega.al_dia(c), "hermanos": [f["id"] for x in carpetas() for f in [canal.ficha(x.name)] if f.get("version_de") == c]}
+            "final": web(final), "otros": [{"nombre": n, "url": web(final.with_name(n))} for n in otros], "portada": web(final.with_name("portada.jpg")), "titulo_portada": entrega.titulo_portada(c, m) if m else "", "carrusel": {**{k: x for k, x in lee(d / "carrusel.json", {}).items() if k in ("formato", "texto")}, "laminas": [web(p) for p in sorted((final.parent / "carrusel").glob("*.jpg"))]}, "revision": r, "al_dia": entrega.al_dia(c), "otra_marca": entrega.otra_marca(c), "hermanos": [f["id"] for x in carpetas() for f in [canal.ficha(x.name)] if f.get("version_de") == c]}
 
 
 # ---------------------------------------------------------------- limpiar y sitio en el disco

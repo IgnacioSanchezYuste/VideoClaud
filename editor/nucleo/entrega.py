@@ -22,10 +22,16 @@ def _hecho(codigo: str) -> tuple[Path, dict]:
     return v, l
 
 
+def otra_marca(video: str) -> bool:
+    """Si desde que se hizo el vídeo has cambiado algo de tu marca que sale en él: un color, el logo, la web."""
+    de, m = lee(sitio().obra(codigo_de(video)) / "final.json", {}).get("marca"), lee(carpeta(video) / "montaje.json")
+    return bool(de and m) and de != montar.sello_marca(m)
+
+
 def al_dia(video: str) -> bool | None:
     """Si lo que hay en publicar/ salió del montaje de ahora. None: no se ha entregado."""
     de = lee(sitio().raiz / "datos/entregados.json", {}).get(codigo_de(video))
-    return vale(de, lee(carpeta(video) / "montaje.json")) if de else None
+    return vale(de, lee(carpeta(video) / "montaje.json"), codigo_de(video)) if de else None
 
 
 # ---------------------------------------------------------------- portada
@@ -225,7 +231,7 @@ def paquete(video: str, avance=lambda x, que: None) -> Path:
     codigo = codigo_de(video)
     m = lee(carpeta(codigo) / "montaje.json")
     obra = sitio().obra(codigo)
-    if not vale(lee(obra / "final.json", {}).get("de"), m) or not (obra / "base.mp4").exists():
+    if not vale(lee(obra / "final.json", {}).get("de"), m, codigo) or otra_marca(codigo) or not (obra / "base.mp4").exists():
         montar.monta(codigo, avance=lambda x, que: avance(x * 0.7, que))
     c = montar.compone(codigo)
     F = FORMATOS[c["formato"]]
@@ -364,8 +370,8 @@ def entrega(video: str, formatos: list[str] | None = None, avance=lambda x, que:
     from .revisar import cuenta, revisa
     codigo, d, s = codigo_de(video), carpeta(video), sitio()
     m = lee(d / "montaje.json")
-    de, obra = sello(m), s.obra(codigo)
-    if not vale(lee(obra / "final.json", {}).get("de"), m) or not (obra / f"{codigo}.mp4").exists():
+    de, obra = sello(m, codigo), s.obra(codigo)
+    if not vale(lee(obra / "final.json", {}).get("de"), m, codigo) or otra_marca(codigo) or not (obra / f"{codigo}.mp4").exists():
         montar.monta(codigo, avance=lambda x, que: avance(x * 0.6, que))
     avance(0.62, "revisa")
     r = revisa(codigo)
